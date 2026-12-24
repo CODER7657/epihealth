@@ -11,9 +11,10 @@ from psycopg.conninfo import conninfo_to_dict
 
 from epihealth.app import create_app
 from epihealth.auth import token_hash
-from epihealth.postgis import PostgisStore
+from epihealth.postgis import PostgisStore, make_table
 from epihealth.zones import MemoryStore
 
+MARK = "made by the EpiHealth tests"
 NOW = datetime(2026, 5, 10, 8, 30, tzinfo=UTC)
 AIR_FIELDS = ("pm2_5", "pm10", "nitrogen_dioxide", "sulphur_dioxide", "carbon_monoxide", "ozone")
 CLEAN = {
@@ -91,10 +92,23 @@ def database_url() -> str:
 
 
 @pytest.fixture
-def empty_database(database_url: str) -> str:
+def empty_database(database_url: str):
+    """A new table for each test. A table that the tests didn't make is never deleted."""
     with psycopg.connect(database_url, autocommit=True) as connection:
-        connection.execute("DROP TABLE IF EXISTS zones")
-    return database_url
+        clear(connection)
+        make_table(database_url)
+        connection.execute(f"COMMENT ON TABLE zones IS '{MARK}'")
+        yield database_url
+        clear(connection)
+
+
+def clear(connection: psycopg.Connection) -> None:
+    exists, mark = connection.execute(
+        "SELECT to_regclass('zones') IS NOT NULL, obj_description(to_regclass('zones'))"
+    ).fetchone()
+    if exists and mark != MARK:
+        pytest.exit("The test database has a zones table that the tests didn't make.", 2)
+    connection.execute("DROP TABLE IF EXISTS zones")
 
 
 @pytest.fixture

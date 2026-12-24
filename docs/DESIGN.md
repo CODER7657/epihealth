@@ -66,6 +66,9 @@ The routes use a small zone store with two versions: PostGIS, and memory for tes
 
 - **Each request opens its own connection, at most four at once.** It takes about 25 ms on the same computer. I tried a connection pool first, but after a restart its pauses could fail a good request.
 - **A database problem is an error (503), never an empty list.** So the page says it can't check.
+- **The app never makes the table.** A setup command does (`setup_db.py`). If the table is lost, a new empty one would look like "no danger", so the app answers 503 instead.
+- **A request gives up after 8 seconds,** also when the whole database server stops answering. The database's own limits can't do that.
+- **A row the app doesn't understand** makes the whole list an error, because it could be the one that matters.
 - **One lock covers counting and saving,** so two requests can't both take the last free place.
 - **The database checks each row too:** a valid polygon, a known level, and an end after the start.
 - **The phone still does the matching,** so exact locations never reach the server or the database.

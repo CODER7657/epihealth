@@ -54,7 +54,13 @@ CREATE DATABASE epihealth OWNER epihealth;
 CREATE EXTENSION postgis;
 ```
 
-Then set `EPIHEALTH_DATABASE_URL` in `.env`, as shown in `.env.example`, with your password and port. Restart the app. It makes its own table.
+Then set `EPIHEALTH_DATABASE_URL` in `.env`, as shown in `.env.example`, with your password and port. In `backend`, make the zones table once, then restart the app:
+
+```
+uv run --env-file .env python -m epihealth.setup_db
+```
+
+The app never makes this table itself. If the table is ever lost, the page says it can't check, instead of showing no zones.
 
 ## Tests
 ```
@@ -76,7 +82,7 @@ CREATE DATABASE epihealth_test OWNER epihealth;
 CREATE EXTENSION postgis;
 ```
 
-Put the `EPIHEALTH_TEST_DATABASE_URL` line from `.env.example` in a new file `backend/.env.test`, without the `#`. Then, in `backend`:
+Put the `EPIHEALTH_TEST_DATABASE_URL` line from `.env.example` in a new file `backend/.env.test`, without the `#`. The tests make and delete their own table there. Then, in `backend`:
 
 ```
 uv run --env-file .env.test pytest

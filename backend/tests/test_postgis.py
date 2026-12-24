@@ -2,21 +2,27 @@
 
 import logging
 import socket
+import subprocess
+import sys
 import threading
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import replace
 from datetime import timedelta
 
 import psycopg
 import pytest
-from conftest import NOW
+from conftest import MARK, NOW
 from fastapi.testclient import TestClient
+from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from shapely.geometry import Point, Polygon
 from test_zones import HOLE, SQUARE, listed, shape, zone
 
 from epihealth import app as app_module
+from epihealth import setup_db
 from epihealth import zones as zones_module
 from epihealth.app import create_app, from_env
 from epihealth.auth import token_hash
@@ -181,7 +187,7 @@ def test_two_app_processes_share_one_limit(empty_database, monkeypatch):
             return False
         return True
 
-    with ThreadPoolExecutor(8) as pool:  # also the first use, so both make the table at once
+    with ThreadPoolExecutor(8) as pool:
         assert sum(pool.map(add, range(40))) == 5
     assert len(apps[0].open_zones(NOW)) == 5
 
@@ -263,13 +269,147 @@ def test_a_frozen_database_does_not_block_the_rest_for_long(world, relay, tmp_pa
         assert listed(client) == []
 
 
-def test_a_missing_table_is_an_error_and_not_an_empty_list(stores, database_url):
-    _, database = stores
-    database.add(make_zone(), NOW)
-    with psycopg.connect(database_url, autocommit=True) as connection:
+def test_a_lost_table_is_an_error_also_after_a_restart(world, empty_database, tmp_path, auth):
+    with psycopg.connect(empty_database, autocommit=True) as connection:
         connection.execute("DROP TABLE zones")
+    for _ in range(2):
+        with TestClient(make_app(world, empty_database, tmp_path)) as client:
+            assert client.get("/api/zones").status_code == 503
+            assert client.post("/api/zones", json=zone(), headers=auth).status_code == 503
+            assert client.get("/api/zones").status_code == 503
+
+
+def test_the_setup_command(empty_database, monkeypatch):
+    monkeypatch.setenv("EPIHEALTH_DATABASE_URL", empty_database)
+    database = PostgisStore(empty_database)
+    database.add(make_zone(), NOW)
+    assert "already there" in setup_db.main()
+    assert database.open_zones(NOW) == [make_zone()]
+    with psycopg.connect(empty_database, autocommit=True) as connection:
+        connection.execute("DROP TABLE zones")
+        assert "Made a new" in setup_db.main()
+        assert database.open_zones(NOW) == []
+        connection.execute(f"COMMENT ON TABLE zones IS '{MARK}'")
+
+
+@pytest.mark.parametrize(
+    ("url", "words"),
+    [
+        ("", "not set"),
+        ("postgresql://u:my%secret@h/d", "can't be read"),
+        ("postgresql://u:my-secret@127.0.0.1:1/d", "can't be used"),
+    ],
+)
+def test_the_setup_command_explains_a_wrong_address(monkeypatch, url, words):
+    monkeypatch.setenv("EPIHEALTH_DATABASE_URL", url)
+    with pytest.raises(SystemExit, match=words) as caught:
+        setup_db.main()
+    assert "secret" not in str(caught.value)
+    assert "127.0.0.1" not in str(caught.value)
+
+
+def test_the_limit_holds_whatever_the_database_default_is(empty_database, monkeypatch):
+    monkeypatch.setattr(zones_module, "MAX_ZONES", 5)
+    database = PostgisStore(empty_database)
+
+    def add(number: int) -> None:
+        with suppress(ZoneError, StoreDown):
+            database.add(make_zone(number), NOW)
+
+    with psycopg.connect(empty_database, autocommit=True) as connection:
+        name = sql.Identifier(connection.info.dbname)
+        change = sql.SQL("ALTER DATABASE {} {} default_transaction_isolation{}")
+        set_it = sql.SQL(" = 'repeatable read'")
+        connection.execute(change.format(name, sql.SQL("SET"), set_it))
+        try:
+            for start in range(0, 100, 20):
+                connection.execute("TRUNCATE zones")
+                with ThreadPoolExecutor(8) as pool:
+                    list(pool.map(add, range(start, start + 20)))
+                assert len(database.open_zones(NOW)) == 5
+        finally:
+            connection.execute(change.format(name, sql.SQL("RESET"), sql.SQL("")))
+
+
+COMPETE = """
+import sys
+sys.path.insert(0, "tests")
+from test_postgis import NOW, PostgisStore, ZoneError, make_zone, zones_module
+zones_module.MAX_ZONES = 1
+database = PostgisStore(sys.argv[1])
+print("ready", flush=True)
+for line in sys.stdin:
+    try:
+        database.add(make_zone(int(line)), NOW)
+        print("saved", flush=True)
+    except ZoneError:
+        print("full", flush=True)
+"""
+
+
+def test_two_real_processes_compete_for_the_last_place(empty_database):
+    command = [sys.executable, "-c", COMPETE, empty_database]
+    pair = [
+        subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)  # noqa: S603
+        for _ in range(2)
+    ]
+    try:
+        assert [each.stdout.readline().strip() for each in pair] == ["ready", "ready"]
+        with psycopg.connect(empty_database, autocommit=True) as connection:
+            for turn in range(10):
+                connection.execute("TRUNCATE zones")
+                for number, each in enumerate(pair):
+                    each.stdin.write(f"{turn * 2 + number}\n")
+                    each.stdin.flush()
+                answers = sorted(each.stdout.readline().strip() for each in pair)
+                assert answers == ["full", "saved"]
+    finally:
+        for each in pair:
+            each.kill()
+            each.communicate()
+
+
+def test_a_server_that_stops_answering_in_the_middle_is_cut_off(relay, monkeypatch):
+    monkeypatch.setattr("epihealth.postgis.LIMIT_SECONDS", 1, raising=False)
+    database = PostgisStore(relay.url)
+    assert database.open_zones(NOW) == []
+
+    class Limit(int):
+        def __le__(self, other: object) -> bool:  # used by "count >= MAX_ZONES"
+            relay.flowing.clear()
+            return False
+
+    monkeypatch.setattr(zones_module, "MAX_ZONES", Limit(500))
+    with ThreadPoolExecutor(4) as pool:
+        waiting = [pool.submit(database.add, make_zone(n), NOW) for n in range(4)]
+        try:
+            for each in waiting:
+                with pytest.raises(StoreDown):
+                    each.result(timeout=10)
+        finally:
+            relay.flowing.set()
+    monkeypatch.undo()
+    relay.cut()
+    assert database.open_zones(NOW) == []
+
+
+def test_an_unknown_hazard_in_a_row_is_an_error(world, empty_database, tmp_path, auth, caplog):
+    with TestClient(make_app(world, empty_database, tmp_path)) as client:
+        client.post("/api/zones", json=zone(), headers=auth)
+        client.post("/api/zones", json=zone(), headers=auth)
+        with psycopg.connect(empty_database, autocommit=True) as connection:
+            connection.execute("UPDATE zones SET hazard = 'odd-value' WHERE n = 1")
+        assert client.get("/api/zones").status_code == 503
+    assert "Zone database problem" in caplog.text
+    assert "odd-value" not in caplog.text
+
+
+def test_a_save_that_changes_nothing_is_an_error(stores, empty_database):
+    _, database = stores
+    with psycopg.connect(empty_database, autocommit=True) as connection:
+        connection.execute("CREATE RULE lose AS ON INSERT TO zones DO INSTEAD NOTHING")
     with pytest.raises(StoreDown):
-        database.open_zones(NOW)
+        database.add(make_zone(), NOW)
 
 
 @pytest.mark.parametrize(
@@ -284,10 +424,11 @@ def test_a_missing_table_is_an_error_and_not_an_empty_list(stores, database_url)
 )
 def test_the_database_refuses_bad_rows_itself(stores, changes, caplog):
     _, database = stores
-    with pytest.raises(StoreDown):
+    with pytest.raises(StoreDown) as caught:
         database.add(replace(make_zone(), **changes), NOW)
     assert "Zone database problem" in caplog.text
     assert "Dr Test" not in caplog.text  # the database repeats the whole row in its error
+    assert "Dr Test" not in "".join(traceback.format_exception(caught.value))
     assert database.open_zones(NOW) == []
 
 

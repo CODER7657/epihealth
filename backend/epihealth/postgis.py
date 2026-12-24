@@ -4,10 +4,12 @@ Any database problem raises StoreDown. An empty list here always means "no open 
 """
 
 import logging
+import math
 import threading
+import time
 import uuid
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime
 from typing import Any
 
@@ -16,6 +18,7 @@ from psycopg.conninfo import conninfo_to_dict
 from shapely import from_wkb, to_wkb
 
 from . import zones
+from .advice import ADVICE
 from .zones import StoreDown, Zone, ZoneError
 
 log = logging.getLogger(__name__)
@@ -23,11 +26,12 @@ log = logging.getLogger(__name__)
 LOCK = 7_020_260_510  # any fixed number: one writer at a time, across all app processes
 WAIT_SECONDS = 3
 MAX_CONNECTIONS = 4
+LIMIT_SECONDS = 8  # more than the database's own limits, less than the page waits
 COLUMNS = (
     "id, title, hazard, severity, ST_AsBinary(shape), created_by, created_at, starts_at, expires_at"
 )
 TABLE = """
-CREATE TABLE IF NOT EXISTS zones (
+CREATE TABLE zones (
     n bigint GENERATED ALWAYS AS IDENTITY,
     id uuid PRIMARY KEY,
     title text NOT NULL,
@@ -42,20 +46,51 @@ CREATE TABLE IF NOT EXISTS zones (
     ended_by text,
     CHECK ((ended_at IS NULL) = (ended_by IS NULL))
 );
-CREATE INDEX IF NOT EXISTS zones_not_ended ON zones (expires_at) WHERE ended_at IS NULL;
+CREATE INDEX zones_not_ended ON zones (expires_at) WHERE ended_at IS NULL;
 """
+
+
+class NotAsExpected(Exception):
+    """The database answered, but not with what the app needs."""
+
+
+def check_address(url: str) -> str:
+    try:
+        conninfo_to_dict(url)
+    except psycopg.ProgrammingError:  # its text can repeat a part of the password
+        raise ValueError("The database address can't be read. Check it in .env.") from None
+    return url
+
+
+def make_table(url: str) -> bool:
+    """Says if a new table was made. Only the setup command does this, never the running app:
+    if the table gets lost, a new empty one would look like "no danger"."""
+    with psycopg.connect(check_address(url), connect_timeout=WAIT_SECONDS) as connection:
+        found = connection.execute("SELECT to_regclass('zones')").fetchone()
+        if found and found[0]:
+            return False
+        connection.execute(TABLE)
+        return True
+
+
+class LimitedConnection(psycopg.Connection[Any]):
+    """Gives up when a request takes too long, also if the whole server stops answering.
+
+    The database's own time limits can't do that, because they run on the server.
+    """
+
+    deadline = math.inf
+
+    def wait(self, *args: Any, **kwargs: Any) -> Any:
+        left = max(self.deadline - time.monotonic(), 0.001)
+        kwargs["timeout"] = left if left < math.inf else None
+        return super().wait(*args, **kwargs)
 
 
 class PostgisStore:
     def __init__(self, url: str) -> None:
-        try:
-            conninfo_to_dict(url)
-        except psycopg.ProgrammingError:  # its text can repeat a part of the password
-            raise ValueError("The database address can't be read. Check it in .env.") from None
-        self._url = url
+        self._url = check_address(url)
         self._free = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        self._ready = False
-        self._setup = threading.Lock()
 
     @contextmanager
     def _transaction(self) -> Iterator[psycopg.Connection[Any]]:
@@ -68,32 +103,25 @@ class PostgisStore:
             log.warning("Zone database problem: too many requests are waiting")
             raise StoreDown
         try:
-            with psycopg.connect(
-                self._url,
-                connect_timeout=WAIT_SECONDS,
-                options="-c statement_timeout=5000 -c lock_timeout=5000",
-                keepalives_idle=10,
-                keepalives_interval=5,
-                keepalives_count=3,
+            with closing(
+                LimitedConnection.connect(
+                    self._url,
+                    autocommit=True,  # the transaction below starts and ends by itself
+                    connect_timeout=WAIT_SECONDS,
+                    options="-c statement_timeout=5000 -c lock_timeout=5000",
+                )
             ) as connection:
-                self._make_table(connection)
-                yield connection
-        except psycopg.Error as error:
+                connection.deadline = time.monotonic() + LIMIT_SECONDS
+                # Each statement must see what others saved while it waited for the lock.
+                connection.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
+                with connection.transaction():
+                    yield connection
+        except (psycopg.Error, NotAsExpected) as error:
             # The kind of error only: the full text can hold the address or a zone's data.
             log.warning("Zone database problem: %s", type(error).__name__)
-            raise StoreDown from error
+            raise StoreDown from None
         finally:
             self._free.release()
-
-    def _make_table(self, connection: psycopg.Connection[Any]) -> None:
-        if self._ready:
-            return
-        with self._setup:
-            if not self._ready:
-                connection.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
-                connection.execute(TABLE)
-                connection.commit()
-                self._ready = True
 
     def add(self, zone: Zone, now: datetime) -> None:
         with self._transaction() as connection:
@@ -104,7 +132,7 @@ class PostgisStore:
             ).fetchone()
             if row is None or row[0] >= zones.MAX_ZONES:
                 raise ZoneError(zones.too_many())
-            connection.execute(
+            saved = connection.execute(
                 "INSERT INTO zones (id, title, hazard, severity, shape, created_by, created_at,"
                 " starts_at, expires_at)"
                 " VALUES (%s, %s, %s, %s, ST_GeomFromWKB(%s, 4326), %s, %s, %s, %s)",
@@ -120,6 +148,8 @@ class PostgisStore:
                     zone.expires_at,
                 ),
             )
+            if saved.rowcount != 1:
+                raise NotAsExpected
 
     def open_zones(self, now: datetime) -> list[Zone]:
         with self._transaction() as connection:
@@ -128,7 +158,7 @@ class PostgisStore:
                 " WHERE ended_at IS NULL AND expires_at > %s ORDER BY n",
                 (now,),
             ).fetchall()
-        return [_zone(row) for row in rows]
+            return [_zone(row) for row in rows]
 
     def end(self, zone_id: str, official: str, now: datetime) -> bool:
         try:
@@ -148,6 +178,8 @@ class PostgisStore:
 def _zone(row: tuple[Any, ...]) -> Zone:
     zone_id, title, hazard, severity, shape, created_by, *times = row
     created_at, starts_at, expires_at = times
+    if hazard not in ADVICE:
+        raise NotAsExpected
     return Zone(
         id=str(zone_id),
         title=title,
