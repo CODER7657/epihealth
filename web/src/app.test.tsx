@@ -458,6 +458,19 @@ it("keeps the drawing when saving fails", async () => {
   expect(corners.value).toContain("23.1, 72.6");
 });
 
+it("shows the zone that was saved although the answer got lost", async () => {
+  await signIn();
+  await userEvent.type(await screen.findByLabelText(/Corners/), "23, 72.5\n23.1, 72.6\n23, 72.6");
+  await userEvent.type(screen.getByLabelText("Title"), "Test zone");
+  desk = () => {
+    showZones(zone("a"));
+    throw new TypeError("Failed to fetch");
+  };
+  await userEvent.click(screen.getByRole("button", { name: "Save zone" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Check the list before you try again/);
+  await screen.findByRole("button", { name: "End zone Zone a" });
+});
+
 it("asks before ending a zone", async () => {
   showZones(zone("a"));
   await signIn();

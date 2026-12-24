@@ -56,7 +56,11 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     response = await fetch(path, { ...init, signal: AbortSignal.timeout(20_000) });
   } catch {
-    throw new Error("Can't reach the server. Check your connection and try again.");
+    throw new Error(
+      init.method && init.method !== "GET"
+        ? "No answer from the server. Check the list before you try again."
+        : "Can't reach the server. Check your connection and try again.",
+    );
   }
   if (response.status === 204) return undefined as T;
   const body: unknown = await response.json().catch(() => null);

@@ -116,6 +116,9 @@ class PostgisStore:
                 connection.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
                 with connection.transaction():
                     yield connection
+                # The driver skips the commit without an error when the connection is lost.
+                if connection.closed:
+                    raise NotAsExpected
         except (psycopg.Error, NotAsExpected) as error:
             # The kind of error only: the full text can hold the address or a zone's data.
             log.warning("Zone database problem: %s", type(error).__name__)

@@ -26,7 +26,7 @@ from epihealth import setup_db
 from epihealth import zones as zones_module
 from epihealth.app import create_app, from_env
 from epihealth.auth import token_hash
-from epihealth.postgis import PostgisStore
+from epihealth.postgis import LimitedConnection, PostgisStore
 from epihealth.zones import MemoryStore, StoreDown, Zone, ZoneError
 
 
@@ -481,6 +481,30 @@ def test_an_expired_zone_cannot_be_ended(stores):
     for each in stores:
         each.add(make_zone(), NOW)
         assert each.end(make_zone().id, "Dr Test", make_zone().expires_at) is False
+
+
+def test_a_connection_lost_just_before_the_commit_is_an_error(stores, monkeypatch):
+    _, database = stores
+    real = LimitedConnection.execute
+
+    def execute(self, query, *args, **kwargs):
+        answer = real(self, query, *args, **kwargs)
+        if "zones" in query:
+            self.close()  # the answer has arrived, the commit can't be sent anymore
+        return answer
+
+    zone = make_zone()
+    monkeypatch.setattr(LimitedConnection, "execute", execute)
+    monkeypatch.setattr(zones_module, "MAX_ZONES", 5)
+    for action in (
+        lambda: database.open_zones(NOW),
+        lambda: database.end(zone.id, "Dr Test", NOW),
+        lambda: database.add(zone, NOW),
+    ):
+        with pytest.raises(StoreDown):
+            action()
+    monkeypatch.undo()
+    assert database.open_zones(NOW) == []
 
 
 def test_a_full_queue_gives_up_soon_and_frees_its_place(stores, monkeypatch):

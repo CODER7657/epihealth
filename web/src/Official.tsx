@@ -112,10 +112,10 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
       change([]);
       setTitle("");
       setMessage({ text: "Zone saved. People inside it will see the warning within a minute.", bad: false });
-      await reload();
     } catch (problem) {
       setMessage({ text: errorText(problem), bad: true });
     }
+    await reload(); // also after an error: the zone can be saved although the answer got lost
     setBusy(false);
   };
 
