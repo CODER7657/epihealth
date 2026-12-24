@@ -36,7 +36,7 @@ cd ../backend
 uv run python -m epihealth.new_token "Your name"
 ```
 
-Copy `.env.example` to `.env` and put the line it prints there. Then:
+Copy `.env.example` to `.env` and put the line it prints between the quotes of `EPIHEALTH_OFFICIALS`. Then:
 
 ```
 uv run uvicorn epihealth.app:from_env --factory --env-file .env --port 8010 --no-access-log
