@@ -14,7 +14,7 @@ A health official draws a danger zone on a map. A person inside it sees a warnin
 A native Android app is not part of this prototype.
 
 ## Decisions
-1. **Exact location stays on the device.** The server sends all active zones and the browser checks which ones contain the person. For weather, the browser rounds the position to 0.1 degree (about 11 km) before asking.
+1. **Exact location stays on the device.** The server sends all zones and the browser checks which ones contain the person. For weather, the browser rounds the position to 0.1 degree (about 11 km) before asking.
 2. **Missing data never looks safe.** If weather or air data fails, or is too old, the status is "unknown", not "no warnings". Danger found in the data we do have still shows.
 3. **Air numbers are model estimates, not CPCB station readings**, and the page says so. Limits come from CPCB's own calculator. An overall number needs 3 pollutants with PM2.5 or PM10. Otherwise only single pollutants are shown.
 4. **Advice is a fixed list.** Nothing generates it. Officials choose a hazard type; they cannot type health advice.
@@ -27,7 +27,7 @@ Coordinates in zones are GeoJSON order: longitude, latitude.
 
 `GET /api/city` -> `{id, name, center:{lat,lon}, bbox:[west,south,east,north]}`
 
-`GET /api/zones` -> GeoJSON FeatureCollection of zones active now. Each feature: `id`, `geometry` (Polygon, may have holes), `properties: {title, hazard, severity, created_by, created_at, starts_at, expires_at, advice}`
+`GET /api/zones` -> GeoJSON FeatureCollection of zones that are active or start later (check `starts_at`). Ended and expired zones are left out. Each feature: `id`, `geometry` (Polygon, may have holes), `properties: {title, hazard, severity, created_by, created_at, starts_at, expires_at, advice}`
 
 `POST /api/zones` with `Authorization: Bearer <token>` and `{title, hazard, severity, geometry, expires_at, starts_at?}` -> 201 and the feature. Errors: 401 no or wrong token, 422 `{"detail": "<plain message>"}`.
 

@@ -1,0 +1,31 @@
+[project]
+name = "epihealth"
+version = "0.1.0"
+description = "Prototype: danger zones drawn by officials, with officially sourced advice"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115", "httpx>=0.27", "shapely>=2.0", "uvicorn>=0.30", "python-dotenv>=1.0"]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "ruff>=0.6", "mypy>=1.11", "pypdf>=5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+timeout = 30
+
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S106"]
+
+[tool.mypy]
+strict = true
+packages = ["epihealth"]
+[[tool.mypy.overrides]]
+module = "shapely.*"
+ignore_missing_imports = true

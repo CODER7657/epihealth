@@ -1,0 +1,175 @@
+"""The web API. Run: uvicorn epihealth.app:from_env --factory --no-access-log"""
+
+import asyncio
+import os
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated, Any
+
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import AwareDatetime, BaseModel, ConfigDict
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from .auth import find_official, parse_officials
+from .city import AHMEDABAD, City
+from .conditions import assess, read_air, read_weather
+from .feeds import Clock, air_feed, utc_now, weather_feed
+from .zones import MemoryStore, ZoneError, ZoneStore, new_zone
+
+MAX_BODY = 100_000
+WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
+TILES = "https://tile.openstreetmap.org"
+HEADERS = {
+    "Content-Security-Policy": f"default-src 'self'; img-src 'self' data: blob: {TILES}; "
+    f"connect-src 'self' {TILES}; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
+    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
+}
+
+
+class ZoneIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str
+    hazard: str
+    severity: str
+    geometry: dict[str, Any]
+    expires_at: AwareDatetime
+    starts_at: AwareDatetime | None = None
+
+
+class Guard:
+    """Adds security headers and refuses large bodies before they are read into memory."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        body, more = b"", True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_BODY:
+                too_big = JSONResponse({"detail": "The request is too large."}, 413, HEADERS)
+                await too_big(scope, receive, send)
+                return
+        sent = False
+
+        async def replay() -> Message:
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                extra = [(k.lower().encode(), v.encode()) for k, v in HEADERS.items()]
+                message["headers"] = [*message.get("headers", []), *extra]
+            await send(message)
+
+        await self.app(scope, replay, with_headers)
+
+
+def create_app(
+    officials: Mapping[str, str],
+    *,
+    store: ZoneStore | None = None,
+    city: City = AHMEDABAD,
+    transport: httpx.AsyncBaseTransport | None = None,
+    clock: Clock = utc_now,
+    web: Path = WEB,
+) -> FastAPI:
+    zones: ZoneStore = store or MemoryStore()
+    client = httpx.AsyncClient(timeout=8, transport=transport)
+    weather, air = weather_feed(client, clock), air_feed(client, clock)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        await client.aclose()
+
+    app = FastAPI(title="EpiHealth prototype", lifespan=lifespan)
+    app.add_middleware(Guard)
+
+    @app.exception_handler(RequestValidationError)
+    async def plain_error(_: Request, error: RequestValidationError) -> JSONResponse:
+        # Names the field only: the value that was sent is not repeated back.
+        fields = {".".join(str(part) for part in item["loc"][1:]) for item in error.errors()}
+        named = ", ".join(sorted(filter(None, fields))) or "the request"
+        return JSONResponse({"detail": f"Missing or not valid: {named}."}, 422)
+
+    @app.exception_handler(ZoneError)
+    async def zone_error(_: Request, error: ZoneError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, 422)
+
+    def official(authorization: Annotated[str | None, Header()] = None) -> str:
+        name = find_official(officials, authorization)
+        if name is None:
+            raise HTTPException(401, "Not a valid token.", {"WWW-Authenticate": "Bearer"})
+        return name
+
+    Official = Annotated[str, Depends(official)]
+
+    @app.get("/api/city")
+    def get_city() -> dict[str, Any]:
+        center = {"lat": city.lat, "lon": city.lon}
+        return {"id": city.id, "name": city.name, "center": center, "bbox": list(city.bbox)}
+
+    @app.get("/api/me")
+    def get_me(name: Official) -> dict[str, str]:
+        return {"name": name}
+
+    @app.get("/api/zones")
+    def get_zones() -> dict[str, Any]:
+        features = [zone.feature() for zone in zones.open_zones(clock())]
+        return {"type": "FeatureCollection", "features": features}
+
+    @app.post("/api/zones", status_code=201)
+    def post_zone(name: Official, sent: ZoneIn) -> dict[str, Any]:
+        now: datetime = clock()
+        zone = new_zone(**sent.model_dump(), official=name, city=city, now=now)
+        zones.add(zone, now)
+        return zone.feature()
+
+    @app.delete("/api/zones/{zone_id}", status_code=204)
+    def end_zone(zone_id: str, name: Official) -> Response:
+        if not zones.end(zone_id, name, clock()):
+            raise HTTPException(404, "No open zone with this id.")
+        return Response(status_code=204)
+
+    @app.get("/api/conditions")
+    async def get_conditions(
+        lat: Annotated[float, Query(ge=-90, le=90, allow_inf_nan=False)],
+        lon: Annotated[float, Query(ge=-180, le=180, allow_inf_nan=False)],
+    ) -> dict[str, Any]:
+        # Rounded here too, so an exact position never goes on to the data provider.
+        near = (round(lat, 1), round(lon, 1))
+        west, south, east, north = city.bbox
+        if not (south - 0.05 <= lat <= north + 0.05 and west - 0.05 <= lon <= east + 0.05):
+            raise HTTPException(422, f"This place is outside {city.name}.")
+        weather_now, air_now = await asyncio.gather(weather.get(*near), air.get(*near))
+        now = clock()
+        result = assess(city, read_weather(weather_now, now), read_air(air_now, now))
+        return {"area": {"lat": near[0], "lon": near[1]}, **result}
+
+    if web.is_dir():
+        app.mount("/", StaticFiles(directory=web, html=True))
+    return app
+
+
+def from_env() -> FastAPI:
+    return create_app(parse_officials(os.environ.get("EPIHEALTH_OFFICIALS", "")))
