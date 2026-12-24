@@ -1,0 +1,65 @@
+# EpiHealth zone warnings (prototype)
+
+A small prototype for the EpiHealth idea in GSoC 2027. A health official draws a danger zone on a map. People inside it see a warning with advice from an official source. People outside don't.
+
+It also shows live weather and estimated air quality for Ahmedabad.
+
+**This is a student prototype. Don't use it for real health decisions.**
+
+## What works
+- Officials sign in with a token, draw a zone, choose the hazard, level and end time, and can end it early.
+- Anyone can check their location, or pick a place on the map or by typing it.
+- Live weather and air data from Open-Meteo, with the time of the data. Old or missing data is never shown as "no warnings".
+- Air index calculated with CPCB's method. It is an estimate from a weather model, not a CPCB station reading. There is no overall index without 3 pollutants, one of them PM2.5 or PM10.
+- Advice is copied word for word from the Health Ministry, CPCB and WHO, with links.
+
+## Privacy
+Your exact location stays in the browser, which checks the zones itself. Only a place rounded to 0.1 degree (about 11 km) goes to the server for the weather. The map tiles come from OpenStreetMap, so its server can see which part of the map you look at.
+
+## Run it
+You need Python 3.12, [uv](https://docs.astral.sh/uv/) and Node 22.
+
+```
+cd web
+npm ci
+npm run build
+cd ../backend
+uv run python -m epihealth.new_token "Your name"
+```
+
+Copy `.env.example` to `.env` and put the line it prints there. Then:
+
+```
+uv run uvicorn epihealth.app:from_env --factory --env-file .env --port 8010 --no-access-log
+```
+
+Open http://127.0.0.1:8010. The officials' page is at http://127.0.0.1:8010/#official.
+
+## Tests
+```
+cd backend
+uv run pytest
+uv run ruff check .
+uv run mypy
+uv run python -m epihealth.check_sources   # is each advice line still on its official page?
+cd ../web
+npm test
+npm run typecheck
+```
+
+## Not done yet
+- Zones are kept in memory, so they are lost on restart. PostGIS is next.
+- No Android app, push alerts or background tracking.
+- The air estimate has not been compared with CPCB station readings.
+- Heat levels come from the 2018 Ahmedabad Heat Action Plan. I found no newer edition.
+
+## Sources
+- Air index: [CPCB method](https://app.cpcbccr.com/ccr_docs/How_AQI_Calculated.pdf) and [CPCB calculator](https://app.cpcbccr.com/ccr_docs/AQI-Calculator.xls)
+- Heat levels: [Ahmedabad Heat Action Plan 2018](https://heathealth.info/wp-content/uploads/ahmedabad-heat-action-plan-2018.pdf)
+- Weather and air: [Open-Meteo](https://open-meteo.com/) (free for non-commercial use), air from the CAMS model
+- Map: [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
+
+My own choices, open to change: a warning starts at air index 101 and becomes "danger" at 301, and the 8-hour average needs 6 hours of data.
+
+## AI help
+I used AI for this prototype. Claude (Anthropic) wrote the design, code and tests from my instructions. Codex (OpenAI) reviewed the code.
