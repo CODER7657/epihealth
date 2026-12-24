@@ -3,9 +3,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
-from conftest import NOW
+from conftest import BOTH_STORES, NOW
 
 from epihealth import zones as zones_module
+
+pytestmark = BOTH_STORES
 
 SQUARE = [[72.55, 23.0], [72.6, 23.0], [72.6, 23.05], [72.55, 23.05], [72.55, 23.0]]
 HOLE = [[72.57, 23.02], [72.58, 23.02], [72.58, 23.03], [72.57, 23.03], [72.57, 23.02]]

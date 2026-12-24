@@ -1,6 +1,7 @@
 """The web API. Run: uvicorn epihealth.app:from_env --factory --no-access-log"""
 
 import asyncio
+import logging
 import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -20,7 +21,10 @@ from .auth import find_official, parse_officials
 from .city import AHMEDABAD, City
 from .conditions import assess, grade, read_air, read_weather, stamp
 from .feeds import Clock, air_feed, utc_now, weather_feed
-from .zones import MemoryStore, ZoneError, ZoneStore, new_zone
+from .postgis import PostgisStore
+from .zones import MemoryStore, StoreDown, ZoneError, ZoneStore, new_zone
+
+log = logging.getLogger(__name__)
 
 MAX_BODY = 100_000
 WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -118,6 +122,13 @@ def create_app(
     async def zone_error(_: Request, error: ZoneError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, 422)
 
+    @app.exception_handler(StoreDown)
+    async def store_down(request: Request, _: StoreDown) -> JSONResponse:
+        detail = "The zones can't be read right now."
+        if request.method != "GET":  # the answer to a save can get lost after it worked
+            detail = "The zone database didn't answer. Check the list before you try again."
+        return JSONResponse({"detail": detail}, 503)
+
     def official(authorization: Annotated[str | None, Header()] = None) -> str:
         name = find_official(officials, authorization)
         if name is None:
@@ -177,4 +188,9 @@ def create_app(
 
 
 def from_env() -> FastAPI:
-    return create_app(parse_officials(os.environ.get("EPIHEALTH_OFFICIALS", "")))
+    officials = parse_officials(os.environ.get("EPIHEALTH_OFFICIALS", ""))
+    url = os.environ.get("EPIHEALTH_DATABASE_URL", "").strip()
+    if not url:
+        log.warning("No EPIHEALTH_DATABASE_URL: zones are lost when the server stops.")
+        return create_app(officials)
+    return create_app(officials, store=PostgisStore(url))

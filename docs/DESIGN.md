@@ -52,7 +52,13 @@ Advice object: `{"items": ["..."], "source": {"name": "...", "url": "...", "chec
 - `hazard`: `heat`, `air`, `uv`, `mosquito`. `severity`: `caution`, `danger`. Times are UTC, ISO 8601.
 
 ## Storage
-The routes use a small zone store. This version keeps zones in memory, so they are lost on restart. PostGIS is the next slice, behind the same interface.
+The routes use a small zone store with two versions: PostGIS, and memory for tests or for running without a database.
+
+- **Each request opens its own connection, at most four at once.** It takes about 25 ms on the same computer. I tried a connection pool first, but after a restart its pauses could fail a good request.
+- **A database problem is an error (503), never an empty list.** So the page says it can't check.
+- **One lock covers counting and saving,** so two requests can't both take the last free place.
+- **The database checks each row too:** a valid polygon, a known level, and an end after the start.
+- **The phone still does the matching,** so exact locations never reach the server or the database.
 
 ## Not in this prototype
-PostGIS (next), Android app, push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.
+Android app, push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.

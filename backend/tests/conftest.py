@@ -1,13 +1,18 @@
+import os
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.conninfo import conninfo_to_dict
 
 from epihealth.app import create_app
 from epihealth.auth import token_hash
+from epihealth.postgis import PostgisStore
+from epihealth.zones import MemoryStore
 
 NOW = datetime(2026, 5, 10, 8, 30, tzinfo=UTC)
 AIR_FIELDS = ("pm2_5", "pm10", "nitrogen_dioxide", "sulphur_dioxide", "carbon_monoxide", "ozone")
@@ -75,10 +80,39 @@ def world() -> World:
     return World()
 
 
+@pytest.fixture(scope="session")
+def database_url() -> str:
+    url = os.environ.get("EPIHEALTH_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("no EPIHEALTH_TEST_DATABASE_URL")
+    name = conninfo_to_dict(url).get("dbname", "")
+    assert str(name).endswith("_test"), "these tests empty the zones table"
+    return url
+
+
 @pytest.fixture
-def client(world: World, tmp_path):
+def empty_database(database_url: str) -> str:
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        connection.execute("DROP TABLE IF EXISTS zones")
+    return database_url
+
+
+@pytest.fixture
+def store(request):
+    """Memory, unless a test file asks for both kinds with BOTH_STORES."""
+    if getattr(request, "param", "memory") == "memory":
+        return MemoryStore()
+    return PostgisStore(request.getfixturevalue("empty_database"))
+
+
+BOTH_STORES = pytest.mark.parametrize("store", ["memory", "postgis"], indirect=True)
+
+
+@pytest.fixture
+def client(world: World, store, tmp_path):
     app = create_app(
         {"Dr Test": token_hash("test-token"), "Dr Two": token_hash("other-token")},
+        store=store,
         transport=httpx.MockTransport(world.handle),
         clock=lambda: world.now,
         web=tmp_path / "none",

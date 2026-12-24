@@ -1,0 +1,356 @@
+"""What only a real database can show: restarts, races, lost connections and bad rows."""
+
+import logging
+import socket
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import timedelta
+
+import psycopg
+import pytest
+from conftest import NOW
+from fastapi.testclient import TestClient
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from shapely.geometry import Point, Polygon
+from test_zones import HOLE, SQUARE, listed, shape, zone
+
+from epihealth import app as app_module
+from epihealth import zones as zones_module
+from epihealth.app import create_app, from_env
+from epihealth.auth import token_hash
+from epihealth.postgis import PostgisStore
+from epihealth.zones import MemoryStore, StoreDown, Zone, ZoneError
+
+
+class Relay:
+    """Stands between the app and the database, and can cut, freeze or restore the line."""
+
+    def __init__(self, host: str, port: int) -> None:
+        self.target = (host, port)
+        self.up = threading.Event()
+        self.flowing = threading.Event()
+        self.up.set()
+        self.flowing.set()
+        self.lines: list[socket.socket] = []
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                near, _ = self.server.accept()
+            except OSError:
+                return
+            if not self.up.is_set():
+                near.close()
+                continue
+            far = socket.create_connection(self.target)
+            self.lines += [near, far]
+            for source, sink in ((near, far), (far, near)):
+                threading.Thread(target=self._pump, args=(source, sink), daemon=True).start()
+
+    def _pump(self, source: socket.socket, sink: socket.socket) -> None:
+        try:
+            while data := source.recv(65536):
+                self.flowing.wait()
+                sink.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for line in (source, sink):
+                line.close()
+
+    def cut(self) -> None:
+        """Every open connection dies, but new ones work."""
+        lines, self.lines = self.lines, []
+        for line in lines:
+            try:
+                line.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def down(self) -> None:
+        self.up.clear()
+        self.cut()
+
+
+@pytest.fixture
+def relay(empty_database):
+    parts = conninfo_to_dict(empty_database)
+    line = Relay(str(parts["host"]), int(str(parts["port"])))
+    line.url = make_conninfo(empty_database, host="127.0.0.1", port=line.port)
+    yield line
+    line.flowing.set()
+    line.down()
+    line.server.close()
+
+
+def make_app(world, url, tmp_path):
+    return create_app(
+        {"Dr Test": token_hash("test-token")},
+        store=PostgisStore(url),
+        clock=lambda: world.now,
+        web=tmp_path / "none",
+    )
+
+
+def make_zone(number: int = 0, *rings, **changes) -> Zone:
+    fields = {
+        "id": f"00000000-0000-4000-8000-{number:012d}",
+        "title": "Zone",
+        "hazard": "heat",
+        "severity": "danger",
+        "shape": Polygon(rings[0], rings[1:]) if rings else Polygon(SQUARE),
+        "created_by": "Dr Test",
+        "created_at": NOW,
+        "starts_at": NOW,
+        "expires_at": NOW + timedelta(hours=1),
+    }
+    return Zone(**(fields | changes))
+
+
+@pytest.fixture
+def stores(empty_database):
+    return MemoryStore(), PostgisStore(empty_database)
+
+
+def test_zones_survive_a_restart_of_the_app(world, empty_database, tmp_path, auth):
+    with TestClient(make_app(world, empty_database, tmp_path)) as first:
+        kept = first.post("/api/zones", json=shape(SQUARE, HOLE), headers=auth).json()
+        ended = first.post("/api/zones", json=zone(), headers=auth).json()
+        assert first.delete(f"/api/zones/{ended['id']}", headers=auth).status_code == 204
+    with TestClient(make_app(world, empty_database, tmp_path)) as second:
+        assert listed(second) == [kept]
+        world.now += timedelta(hours=6)
+        assert listed(second) == []
+
+
+def test_both_stores_return_exactly_the_same_zones(stores):
+    awkward = [[72.5 + 1 / 3, 23.0 + 1e-9], [72.6000000001, 23.0], [72.6, 23.0999999999]]
+    made = [
+        make_zone(1, SQUARE, HOLE, title='Señora\'s "zone"; DROP TABLE zones;-- गर्मी %s'),
+        make_zone(2, [*awkward, awkward[0]], starts_at=NOW + timedelta(microseconds=1)),
+        make_zone(3, SQUARE[::-1], expires_at=NOW + timedelta(microseconds=1)),
+        make_zone(4, expires_at=NOW + timedelta(minutes=5)),
+        make_zone(5),
+    ]
+    for each in stores:
+        for item in made:
+            each.add(item, NOW)
+        assert each.open_zones(NOW) == made
+        assert [z.feature() for z in each.open_zones(NOW)] == [z.feature() for z in made]
+        assert each.end(made[4].id, "Dr Two", NOW)
+        assert each.open_zones(NOW) == made[:4]
+        assert each.open_zones(NOW + timedelta(microseconds=1)) == [made[0], made[1], made[3]]
+        assert each.open_zones(NOW + timedelta(minutes=5)) == made[:2]
+
+
+def test_postgis_agrees_about_holes_borders_and_overlaps(stores, database_url):
+    _, database = stores
+    shapes = [make_zone(1, SQUARE, HOLE), make_zone(2, [[x + 0.02, y] for x, y in SQUARE])]
+    for item in shapes:
+        database.add(item, NOW)
+    places = [(72.545 + x * 0.005, 22.995 + y * 0.005) for x in range(18) for y in range(13)]
+    places += [tuple(point) for ring in (SQUARE, HOLE) for point in ring]
+    counts = set()
+    with psycopg.connect(database_url) as connection:
+        for place in places:
+            rows = connection.execute(
+                "SELECT id::text FROM zones"
+                " WHERE ST_Covers(shape, ST_SetSRID(ST_MakePoint(%s, %s), 4326)) ORDER BY n",
+                place,
+            ).fetchall()
+            assert [row[0] for row in rows] == [
+                item.id for item in shapes if item.shape.covers(Point(place))
+            ]
+            counts.add(len(rows))
+    assert counts == {0, 1, 2}
+
+
+def test_two_app_processes_share_one_limit(empty_database, monkeypatch):
+    monkeypatch.setattr(zones_module, "MAX_ZONES", 5)
+    apps = [PostgisStore(empty_database), PostgisStore(empty_database)]
+
+    def add(number: int) -> bool:
+        try:
+            apps[number % 2].add(make_zone(number), NOW)
+        except ZoneError:
+            return False
+        return True
+
+    with ThreadPoolExecutor(8) as pool:  # also the first use, so both make the table at once
+        assert sum(pool.map(add, range(40))) == 5
+    assert len(apps[0].open_zones(NOW)) == 5
+
+
+def test_only_one_of_two_requests_ends_a_zone(stores):
+    _, database = stores
+    database.add(make_zone(), NOW)
+    with ThreadPoolExecutor(8) as pool:
+        ended = list(pool.map(lambda n: database.end(make_zone().id, f"Dr {n}", NOW), range(8)))
+    assert ended.count(True) == 1
+
+
+def test_cut_connections_do_not_matter_to_the_next_request(world, relay, tmp_path, auth):
+    with TestClient(make_app(world, relay.url, tmp_path)) as client:
+        kept = client.post("/api/zones", json=zone(), headers=auth).json()
+        for _ in range(3):
+            relay.cut()
+            assert listed(client) == [kept]
+        relay.cut()
+        assert client.post("/api/zones", json=zone(), headers=auth).status_code == 201
+
+
+def test_a_line_cut_in_the_middle_saves_nothing_and_recovers(relay, monkeypatch):
+    database = PostgisStore(relay.url)
+    assert database.open_zones(NOW) == []
+
+    class Limit(int):
+        def __le__(self, other: object) -> bool:  # used by "count >= MAX_ZONES"
+            relay.cut()
+            return False
+
+    monkeypatch.setattr(zones_module, "MAX_ZONES", Limit(500))
+    with pytest.raises(StoreDown):
+        database.add(make_zone(), NOW)
+    monkeypatch.undo()
+    assert database.open_zones(NOW) == []
+    database.add(make_zone(), NOW)
+    assert database.open_zones(NOW) == [make_zone()]
+
+
+def test_while_the_database_is_down_nothing_looks_calm(world, relay, tmp_path, auth, caplog):
+    with TestClient(make_app(world, relay.url, tmp_path)) as client:
+        kept = client.post("/api/zones", json=zone(), headers=auth).json()
+        relay.down()
+        answer = client.get("/api/zones")
+        assert answer.status_code == 503
+        assert set(answer.json()) == {"detail"}
+        assert answer.headers["X-Content-Type-Options"] == "nosniff"
+        saved = client.post("/api/zones", json=zone(), headers=auth)
+        assert (saved.status_code, "Check the list" in saved.json()["detail"]) == (503, True)
+        assert client.delete(f"/api/zones/{kept['id']}", headers=auth).status_code == 503
+        assert client.get("/api/city").status_code == 200
+        relay.up.set()
+        assert listed(client) == [kept]
+    assert "password" not in caplog.text
+    assert str(conninfo_to_dict(relay.url)["password"]) not in caplog.text
+
+
+def test_the_app_starts_without_the_database_and_finds_it_later(world, relay, tmp_path):
+    relay.down()
+    with TestClient(make_app(world, relay.url, tmp_path)) as client:
+        assert client.get("/api/zones").status_code == 503
+        relay.up.set()
+        assert listed(client) == []
+
+
+def test_a_frozen_database_does_not_block_the_rest_for_long(world, relay, tmp_path):
+    with TestClient(make_app(world, relay.url, tmp_path)) as client:
+        assert listed(client) == []
+        relay.flowing.clear()
+        start = time.monotonic()
+        with ThreadPoolExecutor(8) as pool:
+            waiting = [pool.submit(client.get, "/api/zones") for _ in range(8)]
+            assert client.get("/api/city").status_code == 200
+            assert time.monotonic() - start < 2
+            assert {each.result().status_code for each in waiting} == {503}
+        assert time.monotonic() - start < 10
+        relay.flowing.set()
+        assert listed(client) == []
+
+
+def test_a_missing_table_is_an_error_and_not_an_empty_list(stores, database_url):
+    _, database = stores
+    database.add(make_zone(), NOW)
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        connection.execute("DROP TABLE zones")
+    with pytest.raises(StoreDown):
+        database.open_zones(NOW)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"shape": Polygon([(0, 0), (1, 1), (1, 0), (0, 1)])},
+        {"shape": Polygon()},
+        {"severity": "mild"},
+        {"expires_at": NOW},
+        {"title": None},
+    ],
+)
+def test_the_database_refuses_bad_rows_itself(stores, changes, caplog):
+    _, database = stores
+    with pytest.raises(StoreDown):
+        database.add(replace(make_zone(), **changes), NOW)
+    assert "Zone database problem" in caplog.text
+    assert "Dr Test" not in caplog.text  # the database repeats the whole row in its error
+    assert database.open_zones(NOW) == []
+
+
+@pytest.mark.parametrize(
+    "zone_id", ["", "x", "' OR 1=1 --", "\x00", "{00000000-0000-4000-8000-000000000000}"]
+)
+def test_an_odd_id_ends_nothing(stores, zone_id):
+    for each in stores:
+        each.add(make_zone(), NOW)
+        assert each.end(zone_id, "Dr Test", NOW) is False
+        assert len(each.open_zones(NOW)) == 1
+
+
+def test_the_setting_picks_the_store(monkeypatch, caplog):
+    picked = []
+    monkeypatch.setattr(app_module, "PostgisStore", lambda url: picked.append(url) or MemoryStore())
+    monkeypatch.setenv("EPIHEALTH_OFFICIALS", "")
+    monkeypatch.setenv("EPIHEALTH_DATABASE_URL", " ")
+    with caplog.at_level(logging.WARNING):
+        from_env()
+    assert (picked, "zones are lost" in caplog.text) == ([], True)
+    monkeypatch.setenv("EPIHEALTH_DATABASE_URL", "postgresql://example")
+    from_env()
+    assert picked == ["postgresql://example"]
+
+
+def test_a_mistyped_address_is_refused_without_showing_the_password():
+    with pytest.raises(ValueError, match="can't be read") as caught:
+        PostgisStore("postgresql://epihealth:my%secret@127.0.0.1/epihealth")
+    assert "secret" not in str(caught.value)
+    assert caught.value.__suppress_context__
+
+
+def test_only_open_zones_count_toward_the_limit(stores, monkeypatch):
+    monkeypatch.setattr(zones_module, "MAX_ZONES", 2)
+    later = NOW + timedelta(minutes=5)
+    for each in stores:
+        each.add(make_zone(1), NOW)
+        each.add(make_zone(2, expires_at=later), NOW)
+        with pytest.raises(ZoneError, match="already 2 open zones"):
+            each.add(make_zone(3), NOW)
+        assert each.end(make_zone(1).id, "Dr Test", NOW)
+        each.add(make_zone(3), NOW)
+        with pytest.raises(ZoneError):
+            each.add(make_zone(4), NOW)
+        each.add(make_zone(4), later)  # zone 2 has expired
+
+
+def test_an_expired_zone_cannot_be_ended(stores):
+    for each in stores:
+        each.add(make_zone(), NOW)
+        assert each.end(make_zone().id, "Dr Test", make_zone().expires_at) is False
+
+
+def test_a_full_queue_gives_up_soon_and_frees_its_place(stores, monkeypatch):
+    _, database = stores
+    monkeypatch.setattr("epihealth.postgis.WAIT_SECONDS", 0.2)
+    for _ in range(4):
+        database._free.acquire()
+    start = time.monotonic()
+    with pytest.raises(StoreDown):
+        database.open_zones(NOW)
+    assert time.monotonic() - start < 2
+    for _ in range(4):
+        database._free.release()
+    assert database.open_zones(NOW) == []

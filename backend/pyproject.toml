@@ -3,7 +3,14 @@ name = "epihealth"
 version = "0.1.0"
 description = "Prototype: danger zones drawn by officials, with officially sourced advice"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115", "httpx>=0.27", "shapely>=2.0", "uvicorn>=0.30", "python-dotenv>=1.0"]
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "shapely>=2.0",
+    "uvicorn>=0.30",
+    "python-dotenv>=1.0",
+    "psycopg[binary]>=3.2",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-timeout>=2.3", "ruff>=0.6", "mypy>=1.11", "pypdf>=5"]

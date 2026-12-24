@@ -26,6 +26,14 @@ class ZoneError(ValueError):
     """A problem to show to the official."""
 
 
+class StoreDown(Exception):
+    """The zones can't be read or saved. This must never look like "no zones"."""
+
+
+def too_many() -> str:
+    return f"There are already {MAX_ZONES} open zones. End some first."
+
+
 @dataclass(frozen=True)
 class Zone:
     id: str
@@ -68,7 +76,7 @@ class ZoneStore(Protocol):
 
 
 class MemoryStore:
-    """Keeps zones until the server stops. PostGIS will replace it."""
+    """Keeps zones until the server stops. For tests, and for running without a database."""
 
     def __init__(self) -> None:
         self._zones: dict[str, Zone] = {}
@@ -77,7 +85,7 @@ class MemoryStore:
     def add(self, zone: Zone, now: datetime) -> None:
         with self._lock:
             if sum(kept.is_open(now) for kept in self._zones.values()) >= MAX_ZONES:
-                raise ZoneError(f"There are already {MAX_ZONES} open zones. End some first.")
+                raise ZoneError(too_many())
             self._zones[zone.id] = zone
 
     def open_zones(self, now: datetime) -> list[Zone]:

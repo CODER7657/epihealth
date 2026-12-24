@@ -8,6 +8,7 @@ It also shows live weather and estimated air quality for Ahmedabad.
 
 ## What works
 - Officials sign in with a token, draw a zone, choose the hazard, level and end time, and can end it early.
+- Zones are saved in PostgreSQL with PostGIS, so they survive a restart. If the database is down, the page says it can't check.
 - Anyone can check their location, or pick a place on the map or by typing it.
 - Live weather and air data from Open-Meteo, with the time of the data. Old or missing data is never shown as "no warnings".
 - Air index calculated with CPCB's method. It is an estimate from a weather model, not a CPCB station reading. There is no overall index without 3 pollutants, one of them PM2.5 or PM10.
@@ -35,10 +36,23 @@ uv run uvicorn epihealth.app:from_env --factory --env-file .env --port 8010 --no
 
 Open http://127.0.0.1:8010. The officials' page is at http://127.0.0.1:8010/#official.
 
+### Keep zones after a restart
+Without a database, zones are lost when the server stops. To save them, use PostgreSQL with PostGIS (I tested 18.4 with 3.7.0). Run this once as the database admin:
+
+```
+CREATE ROLE epihealth LOGIN PASSWORD 'choose one';
+CREATE DATABASE epihealth OWNER epihealth;
+\c epihealth
+CREATE EXTENSION postgis;
+```
+
+Then set `EPIHEALTH_DATABASE_URL` in `.env`, as shown in `.env.example`. The app makes its own table.
+
 ## Tests
 ```
 cd backend
 uv run pytest
+uv run --env-file .env.test pytest   # also the PostGIS tests, which are skipped without a test database
 uv run ruff check .
 uv run mypy
 uv run python -m epihealth.check_sources   # is each advice line still on its official page?
@@ -48,7 +62,6 @@ npm run typecheck
 ```
 
 ## Not done yet
-- Zones are kept in memory, so they are lost on restart. PostGIS is next.
 - No Android app, push alerts or background tracking.
 - The air estimate has not been compared with CPCB station readings.
 - Heat levels come from the 2018 Ahmedabad Heat Action Plan. I found no newer edition.
