@@ -10,7 +10,7 @@ const asLines = (points: Place[]) => points.map(({ lat, lon }) => `${lat}, ${lon
 
 export function Official({ city }: { city: City }) {
   const [token, setToken] = useState("");
-  const [name, setName] = useState("");
+  const [session, setSession] = useState<{ token: string; name: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -18,8 +18,10 @@ export function Official({ city }: { city: City }) {
     event.preventDefault();
     setError("");
     setBusy(true);
+    const sent = token.trim(); // the name must belong to the token that was checked
     try {
-      setName((await getMe(token.trim())).name);
+      const { name } = await getMe(sent);
+      setSession({ token: sent, name });
     } catch (problem) {
       setError(errorText(problem));
     }
@@ -27,10 +29,10 @@ export function Official({ city }: { city: City }) {
   };
   const signOut = () => {
     setToken("");
-    setName("");
+    setSession(null);
   };
 
-  if (name) return <Desk city={city} token={token.trim()} name={name} onSignOut={signOut} />;
+  if (session) return <Desk city={city} {...session} onSignOut={signOut} />;
   return (
     <main className="sign-in">
       <h2>For health officials</h2>
@@ -41,6 +43,7 @@ export function Official({ city }: { city: City }) {
             type="password"
             autoComplete="off"
             required
+            disabled={busy}
             value={token}
             onChange={(event) => setToken(event.target.value)}
           />
@@ -73,7 +76,9 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
     setPoints(next);
     setText(asLines(next));
   };
-  const add = ({ lat, lon }: Place) => change([...points, { lat: +lat.toFixed(5), lon: +lon.toFixed(5) }]);
+  const add = ({ lat, lon }: Place) => {
+    if (!busy) change([...points, { lat: +lat.toFixed(5), lon: +lon.toFixed(5) }]);
+  };
   const type = (next: string) => {
     setText(next);
     try {
@@ -139,6 +144,7 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
         </p>
         <form onSubmit={save}>
           <h2>New danger zone</h2>
+          <fieldset disabled={busy}>
           <p>Click the map to mark the corners, or type them below.</p>
           <label>
             Corners, one per line: latitude, longitude
@@ -187,6 +193,7 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
           <button type="submit" className="primary" disabled={busy}>
             {busy ? "Saving…" : "Save zone"}
           </button>
+          </fieldset>
           {message && <p role={message.bad ? "alert" : "status"}>{message.text}</p>}
         </form>
 
@@ -220,7 +227,7 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
           ))}
         </ul>
       </section>
-      <MapView city={city} zones={open} drawing={points} onPick={add} />
+      <MapView city={city} zones={open} drawing={points} maxZoom={18} onPick={add} />
     </main>
   );
 }

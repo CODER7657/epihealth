@@ -14,7 +14,7 @@ It also shows live weather and estimated air quality for Ahmedabad.
 - Advice is copied word for word from the Health Ministry, CPCB and WHO, with links.
 
 ## Privacy
-Your exact location stays in the browser, which checks the zones itself. Only a place rounded to 0.1 degree (about 11 km) goes to the server for the weather. The map tiles come from OpenStreetMap, so its server can see which part of the map you look at.
+Your exact location stays in the browser, which checks the zones itself. Only a place rounded to 0.1 degree (about 11 km) goes to the server for the weather. The map tiles come from OpenStreetMap, so its server can see which part of the map you look at. The public map stops at a wide zoom level for this reason.
 
 ## Run it
 You need Python 3.12, [uv](https://docs.astral.sh/uv/) and Node 22.

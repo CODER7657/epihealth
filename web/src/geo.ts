@@ -18,6 +18,8 @@ export function zonesAt(place: Place, zones: Zone[], now: Date): Zone[] {
     );
 }
 
+export const onEarth = ({ lat, lon }: Place) => Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+
 /** About 11 km. This is the only form of the place that ever leaves the device. */
 export function roundForServer({ lat, lon }: Place): Place {
   const round = (value: number) => Math.round(value * 10) / 10 + 0;

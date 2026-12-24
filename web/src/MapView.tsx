@@ -12,6 +12,8 @@ type Props = {
   zones: Zone[];
   place?: Place | null;
   drawing?: Place[];
+  /** How close people can zoom in. The tile server sees which part of the map is open. */
+  maxZoom: number;
   onPick: (place: Place) => void;
 };
 
@@ -20,7 +22,7 @@ const collection = (features: FeatureCollection["features"]): FeatureCollection 
   features,
 });
 
-export function MapView({ city, zones, place = null, drawing = [], onPick }: Props) {
+export function MapView({ city, zones, place = null, drawing = [], maxZoom, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
   const [failed, setFailed] = useState(false);
@@ -35,6 +37,7 @@ export function MapView({ city, zones, place = null, drawing = [], onPick }: Pro
       created = new maplibregl.Map({
         container: box.current,
         bounds: [west, south, east, north],
+        maxZoom,
         cooperativeGestures: true,
         style: {
           version: 8,
@@ -100,7 +103,7 @@ export function MapView({ city, zones, place = null, drawing = [], onPick }: Pro
       setMap(null);
       created.remove();
     };
-  }, [city]);
+  }, [city, maxZoom]);
 
   useEffect(() => {
     const features = zones.map((zone) => ({ ...zone, properties: { severity: zone.properties.severity } }));

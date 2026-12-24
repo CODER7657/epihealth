@@ -14,8 +14,8 @@ A health official draws a danger zone on a map. A person inside it sees a warnin
 A native Android app is not part of this prototype.
 
 ## Decisions
-1. **Exact location stays on the device.** The server sends all zones and the browser checks which ones contain the person. For weather, the browser rounds the position to 0.1 degree (about 11 km) before asking.
-2. **Missing data never looks safe.** If weather or air data fails, or is too old, the status is "unknown", not "no warnings". Danger found in the data we do have still shows.
+1. **Exact location stays on the device.** The server sends all zones and the browser checks which ones contain the person. The public map stops at zoom 13, so the map tile server sees only a wide area. For weather, the browser rounds the position to 0.1 degree (about 11 km) before asking.
+2. **Missing data never looks safe.** If any weather or air value is missing or older than 3 hours, or the last update failed, the status is "unknown", not "no warnings". Danger found in the data we do have still shows.
 3. **Air numbers are model estimates, not CPCB station readings**, and the page says so. Limits come from CPCB's own calculator. An overall number needs 3 pollutants with PM2.5 or PM10. Otherwise only single pollutants are shown.
 4. **Advice is a fixed list.** Nothing generates it. Officials choose a hazard type; they cannot type health advice.
 5. **Only officials change zones.** Each has a token; the server keeps only its SHA-256 hash. Each zone records who made it.
@@ -39,11 +39,11 @@ Coordinates in zones are GeoJSON order: longitude, latitude.
 ```json
 {"status": "none|caution|danger|unknown",
  "area": {"lat": 23.0, "lon": 72.6},
- "weather": {"available": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."}},
- "air": {"available": true, "overall": {"index": 120, "category": "Moderate", "dominant": "PM2.5"}, "note": "...", "pollutants": [{"name": "PM2.5", "index": 120, "category": "Moderate", "average": 66.0, "unit": "ug/m3", "hours": 24}], "observed_at": "...Z", "stale": false, "source": {"name": "...", "url": "..."}},
+ "weather": {"available": true, "complete": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."}},
+ "air": {"available": true, "complete": true, "overall": {"index": 120, "category": "Moderate", "dominant": "PM2.5"}, "note": "...", "pollutants": [{"name": "PM2.5", "index": 120, "category": "Moderate", "average": 66.0, "unit": "ug/m3", "hours": 24}], "observed_at": "...Z", "stale": false, "source": {"name": "...", "url": "..."}},
  "warnings": [{"hazard": "air", "severity": "caution", "title": "...", "advice": {}}]}
 ```
-`overall` is null when there is not enough data, and `note` says why. When `available` is false the other fields are null, or `[]` for pollutants. 422 when the point is outside the city.
+`complete` is true only when every value is there, fresh, and the last update worked. `overall` is null when there is not enough data, and `note` says why. When `available` is false the other fields are null, or `[]` for pollutants. 422 when the point is outside the city.
 
 Advice object: `{"items": ["..."], "source": {"name": "...", "url": "...", "checked_on": "2026-12-25"}}`
 

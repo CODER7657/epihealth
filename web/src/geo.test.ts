@@ -58,16 +58,19 @@ it("reads typed corners and names the wrong line", () => {
 });
 
 describe("pageLevel", () => {
-  const calm = conditions();
-  const caution = conditions({ status: "caution" });
+  const clock = new Date();
+  const heat = { hazard: "heat", severity: "danger" as const, title: "Hot", advice: zone("x").properties.advice };
+  const old = new Date(clock.getTime() - 3 * 3_600_000 - 1000).toISOString();
   it.each([
-    ["nothing found, all loaded", [], true, calm, "none"],
-    ["zones not fresh", [], false, calm, "unknown"],
+    ["nothing found, all loaded", [], true, conditions(), "none"],
+    ["zones not fresh", [], false, conditions(), "unknown"],
     ["no weather answer", [], true, null, "unknown"],
     ["server is unsure", [], true, conditions({ status: "unknown" }), "unknown"],
+    ["weather got old while the page was open", [], true, conditions({ weather: { ...conditions().weather, observed_at: old } }), "unknown"],
+    ["air got old while the page was open", [], true, conditions({ air: { ...conditions().air, observed_at: old } }), "unknown"],
     ["danger zone, weather failed", [zone("a", { severity: "danger" })], false, null, "danger"],
-    ["caution zone, weather danger", [zone("a")], true, conditions({ status: "danger" }), "danger"],
-    ["caution zone only", [zone("a")], true, calm, "caution"],
-    ["weather caution only", [], true, caution, "caution"],
-  ] as const)("%s", (_, zones, fresh, answer, level) => expect(pageLevel([...zones], fresh, answer)).toBe(level));
+    ["caution zone, weather danger", [zone("a")], true, conditions({ status: "danger", warnings: [heat] }), "danger"],
+    ["caution zone only", [zone("a")], true, conditions(), "caution"],
+    ["danger warning in partial data", [], false, conditions({ status: "unknown", warnings: [heat] }), "danger"],
+  ] as const)("%s", (_, zones, fresh, answer, level) => expect(pageLevel([...zones], fresh, answer, clock)).toBe(level));
 });

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Conditions, Zone } from "./api";
@@ -177,6 +177,63 @@ it("labels the air numbers as an estimate and marks old data", async () => {
   expect(screen.getByText("Old data.")).toBeTruthy();
 });
 
+it("lets a newer choice win over a slow location answer", async () => {
+  let answer: PositionCallback = () => {};
+  stubLocation((ok) => (answer = ok));
+  showZones(zone("a", { severity: "danger" }));
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
+  await check("23.1", "72.6");
+  await says("Danger here");
+  act(() => answer({ coords: { latitude: 23.1, longitude: 72.4 } } as GeolocationPosition));
+  await new Promise((done) => setTimeout(done, 50));
+  expect(banner().textContent).toContain("Danger here");
+});
+
+it("checks the same place again without moving it", async () => {
+  const near = zone("a", { severity: "danger" });
+  near.geometry.coordinates = [[[72.50002, 23], [72.6, 23], [72.6, 23.2], [72.50002, 23.2], [72.50002, 23]]];
+  showZones(near);
+  render(<App />);
+  await check("23.1", "72.50004");
+  await says("Danger here");
+  await userEvent.click(screen.getByRole("button", { name: "Check" }));
+  await says("Danger here");
+});
+
+it("refuses a latitude that does not exist", async () => {
+  render(<App />);
+  await check("91", "72.6");
+  expect((await screen.findByRole("alert")).textContent).toContain("-90 to 90");
+});
+
+it.each([[{}], [{ features: null }], [{ features: [{}] }]])("does not trust a broken zone list: %j", async (body) => {
+  zones = () => json(body);
+  render(<App />);
+  await check("23.1", "72.6");
+  await says(/can't check everything/);
+});
+
+it("stops saying Checking when everything fails", async () => {
+  zones = weather = () => Promise.reject(new TypeError("offline"));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says(/can't check everything/);
+  expect(banner().textContent).toContain("Weather and air data could not be loaded");
+});
+
+it("keeps a warning on the page when the next update fails", async () => {
+  const heat = { hazard: "heat", severity: "danger" as const, title: "Very hot", advice: zone("x").properties.advice };
+  showWeather({ status: "danger", warnings: [heat] });
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  weather = () => json({}, 500);
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await says("could not be updated");
+  expect(banner().textContent).toContain("Danger here");
+});
+
 it("offers to try again when the server can't be reached", async () => {
   const working = globalThis.fetch;
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
@@ -200,6 +257,21 @@ it("keeps the token out of the address and storage", async () => {
   expect(calls.every(({ url }) => !url.includes("secret-token"))).toBe(true);
   expect(window.location.href).not.toContain("secret-token");
   expect(localStorage.length + sessionStorage.length).toBe(0);
+});
+
+it("uses the token that was checked, and locks the form while saving", async () => {
+  let finish: (response: Response) => void = () => {};
+  desk = () => new Promise((done) => (finish = done));
+  await signIn();
+  expect(screen.getByLabelText<HTMLInputElement>("Your token").disabled).toBe(true);
+  finish(json({ name: "Dr Test" }));
+  await userEvent.type(await screen.findByLabelText(/Corners/), "23, 72.5\n23, 72.6\n23.1, 72.6");
+  await userEvent.type(screen.getByLabelText("Title"), "Test zone");
+  await userEvent.click(screen.getByRole("button", { name: "Save zone" }));
+  expect(screen.getByLabelText("Title").matches(":disabled")).toBe(true);
+  expect(calls.at(-1)?.init.headers).toMatchObject({ Authorization: "Bearer secret-token" });
+  finish(json({}, 201));
+  await screen.findByText(/Zone saved/);
 });
 
 it("shows why a token was refused", async () => {

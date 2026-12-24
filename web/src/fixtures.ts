@@ -24,11 +24,11 @@ export function zone(id: string, changes: Partial<Zone["properties"]> = {}, hole
 export function conditions(changes: Partial<Conditions> = {}): Conditions {
   return {
     status: "none",
-    weather: { available: true, temperature_c: 28, max_today_c: 30, uv_index: 1, observed_at: "2026-05-10T08:30:00Z", stale: false, source: SOURCE },
+    weather: { available: true, complete: true, temperature_c: 28, max_today_c: 30, uv_index: 1, observed_at: new Date().toISOString(), stale: false, source: SOURCE },
     air: {
-      available: true, overall: { index: 40, category: "Good", dominant: "PM10" }, note: "Estimated.",
+      available: true, complete: true, overall: { index: 40, category: "Good", dominant: "PM10" }, note: "Estimated.",
       pollutants: [{ name: "PM10", index: 40, category: "Good", average: 40, unit: "ug/m3", hours: 24 }],
-      observed_at: "2026-05-10T08:00:00Z", stale: false, source: SOURCE,
+      observed_at: new Date().toISOString(), stale: false, source: SOURCE,
     },
     warnings: [],
     ...changes,

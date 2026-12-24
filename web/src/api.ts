@@ -22,6 +22,7 @@ export type Zone = {
 };
 export type Weather = {
   available: boolean;
+  complete: boolean;
   temperature_c: number | null;
   max_today_c: number | null;
   uv_index: number | null;
@@ -31,6 +32,7 @@ export type Weather = {
 };
 export type Air = {
   available: boolean;
+  complete: boolean;
   overall: { index: number; category: string; dominant: string } | null;
   note: string;
   pollutants: { name: string; index: number; category: string; average: number; unit: string; hours: number }[];
@@ -67,7 +69,14 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 const signedIn = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 export const getCity = () => call<City>("/api/city");
-export const getZones = async () => (await call<{ features: Zone[] }>("/api/zones")).features;
+export async function getZones(): Promise<Zone[]> {
+  const { features } = await call<{ features?: unknown }>("/api/zones");
+  const ok =
+    Array.isArray(features) &&
+    features.every((zone) => zone?.geometry?.type === "Polygon" && zone.properties?.expires_at && zone.properties.advice);
+  if (!ok) throw new Error("The list of zones can't be read.");
+  return features;
+}
 export const getConditions = (area: Place) =>
   call<Conditions>(`/api/conditions?lat=${area.lat}&lon=${area.lon}`);
 export const getMe = (token: string) => call<{ name: string }>("/api/me", { headers: signedIn(token) });

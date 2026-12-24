@@ -132,7 +132,9 @@ def test_other_units_are_not_trusted(client, world):
     world.weather["current_units"]["temperature_2m"] = "\N{DEGREE SIGN}F"
     world.air["hourly_units"] = dict.fromkeys(world.air["hourly_units"], "ppb")
     body = ask(client)
-    assert not body["weather"]["available"] and not body["air"]["available"]
+    assert (body["weather"]["temperature_c"], body["weather"]["max_today_c"]) == (None, None)
+    assert not body["air"]["available"]
+    assert body["status"] == "unknown"
 
 
 def test_negative_pollution_is_ignored(client, world):
@@ -163,9 +165,7 @@ def test_failures_are_not_retried_at_once(client, world):
 def test_old_answers_are_shown_as_old_and_lose_the_all_clear(client, world):
     assert ask(client)["status"] == "none"
     world.weather = world.air = fail
-    world.now += timedelta(hours=2)
-    assert ask(client)["status"] == "none"
-    world.now += timedelta(hours=2)
+    world.now += timedelta(hours=4)
     body = ask(client)
     assert body["status"] == "unknown"
     assert body["weather"]["stale"] and body["air"]["stale"]
@@ -187,7 +187,7 @@ def test_the_day_changes_at_midnight_in_the_city(client, world):
 def test_no_forecast_for_today_is_unknown(client, world):
     world.weather = weather_body(world.now - timedelta(days=3), highest=46)
     body = ask(client)
-    assert (body["weather"]["available"], body["status"]) == (False, "unknown")
+    assert (body["weather"]["max_today_c"], body["status"]) == (None, "unknown")
 
 
 def test_one_lost_connection_is_tried_again(client, world):

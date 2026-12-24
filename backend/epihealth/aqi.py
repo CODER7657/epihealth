@@ -21,12 +21,17 @@ BREAKPOINTS: dict[str, tuple[tuple[float, float], ...]] = {
 }
 
 
+def cut(pollutant: str, concentration: float) -> float:
+    """CPCB cuts a concentration to the table's precision: whole numbers, one decimal for CO."""
+    scale = 10 if pollutant == "CO" else 1
+    return math.floor(concentration * scale + 1e-9) / scale
+
+
 def sub_index(pollutant: str, concentration: float) -> int:
-    """CPCB cuts the concentration to the table's precision, then interpolates. 500 is the top."""
+    """Interpolates in the CPCB table. 500 is the top."""
     if not math.isfinite(concentration) or concentration < 0:
         raise ValueError("concentration must be a number, zero or more")
-    scale = 10 if pollutant == "CO" else 1
-    value = math.floor(concentration * scale + 1e-9) / scale
+    value = cut(pollutant, concentration)
     for (low, high), (index_low, index_high) in zip(
         BREAKPOINTS[pollutant], INDEX_BANDS, strict=True
     ):

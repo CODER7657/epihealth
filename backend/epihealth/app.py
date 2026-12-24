@@ -55,17 +55,18 @@ class Guard:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        body, more = b"", True
+        body, more = bytearray(), True
         while more:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
-            body += message.get("body", b"")
+            piece = message.get("body", b"")
             more = message.get("more_body", False)
-            if len(body) > MAX_BODY:
+            if len(body) + len(piece) > MAX_BODY:
                 too_big = JSONResponse({"detail": "The request is too large."}, 413, HEADERS)
                 await too_big(scope, receive, send)
                 return
+            body += piece
         sent = False
 
         async def replay() -> Message:
@@ -73,7 +74,7 @@ class Guard:
             if sent:
                 return await receive()
             sent = True
-            return {"type": "http.request", "body": body, "more_body": False}
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
 
         async def with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -95,7 +96,10 @@ def create_app(
 ) -> FastAPI:
     zones: ZoneStore = store or MemoryStore()
     client = httpx.AsyncClient(timeout=8, transport=transport)
-    weather, air = weather_feed(client, clock), air_feed(client, clock)
+    weather, air = (
+        weather_feed(client, lambda got, now: bool(read_weather(got, now)["available"]), clock),
+        air_feed(client, lambda got, now: bool(read_air(got, now)["available"]), clock),
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -159,7 +163,8 @@ def create_app(
         # Rounded here too, so an exact position never goes on to the data provider.
         near = (round(lat, 1), round(lon, 1))
         west, south, east, north = city.bbox
-        if not (south - 0.05 <= lat <= north + 0.05 and west - 0.05 <= lon <= east + 0.05):
+        edge = 0.051  # rounding on the device can move a place this far
+        if not (south - edge <= lat <= north + edge and west - edge <= lon <= east + edge):
             raise HTTPException(422, f"This place is outside {city.name}.")
         weather_now, air_now = await asyncio.gather(weather.get(*near), air.get(*near))
         now = clock()

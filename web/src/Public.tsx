@@ -1,9 +1,9 @@
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { type City, type Conditions, getConditions, type Place } from "./api";
-import { activeZones, covers, roundForServer, zonesAt } from "./geo";
+import { activeZones, covers, onEarth, roundForServer, zonesAt } from "./geo";
 import { MapView } from "./MapView";
 import { localTime, SourceLink, WarningCard } from "./parts";
-import { LEVEL_TEXT, pageLevel } from "./status";
+import { isOld, LEVEL_TEXT, pageLevel } from "./status";
 import { useZones } from "./useZones";
 
 const LOCATION_ERRORS: Record<number, string> = {
@@ -14,12 +14,13 @@ const LOCATION_ERRORS: Record<number, string> = {
 const OTHER_WAYS = "You can click the map or type a place instead.";
 
 export function Public({ city }: { city: City }) {
-  const { zones, loaded, fresh, now } = useZones();
+  const { zones, loaded, tried, fresh, now } = useZones();
   const [place, setPlace] = useState<Place | null>(null);
   const [message, setMessage] = useState("");
   const [locating, setLocating] = useState(false);
   const [conditions, setConditions] = useState<Conditions | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const choice = useRef(0);
   const [lat, setLat] = useState("");
   const [lon, setLon] = useState("");
 
@@ -30,22 +31,29 @@ export function Public({ city }: { city: City }) {
 
   useEffect(() => {
     setConditions(null);
+    setFailed(false);
     if (areaLat === undefined || areaLon === undefined) return;
     let current = true;
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
-      setChecking(true);
+      clearTimeout(timer);
       const answer = await getConditions({ lat: areaLat, lon: areaLon }).catch(() => null);
       if (!current) return;
-      setConditions(answer);
-      setChecking(false);
-      const complete = answer?.weather.available && answer.air.available;
+      if (answer) setConditions(answer); // a failed update keeps the last warnings on the page
+      setFailed(!answer);
+      clearTimeout(timer);
+      const complete = answer?.weather.complete && answer.air.complete;
       timer = setTimeout(() => void load(), complete ? 10 * 60_000 : 65_000);
     };
+    const wake = () => {
+      if (document.visibilityState === "visible") void load();
+    };
     void load();
+    document.addEventListener("visibilitychange", wake);
     return () => {
       current = false;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
     };
   }, [areaLat, areaLon]);
 
@@ -53,23 +61,27 @@ export function Public({ city }: { city: City }) {
   const here = useMemo(() => (covered && place ? zonesAt(place, zones, now) : []), [covered, place, zones, now]);
 
   const choose = (next: Place) => {
+    choice.current += 1; // a location still being looked up is now out of date
+    setLocating(false);
     setMessage("");
     setPlace(next);
-    setLat(next.lat.toFixed(4));
-    setLon(next.lon.toFixed(4));
+    setLat(String(next.lat));
+    setLon(String(next.lon));
   };
   const locate = () => {
     if (!navigator.geolocation) {
       setMessage(`This browser has no location feature. ${OTHER_WAYS}`);
       return;
     }
+    const turn = ++choice.current;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        setLocating(false);
+        if (turn !== choice.current) return;
         choose({ lat: coords.latitude, lon: coords.longitude });
       },
       (error) => {
+        if (turn !== choice.current) return;
         setLocating(false);
         setMessage(`${LOCATION_ERRORS[error.code] ?? "Your location is not available."} ${OTHER_WAYS}`);
       },
@@ -83,17 +95,22 @@ export function Public({ city }: { city: City }) {
       setMessage("Type both numbers, for example 23.0225 and 72.5714.");
       return;
     }
+    if (!onEarth(next)) {
+      setMessage("Latitude goes from -90 to 90, and longitude from -180 to 180.");
+      return;
+    }
     choose(next);
   };
 
-  const waiting = covered && (!loaded || checking) && here.length === 0 && !conditions;
-  const level = pageLevel(here, fresh, conditions);
+  const found = here.length > 0 || Boolean(conditions?.warnings.length);
+  const waiting = covered && !found && (!tried || (!conditions && !failed));
+  const level = pageLevel(here, fresh, failed ? conditions && { ...conditions, status: "unknown" } : conditions, now);
   let heading = LEVEL_TEXT[level];
   let look: string = level;
   if (!place) [heading, look] = ["Choose a place to check", "idle"];
   else if (!covered) [heading, look] = [`We don't cover this place yet, only ${city.name}`, "idle"];
   else if (waiting) [heading, look] = ["Checking…", "idle"];
-  const missing = covered && !waiting ? gaps(loaded, fresh, checking, conditions) : [];
+  const missing = covered && !waiting ? gaps(loaded, fresh, failed, conditions, now) : [];
 
   return (
     <main className="public">
@@ -123,6 +140,7 @@ export function Public({ city }: { city: City }) {
           {message && <p role="alert">{message}</p>}
           <p className="hint">
             Your exact location stays on this device. Only a rough area, about 11 km wide, is sent to get the weather.
+            The map pictures come from OpenStreetMap, which can see the part of the map you open.
           </p>
         </div>
 
@@ -136,27 +154,28 @@ export function Public({ city }: { city: City }) {
         {conditions?.warnings.map((warning) => <WarningCard key={warning.hazard} {...warning} />)}
         {conditions && <Readings {...conditions} />}
       </section>
-      <MapView city={city} zones={shown} place={place} onPick={choose} />
+      <MapView city={city} zones={shown} place={covered ? place : null} maxZoom={13} onPick={choose} />
     </main>
   );
 }
 
-function gaps(loaded: boolean, fresh: boolean, checking: boolean, conditions: Conditions | null): string[] {
+function gaps(loaded: boolean, fresh: boolean, failed: boolean, conditions: Conditions | null, now: Date): string[] {
   const lines = [];
   if (!loaded) lines.push("Official danger zones could not be loaded.");
   else if (!fresh) lines.push("The danger zones may be out of date.");
-  if (!conditions) {
-    if (!checking) lines.push("Weather and air data could not be loaded.");
-    return lines;
-  }
+  if (!conditions) return failed ? [...lines, "Weather and air data could not be loaded."] : lines;
+  if (failed) lines.push("Weather and air data could not be updated.");
   const { weather, air } = conditions;
   if (!weather.available) lines.push("Weather data is missing.");
-  else if (weather.stale) lines.push("Weather data is old.");
+  else if (weather.stale || isOld(weather.observed_at, now)) lines.push("Weather data is old.");
+  else if (!weather.complete) lines.push("Weather data is not complete or not up to date.");
   if (!air.available) lines.push("Air data is missing.");
-  else if (air.stale) lines.push("Air data is old.");
-  else if (!air.overall) lines.push("Air data is not complete.");
+  else if (air.stale || isOld(air.observed_at, now)) lines.push("Air data is old.");
+  else if (!air.complete) lines.push("Air data is not complete or not up to date.");
   return lines;
 }
+
+const orUnknown = (value: number | null, unit = "") => (value === null ? "Not known" : `${value}${unit}`);
 
 function Readings({ weather, air }: Conditions) {
   return (
@@ -167,15 +186,15 @@ function Readings({ weather, air }: Conditions) {
           <dl>
             <div>
               <dt>Now</dt>
-              <dd>{weather.temperature_c} °C</dd>
+              <dd>{orUnknown(weather.temperature_c, " °C")}</dd>
             </div>
             <div>
               <dt>Highest today</dt>
-              <dd>{weather.max_today_c} °C</dd>
+              <dd>{orUnknown(weather.max_today_c, " °C")}</dd>
             </div>
             <div>
               <dt>UV index</dt>
-              <dd>{weather.uv_index}</dd>
+              <dd>{orUnknown(weather.uv_index)}</dd>
             </div>
           </dl>
           <Updated observed={weather.observed_at} stale={weather.stale} source={weather.source} />
