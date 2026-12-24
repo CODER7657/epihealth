@@ -130,6 +130,7 @@ def test_bad_uv_values_are_not_trusted(client, world, value):
 
 def test_other_units_are_not_trusted(client, world):
     world.weather["current_units"]["temperature_2m"] = "\N{DEGREE SIGN}F"
+    world.weather["daily_units"]["temperature_2m_max"] = "\N{DEGREE SIGN}F"
     world.air["hourly_units"] = dict.fromkeys(world.air["hourly_units"], "ppb")
     body = ask(client)
     assert (body["weather"]["temperature_c"], body["weather"]["max_today_c"]) == (None, None)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CITY, conditions, zone } from "./fixtures";
-import { activeZones, covers, parsePoints, roundForServer, zonesAt } from "./geo";
+import { activeZones, covers, parsePoints, roundForServer, zonesAt, zonesPossible } from "./geo";
 import { pageLevel } from "./status";
 
 const NOW = new Date("2026-05-10T09:00:00Z");
@@ -38,6 +38,25 @@ describe("zonesAt", () => {
     expect(activeZones([zone("later", { starts_at: "2026-05-10T09:00:01Z" })], NOW)).toHaveLength(0);
     expect(activeZones([zone("starting", { starts_at: at })], NOW)).toHaveLength(1);
   });
+});
+
+describe("zonesPossible", () => {
+  const near = (lat: number, lon: number, accuracy?: number, hole = false) =>
+    zonesPossible({ lat, lon, accuracy }, [zone("a", {}, hole)], NOW).length;
+  // 0.001 degree of longitude is 102.4 m here, and 0.001 degree of latitude is 111.3 m.
+  it.each([
+    ["west side in reach", near(23.1, 72.499, 103), 1],
+    ["west side out of reach", near(23.1, 72.499, 102), 0],
+    ["south side in reach", near(22.999, 72.6, 112), 1],
+    ["south side out of reach", near(22.999, 72.6, 111), 0],
+    ["corner in reach", near(22.999, 72.499, 152), 1],
+    ["corner out of reach", near(22.999, 72.499, 151), 0],
+    ["surely inside is not 'maybe'", near(23.1, 72.6, 50), 0],
+    ["inside a hole, border in reach", near(23.09, 72.563, 60, true), 1],
+    ["inside a hole, border out of reach", near(23.09, 72.59, 60, true), 0],
+    ["picked by hand", near(23.1, 72.49999), 0],
+    ["very rough location", near(28.6, 77.2, 1_000_000), 1],
+  ])("%s", (_, count, expected) => expect(count).toBe(expected));
 });
 
 it("rounds the place, also below zero, without a minus zero", () => {

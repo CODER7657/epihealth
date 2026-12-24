@@ -1,5 +1,6 @@
 """Turns raw weather and air data into levels, warnings and one status."""
 
+import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -9,6 +10,11 @@ from .city import City
 from .feeds import Reading, number, parse_time
 
 STALE_AFTER = timedelta(hours=3)
+CELSIUS = "\N{DEGREE SIGN}C"
+# Outside these, a number is a fault and not weather. The hottest air ever measured is under 60 C.
+POSSIBLE_C = (-90.0, 60.0)
+POSSIBLE_UV = (0.0, 30.0)
+POSSIBLE_POLLUTION = (0.0, 1_000_000.0)  # ug/m3
 CLOCK_SLACK = timedelta(minutes=20)  # the provider's clock may run a little ahead
 MIN_HOURS_IN_24 = 16  # CPCB: needed for any sub-index
 MIN_HOURS_IN_8 = 6  # Our choice; CPCB's page gives no figure for the 8-hour average
@@ -40,8 +46,60 @@ def warning(hazard: str, severity: str, title: str) -> dict[str, Any]:
     return {"hazard": hazard, "severity": severity, "title": title, "advice": ADVICE[hazard]}
 
 
+def grade(result: dict[str, Any]) -> tuple[bool, bool]:
+    return result["available"], result["complete"]
+
+
+def _part(body: dict[str, Any], name: str) -> dict[str, Any]:
+    part = body.get(name)
+    return part if isinstance(part, dict) else {}
+
+
+def _within(value: Any, limits: tuple[float, float]) -> float | None:
+    found = number(value)
+    return found if found is not None and limits[0] <= found <= limits[1] else None
+
+
+def _moment(value: Any) -> datetime | None:
+    seconds = number(value)
+    try:
+        return None if seconds is None else datetime.fromtimestamp(seconds, UTC)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _highest_today(body: dict[str, Any], now: datetime) -> float | None:
+    daily = _part(body, "daily")
+    starts, values = daily.get("time"), daily.get("temperature_2m_max")
+    if _part(body, "daily_units").get("temperature_2m_max") != CELSIUS:
+        return None
+    if not isinstance(starts, list) or not isinstance(values, list) or len(starts) != len(values):
+        return None
+    for start, value in zip(starts, values, strict=True):
+        day = _moment(start)
+        if day and timedelta(0) <= now - day < timedelta(days=1):
+            return _within(value, POSSIBLE_C)
+    return None
+
+
+def _measured(body: dict[str, Any], now: datetime) -> dict[str, tuple[datetime, float]]:
+    """The latest temperature and UV index, each with its time. Missing ones are left out."""
+    current = _part(body, "current")
+    observed = _moment(current.get("time"))
+    if observed is None or observed > now + CLOCK_SLACK:
+        return {}
+    found = {"uv_index": _within(current.get("uv_index"), POSSIBLE_UV)}
+    if _part(body, "current_units").get("temperature_2m") == CELSIUS:
+        found["temperature_2m"] = _within(current.get("temperature_2m"), POSSIBLE_C)
+    return {name: (observed, value) for name, value in found.items() if value is not None}
+
+
 def read_weather(reading: Reading | None, now: datetime) -> dict[str, Any]:
-    """Reads each value on its own, so a missing one can't hide a danger in another."""
+    """Reads each value on its own, so a missing one can't hide a danger in another.
+
+    A gap is filled from an earlier answer while that value still holds: a forecast for
+    today, or a measurement under three hours old. Filled data never counts as complete.
+    """
     result: dict[str, Any] = {
         "available": False,
         "complete": False,
@@ -54,62 +112,80 @@ def read_weather(reading: Reading | None, now: datetime) -> dict[str, Any]:
     }
     if reading is None:
         return result
-    highest = temperature = uv = observed = None
-    try:
-        current, daily = reading.body["current"], reading.body["daily"]
-        celsius = reading.body["current_units"]["temperature_2m"] == "\N{DEGREE SIGN}C"
-        for start, value in zip(daily["time"], daily["temperature_2m_max"], strict=True):
-            if timedelta(0) <= now - datetime.fromtimestamp(start, UTC) < timedelta(days=1):
-                highest = number(value) if celsius else None
-        moment = datetime.fromtimestamp(current["time"], UTC)
-        if moment <= now + CLOCK_SLACK:
-            observed = moment
-            temperature = number(current["temperature_2m"]) if celsius else None
-            uv = number(current["uv_index"])
-    except (KeyError, IndexError, TypeError, ValueError, OverflowError, OSError):
+    highest, measured = _highest_today(reading.body, now), _measured(reading.body, now)
+    complete = highest is not None and len(measured) == 2 and not reading.update_failed
+    for older in reading.earlier:
+        if highest is None:
+            highest = _highest_today(older.body, now)
+        for name, (observed, value) in _measured(older.body, now).items():
+            if now - observed <= STALE_AFTER:
+                measured.setdefault(name, (observed, value))
+    if highest is None and not measured:
         return result
-    if uv is not None and uv < 0:
-        uv = None
-    values = [None if value is None else round(value, 1) for value in (temperature, highest, uv)]
-    if values == [None, None, None]:
-        return result
-    stale = observed is not None and now - observed > STALE_AFTER
+    oldest = min((observed for observed, _ in measured.values()), default=None)
+    stale = oldest is not None and now - oldest > STALE_AFTER
+    temperature, uv = measured.get("temperature_2m"), measured.get("uv_index")
     return result | {
         "available": True,
-        "complete": None not in values and not stale and not reading.update_failed,
-        "temperature_c": values[0],
-        "max_today_c": values[1],
-        "uv_index": values[2],
-        "observed_at": stamp(observed) if observed else None,
+        "complete": complete and not stale,
+        "temperature_c": round(temperature[1], 1) if temperature else None,
+        "max_today_c": None if highest is None else round(highest, 1),
+        "uv_index": round(uv[1], 1) if uv else None,
+        "observed_at": stamp(oldest) if oldest else None,
         "stale": stale,
     }
 
 
-def _hourly(body: dict[str, Any], cutoff: datetime) -> tuple[dict[str, dict[datetime, float]], Any]:
-    """The real past values of each pollutant, by hour, and the newest hour before the cutoff."""
-    hourly, units = body["hourly"], body["hourly_units"]
-    times = [parse_time(value) for value in hourly["time"]]
+Row = tuple[datetime, dict[str, Any]]  # the newest hour used, and what the page shows
+
+
+def _air_rows(reading: Reading, now: datetime) -> dict[str, Row]:
+    """The index of every pollutant that has enough hours. Faulty ones are left out."""
+    hourly, units = _part(reading.body, "hourly"), _part(reading.body, "hourly_units")
+    # Hours after the download are forecasts, so they never count as past data.
+    cutoff = min(now, reading.fetched_at)
+    try:
+        times = [parse_time(value) for value in hourly["time"]]
+        latest = max(moment for moment in times if moment <= cutoff)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return {}
     if any(t.minute or t.second or t.microsecond for t in times) or len(set(times)) != len(times):
-        raise ValueError("times are not whole, separate hours")
-    latest = max(moment for moment in times if moment <= cutoff)
-    found = {}
-    for field in POLLUTANTS:
+        return {}  # the averages below need separate, whole hours
+
+    rows: dict[str, Row] = {}
+    for field, (name, hours, factor, unit) in POLLUTANTS.items():
         values = hourly.get(field)
         if not isinstance(values, list) or len(values) != len(times):
             continue
         if units.get(field) not in ("μg/m³", "µg/m³"):
             continue
-        found[field] = {
+        seen = {
             moment: value
             for moment, raw in zip(times, values, strict=True)
             if latest - timedelta(hours=24) < moment <= latest
-            and (value := number(raw)) is not None
-            and value >= 0
+            and (value := _within(raw, POSSIBLE_POLLUTION)) is not None
         }
-    return found, latest
+        used = [value for t, value in seen.items() if t > latest - timedelta(hours=hours)]
+        if len(seen) < MIN_HOURS_IN_24 or (hours == 8 and len(used) < MIN_HOURS_IN_8):
+            continue
+        average = cut(name, sum(used) / len(used) * factor)
+        index = sub_index(name, average)
+        rows[name] = (
+            max(seen),
+            {
+                "name": name,
+                "index": index,
+                "category": category(index),
+                "average": average,
+                "unit": unit,
+                "hours": hours,
+            },
+        )
+    return rows
 
 
 def read_air(reading: Reading | None, now: datetime) -> dict[str, Any]:
+    """Gaps are filled from earlier answers under three hours old, as for the weather."""
     result: dict[str, Any] = {
         "available": False,
         "complete": False,
@@ -122,59 +198,48 @@ def read_air(reading: Reading | None, now: datetime) -> dict[str, Any]:
     }
     if reading is None:
         return result
-    try:
-        # Hours after the download are forecasts, so they never count as past data.
-        found, latest = _hourly(reading.body, min(now, reading.fetched_at))
-    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
-        return result
 
-    rows: list[tuple[datetime, dict[str, Any]]] = []
-    for field, seen in found.items():
-        name, hours, factor, unit = POLLUTANTS[field]
-        used = [value for t, value in seen.items() if t > latest - timedelta(hours=hours)]
-        if len(seen) < MIN_HOURS_IN_24 or (hours == 8 and len(used) < MIN_HOURS_IN_8):
-            continue
-        average = cut(name, sum(used) / len(used) * factor)
-        index = sub_index(name, average)
-        row = {
-            "name": name,
-            "index": index,
-            "category": category(index),
-            "average": average,
-            "unit": unit,
-            "hours": hours,
-        }
-        rows.append((max(seen), row))
-    if not rows:
-        return result
+    def only_fresh(rows: dict[str, Row]) -> dict[str, Row]:
+        return {name: row for name, row in rows.items() if now - row[0] <= STALE_AFTER}
 
+    rows = _air_rows(reading, now)
+    fresh = only_fresh(rows)
+    complete = len(fresh) == len(POLLUTANTS) and not reading.update_failed
+    for older in reading.earlier:
+        fresh = only_fresh(_air_rows(older, now)) | fresh
     # An old pollutant is left out, so that it can't hide a fresh one.
-    fresh = [(newest, row) for newest, row in rows if now - newest <= STALE_AFTER]
     kept = fresh or rows
-    best = overall({row["name"]: row["index"] for _, row in kept})
+    if not kept:
+        return result
+    best = overall({name: row["index"] for name, (_, row) in kept.items()})
     return result | {
         "available": True,
-        "complete": len(fresh) == len(POLLUTANTS) and not reading.update_failed,
+        "complete": complete,
         "overall": best and {"index": best[0], "category": category(best[0]), "dominant": best[1]},
         "note": "Estimated with CPCB's method from a weather model, not from CPCB stations."
         if best
         else "Not enough data for an overall index: CPCB needs 3 pollutants, "
         "one of them PM2.5 or PM10.",
-        "pollutants": [row for _, row in kept],
-        "observed_at": stamp(min(newest for newest, _ in kept)),
+        "pollutants": [row for _, row in kept.values()],
+        "observed_at": stamp(min(newest for newest, _ in kept.values())),
         "stale": not fresh,
     }
 
 
 def assess(city: City, weather: dict[str, Any], air: dict[str, Any]) -> dict[str, Any]:
     warnings = []
-    highest, uv = weather["max_today_c"], weather["uv_index"]
-    if highest is not None:  # today's forecast stays valid all day, also from a saved answer
+    # Today's forecast holds all day, also from a saved answer. The real temperature can pass it.
+    heat = [(weather["max_today_c"], "up to {} C forecast for today")]
+    if not weather["stale"]:
+        heat.append((weather["temperature_c"], "{} C now"))
+    hottest, words = max(heat, key=lambda pair: -math.inf if pair[0] is None else pair[0])
+    if hottest is not None:
         for level in city.heat_levels:
-            if highest > level.above_c:
-                title = f"{level.name}: up to {highest} C today"
+            if hottest > level.above_c:
+                title = f"{level.name}: {words.format(hottest)}"
                 warnings.append(warning("heat", level.severity, title))
                 break
+    uv = weather["uv_index"]
     if uv is not None and not weather["stale"] and uv >= UV_ADVICE_FROM:
         warnings.append(
             warning("uv", "caution", f"UV index is {uv}: protect yourself from the sun")

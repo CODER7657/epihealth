@@ -29,7 +29,11 @@ def number(value: Any) -> float | None:
     """A finite number, or None. Feeds send null for gaps."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value) if math.isfinite(value) else None
+    try:
+        found = float(value)
+    except OverflowError:  # a whole number too big for a float
+        return None
+    return found if math.isfinite(found) else None
 
 
 def parse_time(value: Any) -> datetime:
@@ -44,9 +48,11 @@ class Reading:
     body: dict[str, Any]
     fetched_at: datetime
     update_failed: bool = False  # a newer answer was asked for, but did not come
+    earlier: tuple["Reading", ...] = ()  # older answers that fill gaps in this one, newest first
 
 
-Usable = Callable[[Reading, datetime], bool]
+# Says if an answer is (usable at all, complete).
+Check = Callable[[Reading, datetime], tuple[bool, bool]]
 
 
 class Feed:
@@ -57,11 +63,11 @@ class Feed:
         client: httpx.AsyncClient,
         url: str,
         params: dict[str, str],
-        usable: Usable,
+        check: Check,
         clock: Clock = utc_now,
     ) -> None:
         self._client, self._url, self._params = client, url, params
-        self._usable, self._clock = usable, clock
+        self._check, self._clock = check, clock
         self._good: dict[tuple[float, float], Reading] = {}
         self._tried: dict[tuple[float, float], datetime] = {}
         self._locks: dict[tuple[float, float], asyncio.Lock] = {}
@@ -77,9 +83,16 @@ class Feed:
             if tried is None or now - tried >= RETRY_AFTER:
                 self._tried[key] = now
                 body = await self._fetch(lat, lon)
-                if body is not None and self._usable(Reading(body, now), now):
-                    good = self._good[key] = Reading(body, now)
-                    return good
+                if body is not None:
+                    new = Reading(body, now)
+                    usable, complete = self._check(new, now)
+                    if usable:
+                        if good and not complete:
+                            older = (replace(good, earlier=()), *good.earlier)
+                            kept = tuple(r for r in older if now - r.fetched_at < KEEP_FOR)
+                            new = replace(new, earlier=kept)
+                        self._good[key] = new
+                        return new
             if good and now - good.fetched_at < KEEP_FOR:
                 return replace(good, update_failed=True)
             return None
@@ -108,7 +121,7 @@ class Feed:
         return None
 
 
-def weather_feed(client: httpx.AsyncClient, usable: Usable, clock: Clock = utc_now) -> Feed:
+def weather_feed(client: httpx.AsyncClient, check: Check, clock: Clock = utc_now) -> Feed:
     return Feed(
         client,
         WEATHER_URL,
@@ -121,12 +134,12 @@ def weather_feed(client: httpx.AsyncClient, usable: Usable, clock: Clock = utc_n
             "timezone": "auto",
             "timeformat": "unixtime",
         },
-        usable,
+        check,
         clock,
     )
 
 
-def air_feed(client: httpx.AsyncClient, usable: Usable, clock: Clock = utc_now) -> Feed:
+def air_feed(client: httpx.AsyncClient, check: Check, clock: Clock = utc_now) -> Feed:
     return Feed(
         client,
         AIR_URL,
@@ -136,6 +149,6 @@ def air_feed(client: httpx.AsyncClient, usable: Usable, clock: Clock = utc_now) 
             "forecast_days": "1",
             "timezone": "UTC",
         },
-        usable,
+        check,
         clock,
     )

@@ -20,14 +20,16 @@ A native Android app is not part of this prototype.
 4. **Advice is a fixed list.** Nothing generates it. Officials choose a hazard type; they cannot type health advice.
 5. **Only officials change zones.** Each has a token; the server keeps only its SHA-256 hash. Each zone records who made it.
 6. **Zones always expire** (30 days at most). Ending one early keeps the record.
-7. **Zones that overlap all apply.** The worst is shown first. A point on the border counts as inside.
+7. **Zones that overlap all apply.** The worst is shown first. A point on the border counts as inside. If the location is not exact and its circle touches a zone, the person is told they may be inside.
+8. **Time comes from the server.** A wrong phone clock can't hide a zone.
+9. **A gap in new data is filled from an earlier answer** while that value still holds: today's forecast, or a reading under 3 hours old. The warning stays, but filled data never gives "no warnings".
 
 ## API
 Coordinates in zones are GeoJSON order: longitude, latitude.
 
 `GET /api/city` -> `{id, name, center:{lat,lon}, bbox:[west,south,east,north]}`
 
-`GET /api/zones` -> GeoJSON FeatureCollection of zones that are active or start later (check `starts_at`). Ended and expired zones are left out. Each feature: `id`, `geometry` (Polygon, may have holes), `properties: {title, hazard, severity, created_by, created_at, starts_at, expires_at, advice}`
+`GET /api/zones` -> GeoJSON FeatureCollection, with `now` (the server's time), of zones that are active or start later (check `starts_at`). Ended and expired zones are left out. Each feature: `id`, `geometry` (Polygon, may have holes), `properties: {title, hazard, severity, created_by, created_at, starts_at, expires_at, advice}`
 
 `POST /api/zones` with `Authorization: Bearer <token>` and `{title, hazard, severity, geometry, expires_at, starts_at?}` -> 201 and the feature. Errors: 401 no or wrong token, 422 `{"detail": "<plain message>"}`.
 

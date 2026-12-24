@@ -22,7 +22,8 @@ let weather: (url: string) => Answer;
 let desk: (url: string, init: RequestInit) => Answer;
 let calls: { url: string; init: RequestInit }[];
 
-const showZones = (...list: Zone[]) => (zones = () => json({ features: list }));
+const list = (features: unknown[], now = new Date().toISOString()) => json({ now, features });
+const showZones = (...features: Zone[]) => (zones = () => list(features));
 const showWeather = (changes: Partial<Conditions> = {}) => (weather = () => json(conditions(changes)));
 
 beforeEach(() => {
@@ -42,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function stubLocation(run: (ok: PositionCallback, no: PositionErrorCallback) => void) {
@@ -49,8 +51,10 @@ function stubLocation(run: (ok: PositionCallback, no: PositionErrorCallback) => 
   Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition } });
   return getCurrentPosition;
 }
-const found = (latitude: number, longitude: number) =>
-  stubLocation((ok) => ok({ coords: { latitude, longitude } } as GeolocationPosition));
+const position = (latitude: number, longitude: number, accuracy = 10) =>
+  ({ coords: { latitude, longitude, accuracy } }) as GeolocationPosition;
+const found = (latitude: number, longitude: number, accuracy = 10) =>
+  stubLocation((ok) => ok(position(latitude, longitude, accuracy)));
 
 async function check(lat: string, lon: string) {
   const user = userEvent.setup();
@@ -155,6 +159,108 @@ it("ignores a late answer for an older place", async () => {
   expect(banner().textContent).toContain("No warnings");
 });
 
+it("ignores a late answer for the same place", async () => {
+  const heat = { hazard: "heat", severity: "danger" as const, title: "Very hot", advice: zone("x").properties.advice };
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("No warnings");
+  const waiting: ((response: Response) => void)[] = [];
+  weather = () => new Promise((done) => waiting.push(done));
+  const wake = () => act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  wake();
+  wake();
+  await waitFor(() => expect(waiting).toHaveLength(2));
+  await act(async () => waiting[1]?.(json(conditions({ status: "danger", warnings: [heat] }))));
+  await says("Danger here");
+  await act(async () => waiting[0]?.(json(conditions())));
+  await new Promise((done) => setTimeout(done, 50));
+  expect(banner().textContent).toContain("Danger here");
+});
+
+it.each([-2, 2])("goes by the server's time when the phone is %i days off", async (days) => {
+  const real = Date.now();
+  const at = (hours: number) => new Date(real + hours * 3_600_000).toISOString();
+  zones = () => list([zone("a", { severity: "danger", starts_at: at(-1), expires_at: at(1) })], at(0));
+  const calm = conditions();
+  showWeather({ weather: { ...calm.weather, observed_at: at(0) }, air: { ...calm.air, observed_at: at(0) } });
+  vi.useFakeTimers({ toFake: ["Date"], now: real + days * 86_400_000 });
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  cleanup();
+  showZones();
+  zones = () => list([], at(0));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("No warnings");
+});
+
+it("says the person may be inside when the location is not exact", async () => {
+  showZones(zone("a", { severity: "danger" }));
+  found(23.1, 72.499, 200); // about 102 m west of the zone
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
+  await says("You may be in a danger zone");
+  expect(banner().textContent).toContain("exact to about 200 m");
+  expect(screen.getByRole("article").textContent).toContain("You may be inside this zone");
+  await userEvent.click(screen.getByRole("button", { name: "Check" }));
+  await says("You may be in a danger zone");
+  await check("23.1", "72.4");
+  await says("No warnings");
+  expect(banner().textContent).not.toContain("exact to about");
+});
+
+it("says nothing about a zone that the accuracy circle does not reach", async () => {
+  showZones(zone("a", { severity: "danger" }));
+  found(23.1, 72.499, 90);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
+  await says("No warnings");
+});
+
+it("warns about a zone in reach even from just outside the city", async () => {
+  showZones(zone("a", { severity: "danger" }));
+  found(23.2501, 72.6, 500);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
+  await says("You may be in a danger zone");
+});
+
+it.each([Number.NaN, undefined, -5])("does not use a location with accuracy %s", async (accuracy) => {
+  stubLocation((ok) => ok({ coords: { latitude: 23.1, longitude: 72.4, accuracy } } as GeolocationPosition));
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("didn't say how exact");
+  expect(banner().textContent).toContain("Choose a place");
+});
+
+it.each<[unknown]>([[{}], [{ ...conditions(), air: null }], [{ ...conditions(), warnings: null }], [{ ...conditions(), warnings: [{}] }]])(
+  "does not trust a broken weather answer: %j",
+  async (body) => {
+    weather = () => json(body);
+    render(<App />);
+    await check("23.1", "72.6");
+    await says(/can't check everything/);
+  },
+);
+
+const SAFE = { name: "Official page", url: "https://example.org" };
+it.each<[unknown]>([
+  [undefined],
+  [{ items: ["Hidden tip"] }],
+  [{ items: ["Hidden tip"], source: { ...SAFE, name: " " } }],
+  [{ items: ["Hidden tip"], source: { name: "Official page" } }],
+  [{ items: ["Hidden tip"], source: { ...SAFE, url: "javascript:alert(1)" } }],
+])("shows the warning but not advice without a source: %j", async (advice) => {
+  showZones(zone("a", { severity: "danger", advice: advice as Zone["properties"]["advice"] }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  expect(screen.getByText("Zone a")).toBeTruthy();
+  expect(screen.queryByText("Hidden tip")).toBeNull();
+  expect(screen.getByText(/official source is missing/)).toBeTruthy();
+});
+
 it("shows titles as text and never makes a link from an unsafe address", async () => {
   const advice = { items: ["x"], source: { name: "Bad link", url: "javascript:alert(1)" } };
   showZones(zone("a", { title: "<img src=x onerror=alert(1)>", advice }));
@@ -185,7 +291,7 @@ it("lets a newer choice win over a slow location answer", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
   await check("23.1", "72.6");
   await says("Danger here");
-  act(() => answer({ coords: { latitude: 23.1, longitude: 72.4 } } as GeolocationPosition));
+  act(() => answer(position(23.1, 72.4)));
   await new Promise((done) => setTimeout(done, 50));
   expect(banner().textContent).toContain("Danger here");
 });
@@ -207,7 +313,25 @@ it("refuses a latitude that does not exist", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("-90 to 90");
 });
 
-it.each([[{}], [{ features: null }], [{ features: [{}] }]])("does not trust a broken zone list: %j", async (body) => {
+const NOW_TEXT = new Date().toISOString();
+const broken = (change: (copy: Zone) => void) => {
+  const copy = structuredClone(zone("a", { severity: "danger" }));
+  change(copy);
+  return { now: NOW_TEXT, features: [zone("fine", { expires_at: "2026-01-02T00:00:00Z" }), copy] };
+};
+it.each<[unknown]>([
+  [{}],
+  [{ now: NOW_TEXT, features: null }],
+  [{ now: NOW_TEXT, features: [{}] }],
+  [{ features: [] }],
+  [{ now: "soon", features: [] }],
+  [broken((z) => Reflect.deleteProperty(z.properties, "starts_at"))],
+  [broken((z) => Reflect.deleteProperty(z.properties, "expires_at"))],
+  [broken((z) => (z.properties.starts_at = "tomorrow"))],
+  [broken((z) => (z.properties.expires_at = "2026-13-45T99:00:00Z"))],
+  [broken((z) => (z.geometry.coordinates = []))],
+  [broken((z) => (z.geometry.coordinates = [[[72, 23]]]))],
+])("does not trust a broken zone list: %j", async (body) => {
   zones = () => json(body);
   render(<App />);
   await check("23.1", "72.6");
@@ -220,6 +344,26 @@ it("stops saying Checking when everything fails", async () => {
   await check("23.1", "72.6");
   await says(/can't check everything/);
   expect(banner().textContent).toContain("Weather and air data could not be loaded");
+});
+
+it("says the zones may be old when their next update fails", async () => {
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("No warnings");
+  zones = () => json({}, 500);
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await says("may be out of date");
+  expect(banner().textContent).not.toContain("No warnings");
+});
+
+it("does not trust its zones after a long sleep until new ones arrive", async () => {
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("No warnings");
+  zones = () => new Promise(() => {}); // the phone wakes, but the network is slow
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await says("may be out of date");
 });
 
 it("keeps a warning on the page when the next update fails", async () => {
@@ -290,6 +434,17 @@ it("saves a typed zone in longitude, latitude order", async () => {
   expect(JSON.parse(String(post?.init.body)).geometry.coordinates).toEqual([
     [[72.5, 23], [72.6, 23], [72.6, 23.1], [72.5, 23]],
   ]);
+});
+
+it("sets the end time by the server's clock", async () => {
+  zones = () => list([], "2026-05-10T08:30:00Z");
+  await signIn();
+  await userEvent.type(await screen.findByLabelText(/Corners/), "23, 72.5\n23, 72.6\n23.1, 72.6");
+  await userEvent.type(screen.getByLabelText("Title"), "Test zone");
+  await userEvent.click(screen.getByRole("button", { name: "Save zone" }));
+  await screen.findByText(/Zone saved/);
+  const post = calls.find(({ init }) => init.method === "POST");
+  expect(JSON.parse(String(post?.init.body)).expires_at).toMatch(/^2026-05-10T14:30/);
 });
 
 it("keeps the drawing when saving fails", async () => {

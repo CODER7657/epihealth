@@ -1,6 +1,8 @@
 import type { Polygon } from "geojson";
+import { isConditions, isTime, isZone } from "./checks";
 
-export type Place = { lat: number; lon: number };
+/** accuracy: the real place is within this many metres. Absent for a place someone picked. */
+export type Place = { lat: number; lon: number; accuracy?: number };
 export type Severity = "caution" | "danger";
 export type Source = { name: string; url: string; checked_on?: string };
 export type Advice = { intro?: string; items: string[]; source: Source };
@@ -69,16 +71,20 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 const signedIn = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 export const getCity = () => call<City>("/api/city");
-export async function getZones(): Promise<Zone[]> {
-  const { features } = await call<{ features?: unknown }>("/api/zones");
-  const ok =
-    Array.isArray(features) &&
-    features.every((zone) => zone?.geometry?.type === "Polygon" && zone.properties?.expires_at && zone.properties.advice);
-  if (!ok) throw new Error("The list of zones can't be read.");
-  return features;
+export async function getZones(): Promise<{ zones: Zone[]; serverTime: number }> {
+  const body = await call<{ now?: unknown; features?: unknown }>("/api/zones");
+  // One zone that can't be read could be the one that matters, so the whole list is refused.
+  if (!isTime(body.now) || !Array.isArray(body.features) || !body.features.every(isZone)) {
+    throw new Error("The list of zones can't be read.");
+  }
+  return { zones: body.features, serverTime: Date.parse(body.now) };
 }
-export const getConditions = (area: Place) =>
-  call<Conditions>(`/api/conditions?lat=${area.lat}&lon=${area.lon}`);
+
+export async function getConditions(area: Place): Promise<Conditions> {
+  const body = await call<unknown>(`/api/conditions?lat=${area.lat}&lon=${area.lon}`);
+  if (!isConditions(body)) throw new Error("The weather answer can't be read.");
+  return body;
+}
 export const getMe = (token: string) => call<{ name: string }>("/api/me", { headers: signedIn(token) });
 export const createZone = (token: string, zone: NewZone) =>
   call<Zone>("/api/zones", {

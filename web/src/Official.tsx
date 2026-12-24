@@ -106,7 +106,7 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
     }
     setBusy(true);
     try {
-      const expires = new Date(Date.now() + Number(hours) * 3_600_000).toISOString();
+      const expires = new Date(now.getTime() + Number(hours) * 3_600_000).toISOString();
       const geometry = { type: "Polygon" as const, coordinates: [[...ring, first]] };
       await createZone(token, { title, hazard, severity, expires_at: expires, geometry });
       change([]);

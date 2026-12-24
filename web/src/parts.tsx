@@ -1,4 +1,5 @@
 import type { Advice, Severity, Source } from "./api";
+import { hasSource } from "./checks";
 
 export const HAZARD_NAMES: Record<string, string> = {
   heat: "Heat",
@@ -21,7 +22,7 @@ export function SourceLink({ source }: { source: Source }) {
   );
 }
 
-type CardProps = { title: string; hazard: string; severity: Severity; detail?: string; advice: Advice };
+type CardProps = { title: string; hazard: string; severity: Severity; detail?: string; advice?: Advice };
 
 export function WarningCard({ title, hazard, severity, detail, advice }: CardProps) {
   return (
@@ -31,16 +32,22 @@ export function WarningCard({ title, hazard, severity, detail, advice }: CardPro
       </p>
       <h3>{title}</h3>
       {detail && <p className="detail">{detail}</p>}
-      {advice.intro && <p>{advice.intro}</p>}
-      <ul>
-        {advice.items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-      <p className="source">
-        Advice from <SourceLink source={advice.source} />
-        {advice.source.checked_on && `, checked ${advice.source.checked_on}`}
-      </p>
+      {hasSource(advice) ? (
+        <>
+          {advice.intro && <p>{advice.intro}</p>}
+          <ul>
+            {advice.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <p className="source">
+            Advice from <SourceLink source={advice.source} />
+            {advice.source.checked_on && `, checked ${advice.source.checked_on}`}
+          </p>
+        </>
+      ) : (
+        <p className="source">No advice is shown, because its official source is missing.</p>
+      )}
     </article>
   );
 }

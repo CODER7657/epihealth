@@ -38,6 +38,7 @@ def weather_body(
     return {
         "current": {"time": int(now.timestamp()), "temperature_2m": temp, "uv_index": uv},
         "current_units": {"temperature_2m": "\N{DEGREE SIGN}C"},
+        "daily_units": {"temperature_2m_max": "\N{DEGREE SIGN}C"},
         "daily": {"time": days, "temperature_2m_max": [yesterday, highest, tomorrow]},
     }
 

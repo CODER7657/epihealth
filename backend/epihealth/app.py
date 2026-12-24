@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .auth import find_official, parse_officials
 from .city import AHMEDABAD, City
-from .conditions import assess, read_air, read_weather
+from .conditions import assess, grade, read_air, read_weather, stamp
 from .feeds import Clock, air_feed, utc_now, weather_feed
 from .zones import MemoryStore, ZoneError, ZoneStore, new_zone
 
@@ -96,10 +96,8 @@ def create_app(
 ) -> FastAPI:
     zones: ZoneStore = store or MemoryStore()
     client = httpx.AsyncClient(timeout=8, transport=transport)
-    weather, air = (
-        weather_feed(client, lambda got, now: bool(read_weather(got, now)["available"]), clock),
-        air_feed(client, lambda got, now: bool(read_air(got, now)["available"]), clock),
-    )
+    weather = weather_feed(client, lambda got, now: grade(read_weather(got, now)), clock)
+    air = air_feed(client, lambda got, now: grade(read_air(got, now)), clock)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -139,8 +137,10 @@ def create_app(
 
     @app.get("/api/zones")
     def get_zones() -> dict[str, Any]:
-        features = [zone.feature() for zone in zones.open_zones(clock())]
-        return {"type": "FeatureCollection", "features": features}
+        now = clock()
+        features = [zone.feature() for zone in zones.open_zones(now)]
+        # The page uses this time, because a phone's own clock can be wrong.
+        return {"type": "FeatureCollection", "now": stamp(now), "features": features}
 
     @app.post("/api/zones", status_code=201)
     def post_zone(name: Official, sent: ZoneIn) -> dict[str, Any]:

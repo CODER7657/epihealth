@@ -24,6 +24,9 @@ export function pageLevel(zones: Zone[], zonesFresh: boolean, conditions: Condit
   return allKnown ? "none" : "unknown";
 }
 
+/** Used when the only zones found are ones the person may be in. */
+export const MAYBE_TEXT = { danger: "You may be in a danger zone", caution: "You may be in a warning zone" };
+
 export const LEVEL_TEXT: Record<Level, string> = {
   danger: "Danger here",
   caution: "Take care here",

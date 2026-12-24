@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { type City, type Conditions, getConditions, type Place } from "./api";
-import { activeZones, covers, onEarth, roundForServer, zonesAt } from "./geo";
+import { activeZones, covers, onEarth, roundForServer, zonesAt, zonesPossible } from "./geo";
 import { MapView } from "./MapView";
 import { localTime, SourceLink, WarningCard } from "./parts";
-import { isOld, LEVEL_TEXT, pageLevel } from "./status";
+import { isOld, LEVEL_TEXT, MAYBE_TEXT, pageLevel } from "./status";
 import { useZones } from "./useZones";
 
 const LOCATION_ERRORS: Record<number, string> = {
@@ -35,12 +35,18 @@ export function Public({ city }: { city: City }) {
     if (areaLat === undefined || areaLon === undefined) return;
     let current = true;
     let timer: ReturnType<typeof setTimeout>;
+    let asked = 0;
+    let shown = 0;
     const load = async () => {
-      clearTimeout(timer);
+      const turn = ++asked;
       const answer = await getConditions({ lat: areaLat, lon: areaLon }).catch(() => null);
       if (!current) return;
-      if (answer) setConditions(answer); // a failed update keeps the last warnings on the page
-      setFailed(!answer);
+      if (answer && turn > shown) {
+        shown = turn; // an older answer can't replace a newer one
+        setConditions(answer);
+      }
+      if (turn !== asked) return;
+      setFailed(!answer); // the last warnings stay on the page
       clearTimeout(timer);
       const complete = answer?.weather.complete && answer.air.complete;
       timer = setTimeout(() => void load(), complete ? 10 * 60_000 : 65_000);
@@ -57,8 +63,15 @@ export function Public({ city }: { city: City }) {
     };
   }, [areaLat, areaLon]);
 
-  const shown = useMemo(() => activeZones(zones, now), [zones, now]);
-  const here = useMemo(() => (covered && place ? zonesAt(place, zones, now) : []), [covered, place, zones, now]);
+  const moment = Math.floor(now.getTime() / 10_000); // the map and lists change only when time does
+  const { active, here, maybe } = useMemo(
+    () => ({
+      active: activeZones(zones, now),
+      here: covered && place ? zonesAt(place, zones, now) : [],
+      maybe: place ? zonesPossible(place, zones, now) : [],
+    }),
+    [covered, place, zones, moment],
+  );
 
   const choose = (next: Place) => {
     choice.current += 1; // a location still being looked up is now out of date
@@ -78,7 +91,12 @@ export function Public({ city }: { city: City }) {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         if (turn !== choice.current) return;
-        choose({ lat: coords.latitude, lon: coords.longitude });
+        if (!Number.isFinite(coords.accuracy) || coords.accuracy < 0) {
+          setLocating(false);
+          setMessage(`Your device didn't say how exact its location is. ${OTHER_WAYS}`);
+          return;
+        }
+        choose({ lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy });
       },
       (error) => {
         if (turn !== choice.current) return;
@@ -99,16 +117,22 @@ export function Public({ city }: { city: City }) {
       setMessage("Latitude goes from -90 to 90, and longitude from -180 to 180.");
       return;
     }
-    choose(next);
+    // Checking the same numbers again must not make a rough location look exact.
+    const same = place?.lat === next.lat && place.lon === next.lon;
+    choose(same ? place : next);
   };
 
-  const found = here.length > 0 || Boolean(conditions?.warnings.length);
+  const found = here.length + maybe.length > 0 || Boolean(conditions?.warnings.length);
   const waiting = covered && !found && (!tried || (!conditions && !failed));
-  const level = pageLevel(here, fresh, failed ? conditions && { ...conditions, status: "unknown" } : conditions, now);
+  const level = pageLevel([...here, ...maybe], fresh, failed ? conditions && { ...conditions, status: "unknown" } : conditions, now);
   let heading = LEVEL_TEXT[level];
   let look: string = level;
+  const certain = [...here.map((zone) => zone.properties), ...(conditions?.warnings ?? [])];
+  if ((level === "danger" || level === "caution") && !certain.some(({ severity }) => severity === level)) {
+    heading = MAYBE_TEXT[level];
+  }
   if (!place) [heading, look] = ["Choose a place to check", "idle"];
-  else if (!covered) [heading, look] = [`We don't cover this place yet, only ${city.name}`, "idle"];
+  else if (!covered && !found) [heading, look] = [`We don't cover this place yet, only ${city.name}`, "idle"];
   else if (waiting) [heading, look] = ["Checking…", "idle"];
   const missing = covered && !waiting ? gaps(loaded, fresh, failed, conditions, now) : [];
 
@@ -120,6 +144,7 @@ export function Public({ city }: { city: City }) {
           {missing.map((line) => (
             <p key={line}>{line}</p>
           ))}
+          {place?.accuracy !== undefined && <p>Your location is exact to about {distance(place.accuracy)}.</p>}
         </div>
 
         <div className="chooser">
@@ -151,10 +176,17 @@ export function Public({ city }: { city: City }) {
             detail={`Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}`}
           />
         ))}
+        {maybe.map((zone) => (
+          <WarningCard
+            key={zone.id}
+            {...zone.properties}
+            detail={`You may be inside this zone, because your location is not exact. Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}`}
+          />
+        ))}
         {conditions?.warnings.map((warning) => <WarningCard key={warning.hazard} {...warning} />)}
         {conditions && <Readings {...conditions} />}
       </section>
-      <MapView city={city} zones={shown} place={covered ? place : null} maxZoom={13} onPick={choose} />
+      <MapView city={city} zones={active} place={covered ? place : null} maxZoom={13} onPick={choose} />
     </main>
   );
 }
@@ -167,13 +199,16 @@ function gaps(loaded: boolean, fresh: boolean, failed: boolean, conditions: Cond
   if (failed) lines.push("Weather and air data could not be updated.");
   const { weather, air } = conditions;
   if (!weather.available) lines.push("Weather data is missing.");
-  else if (weather.stale || isOld(weather.observed_at, now)) lines.push("Weather data is old.");
+  else if (weather.stale || (weather.observed_at && isOld(weather.observed_at, now))) lines.push("Weather data is old.");
   else if (!weather.complete) lines.push("Weather data is not complete or not up to date.");
   if (!air.available) lines.push("Air data is missing.");
-  else if (air.stale || isOld(air.observed_at, now)) lines.push("Air data is old.");
+  else if (air.stale || (air.observed_at && isOld(air.observed_at, now))) lines.push("Air data is old.");
   else if (!air.complete) lines.push("Air data is not complete or not up to date.");
   return lines;
 }
+
+const distance = (metres: number) =>
+  metres < 1000 ? `${Math.max(1, Math.ceil(metres))} m` : `${Math.ceil(metres / 100) / 10} km`;
 
 const orUnknown = (value: number | null, unit = "") => (value === null ? "Not known" : `${value}${unit}`);
 
