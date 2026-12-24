@@ -1,8 +1,11 @@
 import type { FeatureCollection } from "geojson";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useRef, useState } from "react";
 import type { City, Place, Zone } from "./api";
+
+maplibregl.setWorkerUrl(workerUrl);
 
 type Props = {
   city: City;

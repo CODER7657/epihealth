@@ -6,6 +6,7 @@ import { App } from "./App";
 import { CITY, conditions, zone } from "./fixtures";
 
 vi.mock("maplibre-gl", () => ({
+  setWorkerUrl: () => {},
   Map: class {
     constructor() {
       throw new Error("no WebGL in tests");

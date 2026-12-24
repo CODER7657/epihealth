@@ -54,23 +54,24 @@ def read_weather(reading: Reading | None, now: datetime) -> dict[str, Any]:
     try:
         current, daily = reading.body["current"], reading.body["daily"]
         observed = datetime.fromtimestamp(current["time"], UTC)
-        day_start = datetime.fromtimestamp(daily["time"][0], UTC)
         temperature = number(current["temperature_2m"])
-        highest = number(daily["temperature_2m_max"][0])
+        highest = None
+        for start, value in zip(daily["time"], daily["temperature_2m_max"], strict=True):
+            if timedelta(0) <= now - datetime.fromtimestamp(start, UTC) < timedelta(days=1):
+                highest = number(value)
         uv = number(current["uv_index"])
         units_ok = reading.body["current_units"]["temperature_2m"] == "\N{DEGREE SIGN}C"
     except (KeyError, IndexError, TypeError, ValueError, OverflowError, OSError):
         return result
     if temperature is None or highest is None or uv is None or uv < 0 or not units_ok:
         return result
-    another_day = not timedelta(0) <= now - day_start < timedelta(days=1)
     return result | {
         "available": True,
         "temperature_c": round(temperature, 1),
         "max_today_c": round(highest, 1),
         "uv_index": round(uv, 1),
         "observed_at": stamp(observed),
-        "stale": now - observed > STALE_AFTER or another_day,
+        "stale": now - observed > STALE_AFTER,
     }
 
 

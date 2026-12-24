@@ -21,12 +21,24 @@ CLEAN = {
 }
 
 
-def weather_body(now: datetime = NOW, highest: Any = 30, uv: Any = 1, temp: Any = 28) -> dict:
-    day = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=5, minutes=30)
+def weather_body(
+    now: datetime = NOW,
+    highest: Any = 30,
+    uv: Any = 1,
+    temp: Any = 28,
+    yesterday: Any = 10,
+    tomorrow: Any = 10,
+) -> dict:
+    """Three days like the real API. A day starts at midnight in Ahmedabad."""
+    local = now + timedelta(hours=5, minutes=30)
+    today = local.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
+        hours=5, minutes=30
+    )
+    days = [int((today + timedelta(days=n)).timestamp()) for n in (-1, 0, 1)]
     return {
         "current": {"time": int(now.timestamp()), "temperature_2m": temp, "uv_index": uv},
         "current_units": {"temperature_2m": "\N{DEGREE SIGN}C"},
-        "daily": {"time": [int(day.timestamp())], "temperature_2m_max": [highest]},
+        "daily": {"time": days, "temperature_2m_max": [yesterday, highest, tomorrow]},
     }
 
 

@@ -130,7 +130,9 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
     <main className="official">
       <section className="side">
         <p className="who">
-          Signed in as <strong>{name}</strong>
+          <span>
+            Signed in as <strong>{name}</strong>
+          </span>
           <button type="button" onClick={onSignOut}>
             Sign out
           </button>

@@ -1,6 +1,7 @@
 """Live data from Open-Meteo: free for non-commercial use, no key needed."""
 
 import asyncio
+import logging
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,6 +15,8 @@ AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 FRESH_FOR = timedelta(minutes=10)
 RETRY_AFTER = timedelta(minutes=1)
 KEEP_FOR = timedelta(hours=12)
+
+logger = logging.getLogger("uvicorn.error")
 
 Clock = Callable[[], datetime]
 
@@ -69,15 +72,27 @@ class Feed:
             return good if good and now - good.fetched_at < KEEP_FOR else None
 
     async def _fetch(self, lat: float, lon: float) -> dict[str, Any] | None:
-        try:
-            response = await self._client.get(
-                self._url, params={"latitude": lat, "longitude": lon, **self._params}
-            )
-            response.raise_for_status()
-            body = response.json()
-        except (httpx.HTTPError, ValueError):
-            return None
-        return body if isinstance(body, dict) else None
+        """Tries twice, because one lost connection is common."""
+        problem = ""
+        for _ in range(2):
+            try:
+                response = await self._client.get(
+                    self._url, params={"latitude": lat, "longitude": lon, **self._params}
+                )
+                response.raise_for_status()
+                body = response.json()
+                if isinstance(body, dict):
+                    return body
+                problem = "not an object"
+            except httpx.HTTPStatusError as error:
+                problem = f"status {error.response.status_code}"
+                if error.response.status_code == 429:
+                    break  # asked to slow down, so don't ask again now
+            except (httpx.HTTPError, ValueError) as error:
+                problem = type(error).__name__
+        # No address in the log: it holds the place.
+        logger.warning("%s gave no data: %s", httpx.URL(self._url).host, problem)
+        return None
 
 
 def weather_feed(client: httpx.AsyncClient, clock: Clock = utc_now) -> Feed:
@@ -87,7 +102,9 @@ def weather_feed(client: httpx.AsyncClient, clock: Clock = utc_now) -> Feed:
         {
             "current": "temperature_2m,uv_index",
             "daily": "temperature_2m_max",
-            "forecast_days": "1",
+            # Yesterday to tomorrow: around midnight the provider can still answer with the old day.
+            "past_days": "1",
+            "forecast_days": "2",
             "timezone": "auto",
             "timeformat": "unixtime",
         },

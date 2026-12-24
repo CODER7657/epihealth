@@ -32,18 +32,20 @@ export function Public({ city }: { city: City }) {
     setConditions(null);
     if (areaLat === undefined || areaLon === undefined) return;
     let current = true;
+    let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       setChecking(true);
       const answer = await getConditions({ lat: areaLat, lon: areaLon }).catch(() => null);
       if (!current) return;
       setConditions(answer);
       setChecking(false);
+      const complete = answer?.weather.available && answer.air.available;
+      timer = setTimeout(() => void load(), complete ? 10 * 60_000 : 65_000);
     };
     void load();
-    const timer = setInterval(() => void load(), 10 * 60_000);
     return () => {
       current = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [areaLat, areaLon]);
 

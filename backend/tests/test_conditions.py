@@ -154,10 +154,10 @@ def test_failures_are_not_retried_at_once(client, world):
     world.weather = world.air = fail
     ask(client)
     ask(client)
-    assert len(world.requests) == 2
+    assert len(world.requests) == 4  # two tries for each source
     world.now += timedelta(minutes=2)
     ask(client)
-    assert len(world.requests) == 4
+    assert len(world.requests) == 8
 
 
 def test_old_answers_are_shown_as_old_and_lose_the_all_clear(client, world):
@@ -173,15 +173,35 @@ def test_old_answers_are_shown_as_old_and_lose_the_all_clear(client, world):
     assert not ask(client)["weather"]["available"]
 
 
-def test_yesterdays_heat_forecast_is_not_used_today(client, world):
+def test_the_day_changes_at_midnight_in_the_city(client, world):
     world.now = world.now.replace(hour=18, minute=0)  # 23:30 in Ahmedabad
-    world.weather, world.air = weather_body(world.now, highest=46), air_body(world.now)
+    world.weather = weather_body(world.now, highest=46, yesterday=20, tomorrow=42)
+    world.air = air_body(world.now)
     assert ask(client)["status"] == "danger"
     world.weather = fail
-    world.now += timedelta(hours=1)  # after midnight there
+    world.now += timedelta(hours=1)  # after midnight there, still using the saved answer
     body = ask(client)
-    assert body["weather"]["stale"]
-    assert body["status"] == "unknown"
+    assert (body["weather"]["max_today_c"], body["status"]) == (42, "caution")
+
+
+def test_no_forecast_for_today_is_unknown(client, world):
+    world.weather = weather_body(world.now - timedelta(days=3), highest=46)
+    body = ask(client)
+    assert (body["weather"]["available"], body["status"]) == (False, "unknown")
+
+
+def test_one_lost_connection_is_tried_again(client, world):
+    answers = iter([fail, lambda: httpx.Response(200, json=weather_body())])
+    world.weather = lambda: next(answers)()
+    assert ask(client)["status"] == "none"
+
+
+def test_failures_are_logged_without_the_place(client, world, caplog):
+    world.weather = lambda: httpx.Response(429)
+    ask(client)
+    assert "api.open-meteo.com gave no data: status 429" in caplog.text
+    assert "72.6" not in caplog.text
+    assert sum("air-quality" not in url.host for url in world.requests) == 1
 
 
 def test_exact_place_is_not_passed_on(client, world):
