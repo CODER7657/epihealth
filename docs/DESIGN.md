@@ -3,6 +3,14 @@
 ## The one path this prototype proves
 A health official draws a danger zone on a map. A person inside it sees a warning with advice copied from an official source and a link to it. A person outside sees none. Beside that, it shows live weather and air data for one Indian city (Ahmedabad).
 
+## What happens, step by step
+1. **An official signs in and draws a zone** (`web/src/Official.tsx`, `MapView.tsx`). The server compares the token's hash (`auth.py`) and checks the shape, title and times (`zones.py`).
+2. **The server saves the zone** in PostGIS (`postgis.py`).
+3. **The public page loads all open zones** and again every minute (`web/src/useZones.ts`). It refuses the whole list if one zone can't be read (`checks.ts`).
+4. **The browser finds the zones that hold the person** (`web/src/geo.ts`). The location stays there.
+5. **The page asks for weather and air** with a rounded place. The server gets them from Open-Meteo (`feeds.py`), reads each value on its own (`conditions.py`) and works out the air index (`aqi.py`).
+6. **The worst level wins** (`web/src/status.ts`). Each warning shows advice from the fixed list (`advice.py`) with its source.
+
 ## How it fits the EpiHealth code challenge
 | The challenge asks for | Here |
 |---|---|
@@ -34,6 +42,8 @@ Coordinates in zones are GeoJSON order: longitude, latitude.
 `POST /api/zones` with `Authorization: Bearer <token>` and `{title, hazard, severity, geometry, expires_at, starts_at?}` -> 201 and the feature. Errors: 401 no or wrong token, 422 `{"detail": "<plain message>"}`.
 
 `DELETE /api/zones/{id}` with the token -> 204, or 404. Ends the zone now.
+
+Every zone route answers 503 when the database can't be reached. After a failed save the page asks the official to check the list first, because the answer can get lost after the zone was saved.
 
 `GET /api/me` with the token -> `{name}` or 401.
 

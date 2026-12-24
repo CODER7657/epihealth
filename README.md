@@ -6,6 +6,14 @@ It also shows live weather and estimated air quality for Ahmedabad.
 
 **This is a student prototype. Don't use it for real health decisions.**
 
+![An official draws a zone on the map](docs/images/official-draws.jpg)
+
+| Inside the zone | Outside | When the database is down |
+|---|---|---|
+| ![Danger here, with advice](docs/images/inside.jpg) | ![No warnings right now](docs/images/outside.jpg) | ![We can't check everything right now](docs/images/cannot-check.jpg) |
+
+The zone and the official in these pictures are made up. Map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+
 ## What works
 - Officials sign in with a token, draw a zone, choose the hazard, level and end time, and can end it early.
 - Zones are saved in PostgreSQL with PostGIS, so they survive a restart. If the database is down, the page says it can't check.
@@ -46,19 +54,32 @@ CREATE DATABASE epihealth OWNER epihealth;
 CREATE EXTENSION postgis;
 ```
 
-Then set `EPIHEALTH_DATABASE_URL` in `.env`, as shown in `.env.example`. The app makes its own table.
+Then set `EPIHEALTH_DATABASE_URL` in `.env`, as shown in `.env.example`, with your password and port. Restart the app. It makes its own table.
 
 ## Tests
 ```
 cd backend
 uv run pytest
-uv run --env-file .env.test pytest   # also the PostGIS tests, which are skipped without a test database
 uv run ruff check .
 uv run mypy
 uv run python -m epihealth.check_sources   # is each advice line still on its official page?
 cd ../web
 npm test
 npm run typecheck
+```
+
+The PostGIS tests are skipped without a test database. To run them too, make one as the database admin, after the steps above:
+
+```
+CREATE DATABASE epihealth_test OWNER epihealth;
+\c epihealth_test
+CREATE EXTENSION postgis;
+```
+
+Put the `EPIHEALTH_TEST_DATABASE_URL` line from `.env.example` in a new file `backend/.env.test`, without the `#`. Then, in `backend`:
+
+```
+uv run --env-file .env.test pytest
 ```
 
 ## Not done yet
