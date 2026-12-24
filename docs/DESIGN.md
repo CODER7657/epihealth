@@ -1,0 +1,56 @@
+# Design
+
+## The one path this prototype proves
+A health official draws a danger zone on a map. A person inside it sees a warning with advice copied from an official source and a link to it. A person outside sees none. Beside that, it shows live weather and air data for one Indian city (Ahmedabad).
+
+## How it fits the EpiHealth code challenge
+| The challenge asks for | Here |
+|---|---|
+| Live GPS | The browser's location, or a point picked on the map |
+| Public weather and AQI API, Indian city | Open-Meteo weather and air quality, no key needed |
+| Zone safety status | Zones drawn by officials, plus heat, air and UV levels |
+| Diet and health advice | Fixed text from official pages, each with its link |
+
+A native Android app is not part of this prototype.
+
+## Decisions
+1. **Exact location stays on the device.** The server sends all active zones and the browser checks which ones contain the person. For weather, the browser rounds the position to 0.1 degree (about 11 km) before asking.
+2. **Missing data never looks safe.** If weather or air data fails, or is too old, the status is "unknown", not "no warnings". Danger found in the data we do have still shows.
+3. **Air numbers are model estimates, not CPCB station readings**, and the page says so. Limits come from CPCB's own calculator. An overall number needs 3 pollutants with PM2.5 or PM10. Otherwise only single pollutants are shown.
+4. **Advice is a fixed list.** Nothing generates it. Officials choose a hazard type; they cannot type health advice.
+5. **Only officials change zones.** Each has a token; the server keeps only its SHA-256 hash. Each zone records who made it.
+6. **Zones always expire** (30 days at most). Ending one early keeps the record.
+7. **Zones that overlap all apply.** The worst is shown first. A point on the border counts as inside.
+
+## API
+Coordinates in zones are GeoJSON order: longitude, latitude.
+
+`GET /api/city` -> `{id, name, center:{lat,lon}, bbox:[west,south,east,north]}`
+
+`GET /api/zones` -> GeoJSON FeatureCollection of zones active now. Each feature: `id`, `geometry` (Polygon, may have holes), `properties: {title, hazard, severity, created_by, created_at, starts_at, expires_at, advice}`
+
+`POST /api/zones` with `Authorization: Bearer <token>` and `{title, hazard, severity, geometry, expires_at, starts_at?}` -> 201 and the feature. Errors: 401 no or wrong token, 422 `{"detail": "<plain message>"}`.
+
+`DELETE /api/zones/{id}` with the token -> 204, or 404. Ends the zone now.
+
+`GET /api/me` with the token -> `{name}` or 401.
+
+`GET /api/conditions?lat=23.0&lon=72.6` -> 
+```json
+{"status": "none|caution|danger|unknown",
+ "area": {"lat": 23.0, "lon": 72.6},
+ "weather": {"available": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."}},
+ "air": {"available": true, "overall": {"index": 120, "category": "Moderate", "dominant": "PM2.5"}, "note": "...", "pollutants": [{"name": "PM2.5", "index": 120, "category": "Moderate", "average": 66.0, "unit": "ug/m3", "hours": 24}], "observed_at": "...Z", "stale": false, "source": {"name": "...", "url": "..."}},
+ "warnings": [{"hazard": "air", "severity": "caution", "title": "...", "advice": {}}]}
+```
+`overall` is null when there is not enough data, and `note` says why. When `available` is false the other fields are null, or `[]` for pollutants. 422 when the point is outside the city.
+
+Advice object: `{"items": ["..."], "source": {"name": "...", "url": "...", "checked_on": "2026-12-25"}}`
+
+- `hazard`: `heat`, `air`, `uv`, `mosquito`. `severity`: `caution`, `danger`. Times are UTC, ISO 8601.
+
+## Storage
+The routes use a small zone store. This version keeps zones in memory, so they are lost on restart. PostGIS is the next slice, behind the same interface.
+
+## Not in this prototype
+PostGIS (next), Android app, push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.
