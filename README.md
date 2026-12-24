@@ -45,7 +45,7 @@ uv run uvicorn epihealth.app:from_env --factory --env-file .env --port 8010 --no
 Open http://127.0.0.1:8010. The officials' page is at http://127.0.0.1:8010/#official.
 
 ### Keep zones after a restart
-Without a database, zones are lost when the server stops. To save them, use PostgreSQL with PostGIS (I tested 18.4 with 3.7.0). Run this once as the database admin:
+Without a database, zones are lost when the server stops. To save them, use PostgreSQL with PostGIS (tested with 18.4 and 3.7.0). Run this once as the database admin:
 
 ```
 CREATE ROLE epihealth LOGIN PASSWORD 'choose one';

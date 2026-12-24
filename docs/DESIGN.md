@@ -64,7 +64,7 @@ Advice object: `{"items": ["..."], "source": {"name": "...", "url": "...", "chec
 ## Storage
 The routes use a small zone store with two versions: PostGIS, and memory for tests or for running without a database.
 
-- **Each request opens its own connection, at most four at once.** It takes about 25 ms on the same computer. I tried a connection pool first, but after a restart its pauses could fail a good request.
+- **Each request opens its own connection, at most four at once.** It takes about 25 ms on the same computer. A connection pool was tried first, but after a restart its pauses could fail a good request.
 - **A database problem is an error (503), never an empty list.** So the page says it can't check.
 - **The app never makes the table.** A setup command does (`setup_db.py`). If the table is lost, a new empty one would look like "no danger", so the app answers 503 instead.
 - **A request gives up after 8 seconds,** also when the whole database server stops answering. The database's own limits can't do that.
