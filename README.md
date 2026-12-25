@@ -103,3 +103,6 @@ My own choices, open to change: a warning starts at air index 101 and becomes "d
 
 ## AI help
 I used AI for this prototype. Claude (Anthropic) wrote the design, code and tests from my instructions. Codex (OpenAI) reviewed the code.
+
+## License
+[MIT](LICENSE), the same as the EpiHealth project.
