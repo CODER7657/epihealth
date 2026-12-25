@@ -49,7 +49,16 @@ export type Conditions = {
   air: Air;
   warnings: Warning[];
 };
-export type NewZone = { title: string; hazard: string; severity: string; expires_at: string; geometry: Polygon };
+export type NewZone = { id: string; title: string; hazard: string; severity: string; expires_at: string; geometry: Polygon };
+
+/** The server read the request and said no, so nothing was saved by it. */
+export class Refused extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+const LOOK_FIRST = "Check the list before you try again.";
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
@@ -58,7 +67,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new Error(
       init.method && init.method !== "GET"
-        ? "No answer from the server. Check the list before you try again."
+        ? `No answer from the server. ${LOOK_FIRST}`
         : "Can't reach the server. Check your connection and try again.",
     );
   }
@@ -66,9 +75,12 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = (body as { detail?: unknown } | null)?.detail;
-    throw new Error(typeof detail === "string" ? detail : "The server had a problem. Try again.");
+    const text = typeof detail === "string" ? detail : "The server had a problem. Try again.";
+    throw response.status < 500 ? new Refused(text, response.status) : new Error(text);
   }
-  if (body === null) throw new Error("The server sent an answer that can't be read.");
+  if (body === null) {
+    throw new Error(`The server's answer can't be read.${init.method && init.method !== "GET" ? ` ${LOOK_FIRST}` : ""}`);
+  }
   return body as T;
 }
 
@@ -90,11 +102,21 @@ export async function getConditions(area: Place): Promise<Conditions> {
   return body;
 }
 export const getMe = (token: string) => call<{ name: string }>("/api/me", { headers: signedIn(token) });
-export const createZone = (token: string, zone: NewZone) =>
-  call<Zone>("/api/zones", {
+
+/** Sending the same zone again with the same id is safe: the server answers with the first one. */
+export async function createZone(token: string, zone: NewZone): Promise<Zone> {
+  const saved = await call<unknown>("/api/zones", {
     method: "POST",
     headers: { ...signedIn(token), "Content-Type": "application/json" },
     body: JSON.stringify(zone),
   });
-export const endZone = (token: string, id: string) =>
-  call<void>(`/api/zones/${encodeURIComponent(id)}`, { method: "DELETE", headers: signedIn(token) });
+  const same = isZone(saved) && saved.id === zone.id &&
+    saved.properties.hazard === zone.hazard && saved.properties.severity === zone.severity;
+  if (!same) throw new Error(`The server's answer can't be read. ${LOOK_FIRST}`);
+  return saved;
+}
+
+export async function endZone(token: string, id: string): Promise<void> {
+  const answer = await call<unknown>(`/api/zones/${encodeURIComponent(id)}`, { method: "DELETE", headers: signedIn(token) });
+  if (answer !== undefined) throw new Error(`The server's answer can't be read. ${LOOK_FIRST}`);
+}

@@ -8,8 +8,10 @@ const isSeverity = (value: unknown) => value === "danger" || value === "caution"
 export const isTime = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d\d-\d\dT.+(Z|[+-]\d\d:\d\d)$/.test(value) && !Number.isNaN(Date.parse(value));
 
+/** An outline that doesn't close makes the inside check wrong, so it must end where it starts. */
 const isRing = (ring: unknown) =>
-  Array.isArray(ring) && ring.length >= 4 && ring.every((point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite));
+  Array.isArray(ring) && ring.length >= 4 && ring.every((point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)) &&
+  ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1];
 
 export function isZone(value: unknown): value is Zone {
   if (!isObject(value) || typeof value.id !== "string" || !isObject(value.geometry) || !isObject(value.properties)) return false;

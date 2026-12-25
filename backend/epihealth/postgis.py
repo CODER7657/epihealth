@@ -8,7 +8,7 @@ import math
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import closing, contextmanager
 from datetime import datetime
 from typing import Any
@@ -19,7 +19,7 @@ from shapely import from_wkb, to_wkb
 
 from . import zones
 from .advice import ADVICE
-from .zones import StoreDown, Zone, ZoneError
+from .zones import AlreadySaved, StoreDown, Zone, ZoneError
 
 log = logging.getLogger(__name__)
 
@@ -126,10 +126,20 @@ class PostgisStore:
         finally:
             self._free.release()
 
-    def add(self, zone: Zone, now: datetime) -> None:
+    def add(self, zone: Zone, now: datetime) -> Zone:
         with self._transaction() as connection:
             # Held until the commit, so two requests can't both take the last free place.
             connection.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
+            found = connection.execute(
+                f"SELECT {COLUMNS}, ended_at FROM zones WHERE id = %s",  # noqa: S608 (fixed text)
+                (zone.id,),
+            ).fetchone()
+            if found:
+                *kept, ended_at = found
+                first = _zone(kept)
+                if ended_at is None and first.is_open(now) and zone.is_retry_of(first):
+                    return first
+                raise AlreadySaved
             row = connection.execute(
                 "SELECT count(*) FROM zones WHERE ended_at IS NULL AND expires_at > %s", (now,)
             ).fetchone()
@@ -153,6 +163,7 @@ class PostgisStore:
             )
             if saved.rowcount != 1:
                 raise NotAsExpected
+        return zone
 
     def open_zones(self, now: datetime) -> list[Zone]:
         with self._transaction() as connection:
@@ -178,7 +189,7 @@ class PostgisStore:
             return ended.rowcount == 1
 
 
-def _zone(row: tuple[Any, ...]) -> Zone:
+def _zone(row: Sequence[Any]) -> Zone:
     zone_id, title, hazard, severity, shape, created_by, *times = row
     created_at, starts_at, expires_at = times
     if hazard not in ADVICE:

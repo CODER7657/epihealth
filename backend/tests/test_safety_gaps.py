@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
-from conftest import AIR_FIELDS, NOW, air_body, weather_body
+from conftest import AIR_FIELDS, CLEAN, NOW, air_body, weather_body
 from test_conditions import ask, fail
 from test_zones import zone
 
@@ -219,3 +219,71 @@ def test_a_value_too_old_to_fill_a_gap_does_not_make_new_ones_old(client, world)
         False,
         None,
     )
+
+
+def older_answer(world, body, hours=4, minutes=11):
+    """The provider goes back: its next answer has values from hours ago."""
+    world.now += timedelta(minutes=minutes)
+    old = weather_body(world.now - timedelta(hours=hours))["current"]["time"]
+    body["current"]["time"] = old
+    world.weather, world.air = body, air_body(world.now)
+
+
+@pytest.mark.parametrize(
+    ("danger", "gap", "status", "hazard"),
+    [({"uv": 9}, "uv_index", "caution", "uv"), ({"temp": 46}, "temperature_2m", "danger", "heat")],
+)
+def test_an_old_value_does_not_hide_a_fresh_danger(client, world, danger, gap, status, hazard):
+    world.weather = weather_body(**danger)
+    assert hazards(ask(client)) == [hazard]
+    older_answer(world, without(weather_body(world.now), "current", gap))
+    body = ask(client)
+    assert (body["status"], hazards(body)) == (status, [hazard])
+    assert (body["weather"]["complete"], body["weather"]["stale"]) == (False, False)
+    assert body["weather"]["observed_at"] == "2026-05-10T08:30:00Z"
+
+
+def test_a_fresh_saved_value_is_used_instead_of_the_same_value_from_hours_ago(client, world):
+    world.weather = weather_body(uv=9)
+    ask(client)
+    older_answer(world, weather_body(world.now))
+    body = ask(client)
+    assert (body["weather"]["uv_index"], hazards(body)) == (9, ["uv"])
+
+
+def test_the_newest_measurement_wins_when_both_are_under_three_hours_old(client, world):
+    world.weather = weather_body(uv=9)
+    ask(client)
+    older_answer(world, weather_body(world.now, highest=None), hours=2)
+    assert hazards(ask(client)) == ["uv"]
+
+
+def test_only_old_values_are_shown_as_old_and_never_warn(client, world):
+    world.weather = weather_body(NOW - timedelta(hours=4), uv=9)
+    body = ask(client)
+    assert (body["status"], body["weather"]["stale"], body["weather"]["uv_index"]) == (
+        "unknown",
+        True,
+        9,
+    )
+    assert body["warnings"] == []
+
+
+def test_an_old_air_value_does_not_hide_a_fresh_danger(client, world):
+    world.air = air_body(pm2_5=400)
+    assert hazards(ask(client)) == ["air"]
+    world.now += timedelta(minutes=11)
+    recent = 48 + world.now.hour - 3  # the last four hours are missing
+    old = {name: [CLEAN[name]] * recent + [None] * (72 - recent) for name in AIR_FIELDS}
+    world.air = without(air_body(world.now, **old), "hourly", "pm2_5")
+    body = ask(client)
+    assert (body["status"], hazards(body)) == ("danger", ["air"])
+
+
+def test_an_old_value_never_warns_next_to_a_fresh_one(client, world):
+    world.weather = weather_body(uv=None)
+    ask(client)
+    older_answer(world, weather_body(world.now, temp=None, uv=9))
+    body = ask(client)
+    assert (body["status"], body["warnings"]) == ("unknown", [])
+    assert (body["weather"]["temperature_c"], body["weather"]["uv_index"]) == (28, None)

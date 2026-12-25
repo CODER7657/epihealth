@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
+from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
@@ -47,6 +48,7 @@ class ZoneIn(BaseModel):
     geometry: dict[str, Any]
     expires_at: AwareDatetime
     starts_at: AwareDatetime | None = None
+    id: UUID | None = None  # chosen by the page, so that a retry can't make a second zone
 
 
 class Guard:
@@ -120,7 +122,7 @@ def create_app(
 
     @app.exception_handler(ZoneError)
     async def zone_error(_: Request, error: ZoneError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, 422)
+        return JSONResponse({"detail": str(error)}, error.status)
 
     @app.exception_handler(StoreDown)
     async def store_down(request: Request, _: StoreDown) -> JSONResponse:
@@ -157,8 +159,7 @@ def create_app(
     def post_zone(name: Official, sent: ZoneIn) -> dict[str, Any]:
         now: datetime = clock()
         zone = new_zone(**sent.model_dump(), official=name, city=city, now=now)
-        zones.add(zone, now)
-        return zone.feature()
+        return zones.add(zone, now).feature()
 
     @app.delete("/api/zones/{zone_id}", status_code=204)
     def end_zone(zone_id: str, name: Official) -> Response:

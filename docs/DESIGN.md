@@ -1,7 +1,7 @@
 # Design
 
 ## The one path this prototype proves
-A health official draws a danger zone on a map. A person inside it sees a warning with advice copied from an official source and a link to it. A person outside sees none. Beside that, it shows live weather and air data for one Indian city (Ahmedabad).
+A health official draws a danger zone on a map. A person inside it sees a warning with advice copied from an official source and a link to it. A person outside sees none, unless their location is rough and touches the zone: then they are told they may be inside. Beside that, it shows live weather and air data for one Indian city (Ahmedabad).
 
 ## What happens, step by step
 1. **An official signs in and draws a zone** (`web/src/Official.tsx`, `MapView.tsx`). The server compares the token's hash (`auth.py`) and checks the shape, title and times (`zones.py`).
@@ -30,7 +30,8 @@ A native Android app is not part of this prototype.
 6. **Zones always expire** (30 days at most). Ending one early keeps the record.
 7. **Zones that overlap all apply.** The worst is shown first. A point on the border counts as inside. If the location is not exact and its circle touches a zone, the person is told they may be inside.
 8. **Time comes from the server.** A wrong phone clock can't hide a zone.
-9. **A gap in new data is filled from an earlier answer** while that value still holds: today's forecast, or a reading under 3 hours old. The warning stays, but filled data never gives "no warnings".
+9. **A gap or an old value in new data is replaced from an earlier answer** while that one still holds: today's forecast, or a reading under 3 hours old. Each value is judged by its own age, so an old one can't hide a fresh danger. The warning stays, but filled data never gives "no warnings".
+10. **Saving again can't make a second zone.** The page picks the zone's id and keeps it until the server confirms the save. If the answer got lost, the same id gets the first zone back.
 
 ## API
 Coordinates in zones are GeoJSON order: longitude, latitude.
@@ -39,11 +40,11 @@ Coordinates in zones are GeoJSON order: longitude, latitude.
 
 `GET /api/zones` -> GeoJSON FeatureCollection, with `now` (the server's time), of zones that are active or start later (check `starts_at`). Ended and expired zones are left out. Each feature: `id`, `geometry` (Polygon, may have holes), `properties: {title, hazard, severity, created_by, created_at, starts_at, expires_at, advice}`
 
-`POST /api/zones` with `Authorization: Bearer <token>` and `{title, hazard, severity, geometry, expires_at, starts_at?}` -> 201 and the feature. Errors: 401 no or wrong token, 422 `{"detail": "<plain message>"}`.
+`POST /api/zones` with `Authorization: Bearer <token>` and `{title, hazard, severity, geometry, expires_at, starts_at?, id?}` -> 201 and the feature. `id` is a UUID chosen by the sender. Sending the same zone with the same `id` again returns the first one. Errors: 401 no or wrong token, 422 `{"detail": "<plain message>"}`, 409 when the `id` was used for a zone with other details, by someone else, or for one that has ended.
 
 `DELETE /api/zones/{id}` with the token -> 204, or 404. Ends the zone now.
 
-Every zone route answers 503 when the database can't be reached. After a failed save the page asks the official to check the list first, because the answer can get lost after the zone was saved.
+Every zone route answers 503 when the database can't be reached. After a failed save the page asks the official to check the list first, because the answer can get lost after the zone was saved. The page says "saved" only when the answer is the zone it sent.
 
 `GET /api/me` with the token -> `{name}` or 401.
 
@@ -69,7 +70,7 @@ The routes use a small zone store with two versions: PostGIS, and memory for tes
 - **The app never makes the table.** A setup command does (`setup_db.py`). If the table is lost, a new empty one would look like "no danger", so the app answers 503 instead.
 - **A request gives up after 8 seconds,** also when the whole database server stops answering. The database's own limits can't do that.
 - **A row the app doesn't understand** makes the whole list an error, because it could be the one that matters.
-- **One lock covers counting and saving,** so two requests can't both take the last free place.
+- **One lock covers counting and saving,** so two requests can't both take the last free place, and a retry waits for the first try. The zone's `id` was already the table's primary key, so existing tables need no change.
 - **The database checks each row too:** a valid polygon, a known level, and an end after the start.
 - **The phone still does the matching,** so exact locations never reach the server or the database.
 

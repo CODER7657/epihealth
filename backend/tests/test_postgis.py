@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import timedelta
 
@@ -40,6 +40,7 @@ class Relay:
         self.up.set()
         self.flowing.set()
         self.lines: list[socket.socket] = []
+        self.lose_next_commit = False
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
         threading.Thread(target=self._accept, daemon=True).start()
@@ -62,6 +63,9 @@ class Relay:
         try:
             while data := source.recv(65536):
                 self.flowing.wait()
+                if self.lose_next_commit and b"C\x00\x00\x00\x0bCOMMIT\x00" in data:
+                    self.lose_next_commit = False  # saved, but the app never hears it
+                    return
                 sink.sendall(data)
         except OSError:
             pass
@@ -308,6 +312,50 @@ def test_the_setup_command_explains_a_wrong_address(monkeypatch, url, words):
     assert "127.0.0.1" not in str(caught.value)
 
 
+ISOLATION = "default_transaction_isolation"
+
+
+def isolation_setting(connection) -> str | None:
+    """What this database sets itself, or None."""
+    row = connection.execute(
+        "SELECT split_part(item, '=', 2) FROM pg_db_role_setting, unnest(setconfig) AS item"
+        " WHERE setrole = 0 AND item LIKE %s"
+        " AND setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())",
+        (f"{ISOLATION}=%",),
+    ).fetchone()
+    return row[0] if row else None
+
+
+@contextmanager
+def isolation_default(connection, level: str):
+    """Changes the test database's default, and puts back what was there."""
+
+    def change(value: str | None) -> None:
+        end = sql.SQL("RESET {}") if value is None else sql.SQL("SET {} = {}")
+        end = end.format(
+            sql.Identifier(ISOLATION), *([] if value is None else [sql.Literal(value)])
+        )
+        name = sql.Identifier(connection.info.dbname)
+        connection.execute(sql.SQL("ALTER DATABASE {} ").format(name) + end)
+
+    before = isolation_setting(connection)
+    change(level)
+    try:
+        yield
+    finally:
+        change(before)
+
+
+def test_the_tests_put_back_the_databases_own_setting(database_url):
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        before = isolation_setting(connection)
+        with isolation_default(connection, "serializable"):
+            with isolation_default(connection, "repeatable read"):
+                assert isolation_setting(connection) == "repeatable read"
+            assert isolation_setting(connection) == "serializable"
+        assert isolation_setting(connection) == before
+
+
 def test_the_limit_holds_whatever_the_database_default_is(empty_database, monkeypatch):
     monkeypatch.setattr(zones_module, "MAX_ZONES", 5)
     database = PostgisStore(empty_database)
@@ -316,19 +364,15 @@ def test_the_limit_holds_whatever_the_database_default_is(empty_database, monkey
         with suppress(ZoneError, StoreDown):
             database.add(make_zone(number), NOW)
 
-    with psycopg.connect(empty_database, autocommit=True) as connection:
-        name = sql.Identifier(connection.info.dbname)
-        change = sql.SQL("ALTER DATABASE {} {} default_transaction_isolation{}")
-        set_it = sql.SQL(" = 'repeatable read'")
-        connection.execute(change.format(name, sql.SQL("SET"), set_it))
-        try:
-            for start in range(0, 100, 20):
-                connection.execute("TRUNCATE zones")
-                with ThreadPoolExecutor(8) as pool:
-                    list(pool.map(add, range(start, start + 20)))
-                assert len(database.open_zones(NOW)) == 5
-        finally:
-            connection.execute(change.format(name, sql.SQL("RESET"), sql.SQL("")))
+    with (
+        psycopg.connect(empty_database, autocommit=True) as connection,
+        isolation_default(connection, "repeatable read"),
+    ):
+        for start in range(0, 100, 20):
+            connection.execute("TRUNCATE zones")
+            with ThreadPoolExecutor(8) as pool:
+                list(pool.map(add, range(start, start + 20)))
+            assert len(database.open_zones(NOW)) == 5
 
 
 COMPETE = """
@@ -483,28 +527,49 @@ def test_an_expired_zone_cannot_be_ended(stores):
         assert each.end(make_zone().id, "Dr Test", make_zone().expires_at) is False
 
 
-def test_a_connection_lost_just_before_the_commit_is_an_error(stores, monkeypatch):
-    _, database = stores
+def saved_rows(url: str) -> list[tuple]:
+    with psycopg.connect(url) as connection:
+        return connection.execute("SELECT id::text, ended_by FROM zones ORDER BY n").fetchall()
+
+
+def test_a_connection_lost_just_before_the_commit_changes_nothing(empty_database, monkeypatch):
+    database = PostgisStore(empty_database)
+    kept, lost = make_zone(1), make_zone(2)
+    database.add(kept, NOW)
     real = LimitedConnection.execute
+    done = []
 
     def execute(self, query, *args, **kwargs):
         answer = real(self, query, *args, **kwargs)
-        if "zones" in query:
-            self.close()  # the answer has arrived, the commit can't be sent anymore
+        if query.startswith(("INSERT", "UPDATE")):
+            done.append((query[:6], answer.rowcount))
+            self.close()  # the row was changed, the commit can't be sent anymore
         return answer
 
-    zone = make_zone()
     monkeypatch.setattr(LimitedConnection, "execute", execute)
-    monkeypatch.setattr(zones_module, "MAX_ZONES", 5)
-    for action in (
-        lambda: database.open_zones(NOW),
-        lambda: database.end(zone.id, "Dr Test", NOW),
-        lambda: database.add(zone, NOW),
-    ):
-        with pytest.raises(StoreDown):
-            action()
-    monkeypatch.undo()
-    assert database.open_zones(NOW) == []
+    with pytest.raises(StoreDown):
+        database.add(lost, NOW)
+    with pytest.raises(StoreDown):
+        database.end(kept.id, "Dr Test", NOW)
+    assert done == [("INSERT", 1), ("UPDATE", 1)]
+    assert saved_rows(empty_database) == [(kept.id, None)]
+
+
+def test_a_lost_answer_after_the_commit_can_be_tried_again(relay, empty_database):
+    database = PostgisStore(relay.url)
+    relay.lose_next_commit = True
+    with pytest.raises(StoreDown):
+        database.add(make_zone(), NOW)
+    assert saved_rows(empty_database) == [(make_zone().id, None)]
+    again = make_zone(created_at=NOW + timedelta(minutes=1), starts_at=NOW + timedelta(minutes=1))
+    assert database.add(again, NOW + timedelta(minutes=1)) == make_zone()
+    assert saved_rows(empty_database) == [(make_zone().id, None)]
+    relay.lose_next_commit = True
+    with pytest.raises(StoreDown):
+        database.end(make_zone().id, "Dr Test", NOW)
+    assert saved_rows(empty_database) == [(make_zone().id, "Dr Test")]
+    assert database.end(make_zone().id, "Dr Two", NOW) is False
+    assert saved_rows(empty_database) == [(make_zone().id, "Dr Test")]
 
 
 def test_a_full_queue_gives_up_soon_and_frees_its_place(stores, monkeypatch):

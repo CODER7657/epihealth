@@ -1,5 +1,5 @@
-import { type FormEvent, useState } from "react";
-import { type City, createZone, endZone, getMe, type Place, type Zone } from "./api";
+import { type FormEvent, useRef, useState } from "react";
+import { type City, createZone, endZone, getMe, type Place, Refused, type Zone } from "./api";
 import { parsePoints } from "./geo";
 import { MapView } from "./MapView";
 import { HAZARD_NAMES, localTime } from "./parts";
@@ -71,6 +71,8 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
+  // One id until the zone is saved for sure, so that trying again can't make a second zone.
+  const attempt = useRef<{ id: string; form: string; expires: string } | null>(null);
 
   const change = (next: Place[]) => {
     setPoints(next);
@@ -106,13 +108,24 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
     }
     setBusy(true);
     try {
-      const expires = new Date(now.getTime() + Number(hours) * 3_600_000).toISOString();
+      const form = JSON.stringify([title, hazard, severity, hours, ring]);
+      if (attempt.current?.form !== form) {
+        const expires = new Date(now.getTime() + Number(hours) * 3_600_000).toISOString();
+        attempt.current = { id: attempt.current?.id ?? crypto.randomUUID(), form, expires };
+      }
+      const { id, expires } = attempt.current;
       const geometry = { type: "Polygon" as const, coordinates: [[...ring, first]] };
-      await createZone(token, { title, hazard, severity, expires_at: expires, geometry });
+      const saved = await createZone(token, { id, title, hazard, severity, expires_at: expires, geometry });
+      attempt.current = null;
       change([]);
       setTitle("");
-      setMessage({ text: "Zone saved. People inside it will see the warning within a minute.", bad: false });
+      const until = localTime(saved.properties.expires_at);
+      setMessage({ text: `Zone saved, until ${until}. People inside it will see the warning within a minute.`, bad: false });
     } catch (problem) {
+      if (problem instanceof Refused && attempt.current) {
+        // 409: this id already has a zone. Otherwise nothing was saved, so work out the end time again.
+        attempt.current = problem.status === 409 ? null : { ...attempt.current, form: "" };
+      }
       setMessage({ text: errorText(problem), bad: true });
     }
     await reload(); // also after an error: the zone can be saved although the answer got lost

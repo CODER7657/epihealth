@@ -82,7 +82,10 @@ def _highest_today(body: dict[str, Any], now: datetime) -> float | None:
     return None
 
 
-def _measured(body: dict[str, Any], now: datetime) -> dict[str, tuple[datetime, float]]:
+Measured = tuple[datetime, float]
+
+
+def _measured(body: dict[str, Any], now: datetime) -> dict[str, Measured]:
     """The latest temperature and UV index, each with its time. Missing ones are left out."""
     current = _part(body, "current")
     observed = _moment(current.get("time"))
@@ -97,8 +100,8 @@ def _measured(body: dict[str, Any], now: datetime) -> dict[str, tuple[datetime, 
 def read_weather(reading: Reading | None, now: datetime) -> dict[str, Any]:
     """Reads each value on its own, so a missing one can't hide a danger in another.
 
-    A gap is filled from an earlier answer while that value still holds: a forecast for
-    today, or a measurement under three hours old. Filled data never counts as complete.
+    A missing or old value is replaced from an earlier answer while that one still holds: a
+    forecast for today, or a measurement under three hours old. That never counts as complete.
     """
     result: dict[str, Any] = {
         "available": False,
@@ -113,26 +116,32 @@ def read_weather(reading: Reading | None, now: datetime) -> dict[str, Any]:
     if reading is None:
         return result
     highest, measured = _highest_today(reading.body, now), _measured(reading.body, now)
-    complete = highest is not None and len(measured) == 2 and not reading.update_failed
+
+    def only_fresh(values: dict[str, Measured]) -> dict[str, Measured]:
+        return {name: value for name, value in values.items() if now - value[0] <= STALE_AFTER}
+
+    fresh = only_fresh(measured)
+    complete = highest is not None and len(fresh) == 2 and not reading.update_failed
     for older in reading.earlier:
         if highest is None:
             highest = _highest_today(older.body, now)
-        for name, (observed, value) in _measured(older.body, now).items():
-            if now - observed <= STALE_AFTER:
-                measured.setdefault(name, (observed, value))
-    if highest is None and not measured:
+        for name, found in only_fresh(_measured(older.body, now)).items():
+            if name not in fresh or found[0] > fresh[name][0]:
+                fresh[name] = found
+    # An old value is left out, so that it can't hide a fresh one.
+    kept = fresh or measured
+    if highest is None and not kept:
         return result
-    oldest = min((observed for observed, _ in measured.values()), default=None)
-    stale = oldest is not None and now - oldest > STALE_AFTER
-    temperature, uv = measured.get("temperature_2m"), measured.get("uv_index")
+    oldest = min((observed for observed, _ in kept.values()), default=None)
+    temperature, uv = kept.get("temperature_2m"), kept.get("uv_index")
     return result | {
         "available": True,
-        "complete": complete and not stale,
+        "complete": complete,
         "temperature_c": round(temperature[1], 1) if temperature else None,
         "max_today_c": None if highest is None else round(highest, 1),
         "uv_index": round(uv[1], 1) if uv else None,
         "observed_at": stamp(oldest) if oldest else None,
-        "stale": stale,
+        "stale": bool(kept) and not fresh,
     }
 
 

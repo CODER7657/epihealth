@@ -25,6 +25,20 @@ MAX_ZONES = 500
 class ZoneError(ValueError):
     """A problem to show to the official."""
 
+    status = 422
+
+
+class AlreadySaved(ZoneError):
+    """This id was used before, and not for the same open zone."""
+
+    status = 409
+
+    def __init__(self) -> None:
+        super().__init__(
+            "A zone from this form was already saved, with other details or ended since. "
+            "Check the list before you save again."
+        )
+
 
 class StoreDown(Exception):
     """The zones can't be read or saved. This must never look like "no zones"."""
@@ -51,6 +65,12 @@ class Zone:
     def is_open(self, now: datetime) -> bool:
         return self.ended_at is None and now < self.expires_at
 
+    def is_retry_of(self, first: "Zone") -> bool:
+        """The same form sent again, because the first answer got lost."""
+        # A start time in the past was moved to the moment of the request.
+        starts_at = max(first.starts_at, self.created_at)
+        return self == replace(first, created_at=self.created_at, starts_at=starts_at)
+
     def feature(self) -> dict[str, Any]:
         return {
             "type": "Feature",
@@ -70,7 +90,10 @@ class Zone:
 
 
 class ZoneStore(Protocol):
-    def add(self, zone: Zone, now: datetime) -> None: ...
+    def add(self, zone: Zone, now: datetime) -> Zone:
+        """Saves the zone. If it is a retry, returns the zone that the first try saved."""
+        ...
+
     def open_zones(self, now: datetime) -> list[Zone]: ...
     def end(self, zone_id: str, official: str, now: datetime) -> bool: ...
 
@@ -82,11 +105,17 @@ class MemoryStore:
         self._zones: dict[str, Zone] = {}
         self._lock = threading.Lock()
 
-    def add(self, zone: Zone, now: datetime) -> None:
+    def add(self, zone: Zone, now: datetime) -> Zone:
         with self._lock:
+            first = self._zones.get(zone.id)
+            if first:
+                if first.is_open(now) and zone.is_retry_of(first):
+                    return first
+                raise AlreadySaved
             if sum(kept.is_open(now) for kept in self._zones.values()) >= MAX_ZONES:
                 raise ZoneError(too_many())
             self._zones[zone.id] = zone
+            return zone
 
     def open_zones(self, now: datetime) -> list[Zone]:
         with self._lock:
@@ -162,6 +191,7 @@ def new_zone(
     official: str,
     city: City,
     now: datetime,
+    id: uuid.UUID | None = None,
 ) -> Zone:
     if hazard not in HAZARDS:
         raise ZoneError(f"The hazard must be one of: {', '.join(HAZARDS)}.")
@@ -175,7 +205,7 @@ def new_zone(
     if expires_at > now + MAX_LIFE:
         raise ZoneError(f"A zone can last {MAX_LIFE.days} days at most.")
     return Zone(
-        id=str(uuid.uuid4()),
+        id=str(id or uuid.uuid4()),
         title=check_title(title),
         hazard=hazard,
         severity=severity,

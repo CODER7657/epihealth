@@ -176,3 +176,77 @@ def test_the_limit_holds_when_many_arrive_together(client, auth, monkeypatch):
         )
     assert codes.count(201) == 5
     assert codes.count(422) == 15
+
+
+KEY = "3f1c9a52-7d0e-4b6a-9c41-0a5b6c7d8e9f"
+OTHER = {"Authorization": "Bearer other-token"}
+
+
+def test_saving_the_same_form_twice_makes_one_zone(client, auth, world):
+    first = client.post("/api/zones", json=zone(id=KEY), headers=auth)
+    world.now += timedelta(minutes=2)  # the official tries again a bit later
+    again = client.post("/api/zones", json=zone(id=KEY), headers=auth)
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert first.json()["id"] == KEY
+    assert again.json() == first.json()
+    assert listed(client) == [first.json()]
+
+
+def test_a_retry_works_when_the_first_try_took_the_last_place(client, auth, monkeypatch):
+    monkeypatch.setattr(zones_module, "MAX_ZONES", 1)
+    first = client.post("/api/zones", json=zone(id=KEY), headers=auth)
+    assert client.post("/api/zones", json=zone(id=KEY), headers=auth).json() == first.json()
+    assert client.post("/api/zones", json=zone(), headers=auth).status_code == 422
+
+
+def test_a_start_time_that_passed_between_two_tries_is_the_same_form(client, auth, world):
+    body = zone(id=KEY, starts_at=(NOW + timedelta(minutes=1)).isoformat())
+    first = client.post("/api/zones", json=body, headers=auth)
+    world.now += timedelta(minutes=2)
+    assert client.post("/api/zones", json=body, headers=auth).json() == first.json()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"title": "Another title"},
+        {"hazard": "air"},
+        {"severity": "caution"},
+        {"expires_at": (NOW + timedelta(hours=7)).isoformat()},
+        {"starts_at": (NOW + timedelta(hours=1)).isoformat()},
+        {"geometry": {"type": "Polygon", "coordinates": [HOLE]}},
+    ],
+)
+def test_a_changed_form_is_not_called_saved(client, auth, changes):
+    first = client.post("/api/zones", json=zone(id=KEY), headers=auth).json()
+    answer = client.post("/api/zones", json=zone(id=KEY, **changes), headers=auth)
+    assert (answer.status_code, "already saved" in answer.json()["detail"]) == (409, True)
+    assert listed(client) == [first]
+
+
+def test_a_retry_does_not_bring_back_an_ended_zone(client, auth):
+    client.post("/api/zones", json=zone(id=KEY), headers=auth)
+    client.delete(f"/api/zones/{KEY}", headers=auth)
+    assert client.post("/api/zones", json=zone(id=KEY), headers=auth).status_code == 409
+    assert listed(client) == []
+
+
+def test_another_official_cannot_take_over_an_id(client, auth):
+    first = client.post("/api/zones", json=zone(id=KEY), headers=auth).json()
+    assert client.post("/api/zones", json=zone(id=KEY), headers=OTHER).status_code == 409
+    assert listed(client) == [first]
+
+
+@pytest.mark.parametrize("bad", ["", "x", 5, "' OR 1=1 --", KEY[:-1]])
+def test_an_id_must_be_a_uuid(client, auth, bad):
+    answer = client.post("/api/zones", json=zone(id=bad), headers=auth)
+    assert (answer.status_code, "id" in answer.json()["detail"]) == (422, True)
+
+
+def test_the_same_form_sent_many_times_at_once_makes_one_zone(client, auth):
+    with ThreadPoolExecutor(4) as pool:
+        send = lambda _: client.post("/api/zones", json=zone(id=KEY), headers=auth)  # noqa: E731
+        answers = list(pool.map(send, range(12)))
+    assert {answer.status_code for answer in answers} == {201}
+    assert len({answer.text for answer in answers}) == 1
+    assert len(listed(client)) == 1

@@ -31,7 +31,7 @@ beforeEach(() => {
   window.location.hash = "";
   showZones();
   showWeather();
-  desk = () => json({ name: "Dr Test" });
+  desk = (_, init) => (init.method === "POST" ? json(made(init), 201) : json({ name: "Dr Test" }));
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     calls.push({ url, init });
     if (url === "/api/city") return json(CITY);
@@ -331,6 +331,7 @@ it.each<[unknown]>([
   [broken((z) => (z.properties.expires_at = "2026-13-45T99:00:00Z"))],
   [broken((z) => (z.geometry.coordinates = []))],
   [broken((z) => (z.geometry.coordinates = [[[72, 23]]]))],
+  [broken((z) => z.geometry.coordinates[0]?.pop())], // the outline does not close
 ])("does not trust a broken zone list: %j", async (body) => {
   zones = () => json(body);
   render(<App />);
@@ -388,6 +389,20 @@ it("offers to try again when the server can't be reached", async () => {
   await says("Choose a place");
 });
 
+/** Answers like the server: the zone that was sent, with its id. */
+const made = (init: RequestInit): Zone => {
+  const { id, geometry, ...sent } = JSON.parse(String(init.body));
+  return { ...zone(id, sent), geometry };
+};
+const posts = () => calls.filter(({ init }) => init.method === "POST").map(({ init }) => JSON.parse(String(init.body)));
+const save = () => userEvent.click(screen.getByRole("button", { name: "Save zone" }));
+
+async function fillForm() {
+  await signIn();
+  await userEvent.type(await screen.findByLabelText(/Corners/), "23, 72.5\n23, 72.6\n23.1, 72.6");
+  await userEvent.type(screen.getByLabelText("Title"), "Test zone");
+}
+
 async function signIn() {
   window.location.hash = "#official";
   render(<App />);
@@ -414,7 +429,7 @@ it("uses the token that was checked, and locks the form while saving", async () 
   await userEvent.click(screen.getByRole("button", { name: "Save zone" }));
   expect(screen.getByLabelText("Title").matches(":disabled")).toBe(true);
   expect(calls.at(-1)?.init.headers).toMatchObject({ Authorization: "Bearer secret-token" });
-  finish(json({}, 201));
+  finish(json(made(calls.at(-1)!.init), 201));
   await screen.findByText(/Zone saved/);
 });
 
@@ -458,17 +473,123 @@ it("keeps the drawing when saving fails", async () => {
   expect(corners.value).toContain("23.1, 72.6");
 });
 
-it("shows the zone that was saved although the answer got lost", async () => {
-  await signIn();
-  await userEvent.type(await screen.findByLabelText(/Corners/), "23, 72.5\n23.1, 72.6\n23, 72.6");
-  await userEvent.type(screen.getByLabelText("Title"), "Test zone");
-  desk = () => {
-    showZones(zone("a"));
-    throw new TypeError("Failed to fetch");
+/** A server that keeps zones by id, and can lose its answer after saving. */
+function keepZones() {
+  const kept = new Map<string, Zone>();
+  const server = { kept, lost: false };
+  desk = (_, init) => {
+    const zone = made(init);
+    zone.id ??= crypto.randomUUID(); // without an id, every save is a new zone
+    const first = kept.get(zone.id) ?? zone;
+    if (first.properties.title !== zone.properties.title) return json({ detail: "A zone from this form was already saved." }, 409);
+    kept.set(zone.id, first);
+    if (server.lost) throw new TypeError("Failed to fetch");
+    return json(first, 201);
   };
-  await userEvent.click(screen.getByRole("button", { name: "Save zone" }));
+  zones = () => list([...kept.values()]);
+  return server;
+}
+
+it("shows the zone that was saved although the answer got lost, and a retry makes no second one", async () => {
+  await fillForm();
+  const server = keepZones();
+  server.lost = true;
+  await save();
   expect((await screen.findByRole("alert")).textContent).toMatch(/Check the list before you try again/);
-  await screen.findByRole("button", { name: "End zone Zone a" });
+  await screen.findByRole("button", { name: "End zone Test zone" });
+  server.lost = false;
+  await save();
+  await screen.findByText(/Zone saved/);
+  expect(posts()).toHaveLength(2);
+  expect(posts()[1]).toEqual(posts()[0]);
+  expect(server.kept.size).toBe(1);
+  expect(screen.getAllByRole("button", { name: "End zone Test zone" })).toHaveLength(1);
+});
+
+it("makes no second zone when the list can't be loaded either", async () => {
+  await fillForm();
+  const server = keepZones();
+  const working = zones;
+  server.lost = true;
+  zones = () => Promise.reject(new TypeError("offline"));
+  await save();
+  await screen.findByText(/may be out of date/);
+  expect(server.kept.size).toBe(1);
+  server.lost = false;
+  zones = working;
+  await save();
+  await screen.findByText(/Zone saved/);
+  expect(server.kept.size).toBe(1);
+});
+
+it("uses a new id for the next zone", async () => {
+  await fillForm();
+  const server = keepZones();
+  await save();
+  await screen.findByText(/Zone saved/);
+  await userEvent.type(screen.getByLabelText(/Corners/), "23, 72.5\n23, 72.6\n23.1, 72.6");
+  await userEvent.type(screen.getByLabelText("Title"), "Test zone");
+  await save();
+  await waitFor(() => expect(server.kept.size).toBe(2));
+});
+
+it("keeps the id when the form is changed after a lost answer, until the server says it was saved", async () => {
+  await fillForm();
+  const server = keepZones();
+  server.lost = true;
+  await save();
+  await screen.findByText(/No answer from the server/);
+  server.lost = false;
+  await userEvent.type(screen.getByLabelText("Title"), " two");
+  await save();
+  await screen.findByText(/already saved/);
+  expect(server.kept.size).toBe(1);
+  expect(posts()[1].id).toBe(posts()[0].id);
+  await save();
+  await screen.findByText(/Zone saved/);
+  expect(server.kept.size).toBe(2);
+});
+
+it("works out a new end time when the form was changed or refused", async () => {
+  zones = () => list([], "2026-05-10T08:30:00Z");
+  await fillForm();
+  desk = () => json({ detail: "The zone must end after it starts, and in the future." }, 422);
+  await save();
+  await screen.findByText(/must end after/);
+  zones = () => list([], "2026-05-10T09:30:00Z");
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(calls.filter(({ url, init }) => url === "/api/zones" && !init.method).length).toBeGreaterThan(2));
+  await save();
+  await waitFor(() => expect(posts()).toHaveLength(2));
+  expect(posts()[0].expires_at).toMatch(/^2026-05-10T14:30/);
+  expect(posts()[1].expires_at).toMatch(/^2026-05-10T15:30/);
+});
+
+it.each([
+  ["another object", () => json({ ok: true })],
+  ["another zone", () => json(zone("other"), 201)],
+  ["the right id but no shape", (init: RequestInit) => json({ ...made(init), geometry: null }, 201)],
+  ["the right id but another level", (init: RequestInit) => json(zone(made(init).id, { severity: "danger" }), 201)],
+  ["no body", () => new Response(null, { status: 204 })],
+  ["broken JSON", () => new Response("{", { status: 201 })],
+  ["a web page", () => new Response("<html>Sign in to this Wi-Fi</html>", { status: 200 })],
+] as [string, (init: RequestInit) => Response][])("does not say saved when the answer is %s", async (_, answer) => {
+  await fillForm();
+  desk = (_, init) => answer(init);
+  await save();
+  expect((await screen.findByRole("alert")).textContent).toMatch(/can't be read. Check the list before you try again/);
+  expect(screen.queryByText(/Zone saved/)).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe("Test zone");
+});
+
+it("does not say ended when the answer is not the server's", async () => {
+  showZones(zone("a"));
+  await signIn();
+  await userEvent.click(await screen.findByRole("button", { name: "End zone Zone a" }));
+  desk = () => json({ ok: true });
+  await userEvent.click(screen.getByRole("button", { name: "Yes, end it now" }));
+  await screen.findByText(/can't be read. Check the list/);
+  expect(screen.queryByText(/Ended "Zone a"/)).toBeNull();
 });
 
 it("asks before ending a zone", async () => {

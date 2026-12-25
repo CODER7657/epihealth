@@ -1,6 +1,6 @@
 # EpiHealth zone warnings (prototype)
 
-A small prototype for the EpiHealth idea in GSoC 2027. A health official draws a danger zone on a map. People inside it see a warning with advice from an official source. People outside don't.
+A small prototype for the EpiHealth idea in GSoC 2027. A health official draws a danger zone on a map. People inside it see a warning with advice from an official source. People outside don't, unless their location is rough and may touch the zone. Then the page says they may be inside.
 
 It also shows live weather and estimated air quality for Ahmedabad.
 
