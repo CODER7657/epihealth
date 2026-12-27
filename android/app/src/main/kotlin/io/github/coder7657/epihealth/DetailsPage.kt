@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.Advice
+import io.github.coder7657.epihealth.core.DayView
+import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.Reading
 import io.github.coder7657.epihealth.core.Report
 import io.github.coder7657.epihealth.core.Severity
@@ -67,7 +69,7 @@ fun DetailsPage(
         Modifier.semantics { heading() },
     )
     val main = shown.day.advice
-    val others = shown.state.report.otherAdvice(main)
+    val others = shown.state.report.otherAdvice(shown.day)
     main?.let { AdviceRows(it, shown, look) }
     if (isWarning && main == null) Text(stringResource(R.string.advice_missing), style = look.lead)
     Column(Modifier.padding(top = if (main == null) 8.dp else 20.dp)) {
@@ -93,23 +95,36 @@ private class Other(
     val hazard: String,
     /** The name of an official zone. Null for a warning. */
     val zone: String?,
-    val advice: Advice,
+    val advice: Advice?,
 )
 
-/** The advice of everything else that holds now, the worst first and the sun last, and each only once. */
-private fun Report.otherAdvice(main: Advice?): List<Other> {
+/** Everything else that holds now, the worst first and the sun last, and the same advice only once. */
+private fun Report.otherAdvice(day: DayView): List<Other> {
+    val headline = day.headline
+    val main =
+        when (headline) {
+            is Headline.InZone -> headline.zone.zone
+            is Headline.Warned -> headline.warning
+            else -> day.heatWarning
+        }
     val zones =
-        affecting.map { it.zone }.mapNotNull { zone ->
-            zone.advice?.let { Other(zone.severity, zone.hazard, zone.title, it) }
+        affecting.map { it.zone }.filter { it != main }.map {
+            Other(
+                it.severity,
+                it.hazard,
+                it.title,
+                it.advice,
+            )
         }
     val warnings =
-        conditions?.warnings.orEmpty().sortedBy { it.isQuiet }.mapNotNull { warning ->
-            warning.advice?.let { Other(warning.severity, warning.hazard, null, it) }
-        }
+        warningsHere
+            .filter { it != main }
+            .sortedBy { it.isQuiet }
+            .map { Other(it.severity, it.hazard, null, it.advice) }
     return (zones + warnings)
         .sortedByDescending { it.severity }
-        .distinctBy { it.advice.words }
-        .filter { it.advice.words != main?.words }
+        .distinctBy { it.advice?.words ?: (it.hazard to it.zone) }
+        .filter { it.advice == null || it.advice.words != day.advice?.words }
 }
 
 private val Advice.words get() = items to source.name
@@ -126,12 +141,19 @@ private fun OtherAdvice(
     PageRow(shown.paint, { isOpen = !isOpen }) {
         Text(name, style = look.row)
         if (isOpen) {
-            for (words in listOfNotNull(other.advice.intro) + other.advice.items) {
+            val advice = other.advice
+            val all =
+                if (advice == null) {
+                    listOf(stringResource(R.string.advice_missing))
+                } else {
+                    listOfNotNull(advice.intro) + advice.items
+                }
+            for (words in all) {
                 Text(words, Modifier.padding(top = 6.dp), style = look.lead)
             }
         }
     }
-    if (isOpen) AdviceSource(other.advice.source, shown, look)
+    if (isOpen && other.advice != null) AdviceSource(other.advice.source, shown, look)
 }
 
 @Composable

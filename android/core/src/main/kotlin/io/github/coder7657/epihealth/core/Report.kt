@@ -184,7 +184,10 @@ class Report(
     val accuracyMetres: Double?,
     /** The server's time now, never the phone's own clock. Null before the first zones came. */
     val serverNow: Instant? = null,
-)
+) {
+    /** Those of the city's middle say nothing about a person who is somewhere else. */
+    val warningsHere get() = conditions?.warnings.orEmpty().filter { conditionsAreHere }
+}
 
 /** Everything the app knows at one moment. */
 data class Known(

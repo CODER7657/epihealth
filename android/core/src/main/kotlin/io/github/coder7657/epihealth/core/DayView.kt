@@ -115,11 +115,7 @@ private class DayMaker(
     private val today: LocalDate? = now?.atZone(CITY_TIME)?.toLocalDate()
     private val at = now?.let { (chosen?.toStep() ?: it).coerceIn(it, endOfDay().minus(STEP)) }
     private val isLater = at != now
-    private val warnings =
-        report.conditions
-            ?.warnings
-            .orEmpty()
-            .filter { report.conditionsAreHere }
+    private val warnings = report.warningsHere
     private val hours = report.conditions?.weather?.hours
     private val heatWarning = warnings.filter { it.hazard == "heat" }.maxByOrNull { it.severity }
     private val heatBands = List(HOURS, ::heatBandOf)
