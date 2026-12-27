@@ -128,6 +128,9 @@ class Look(
     isLarge: Boolean,
 ) {
     private val isTablet = isLarge && !isWide
+
+    /** A phone on its side. Everything must fit there too, so it has less space between things. */
+    val isLow = isWide && !isLarge
     val margin =
         if (isTablet) {
             72.dp
@@ -170,7 +173,22 @@ class Look(
     val line = if (isTablet) text(28f, 36f, 640) else text(if (isLarge) 24f else 20f, 28f, 640)
     val hint = text(15f, 20f)
     val button = text(if (isTablet) 21f else 18f, 24f, 600)
-    val buttonHeight = if (isTablet) 64.dp else 56.dp
+    val buttonHeight =
+        if (isTablet) {
+            64.dp
+        } else if (isLow) {
+            48.dp
+        } else {
+            56.dp
+        }
+    val lineSpace =
+        if (isLow) {
+            10.dp
+        } else if (isWide) {
+            32.dp
+        } else {
+            0.dp
+        }
 
     val step = text(22f, 28f, 640, (-0.01).em)
     val row = text(17f, 23.8f, 640)

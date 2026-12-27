@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,11 +27,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import kotlin.math.floor
 
 private const val EASE_MS = 250
 
@@ -90,6 +94,13 @@ private fun BarIcons(paint: Paint) {
         }
     }
 }
+
+/** Never wider than the design's, because a part of a pixel would be rounded up. */
+@Composable
+fun PageLine(
+    paint: Paint,
+    width: Dp = 1.5.dp,
+) = HorizontalDivider(thickness = with(LocalDensity.current) { floor(width.toPx()).toDp() }, color = paint.line)
 
 /** The one button of a page. The [isSecond] one has only an outline. */
 @Composable

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.Advice
 import io.github.coder7657.epihealth.core.Reading
@@ -66,7 +66,7 @@ fun DetailsPage(
         Modifier.semantics { heading() },
     )
     val advice = shown.state.report.allAdvice()
-    advice.forEach { AdviceRows(it, shown, look) }
+    advice.forEachIndexed { index, it -> AdviceRows(it, shown, look, if (index == 0) 8.dp else 20.dp) }
     if (isWarning && advice.isEmpty()) Text(stringResource(R.string.advice_missing), style = look.lead)
     if (shown.state.access == Access.APPROXIMATE) PreciseLocation(shown, look)
     Numbers(shown, look)
@@ -92,7 +92,8 @@ private fun AdviceRows(
     advice: Advice,
     shown: Shown,
     look: Look,
-) = Column(Modifier.padding(top = 20.dp)) {
+    space: Dp,
+) = Column(Modifier.padding(top = space)) {
     advice.intro?.let { Text(it, Modifier.padding(bottom = 12.dp), style = look.lead) }
     advice.items.forEach { AdviceRow(it, advice.source, shown, look) }
     Text(
@@ -135,7 +136,7 @@ fun PageRow(
     onClick: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(Modifier.fillMaxWidth()) {
-    HorizontalDivider(thickness = 1.5.dp, color = paint.line)
+    PageLine(paint)
     Column(
         Modifier
             .fillMaxWidth()
@@ -199,7 +200,7 @@ private fun Numbers(
             number(R.string.sun_now, readings.sun, { number(it.toDouble(), 0) }) { it.word() },
             number(R.string.air_now, readings.air, { number(it.toDouble(), 0) }) { it.word() },
         )
-    HorizontalDivider(thickness = 2.dp, color = shown.paint.line)
+    PageLine(shown.paint, 2.dp)
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.padding(top = 16.dp).testTag("numbers")) {
         val columns = listOf(4, 2, 1).first { it == 1 || (maxWidth - 12.dp * (it - 1)) / it >= NUMBER_ROOM * fontScale }

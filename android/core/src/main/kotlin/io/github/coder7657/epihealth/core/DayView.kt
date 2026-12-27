@@ -125,11 +125,15 @@ private class DayMaker(
 
     fun make(): DayView {
         val found = zones() + listOfNotNull(heat()) + otherWarnings()
-        // The same order as in the report: the worst first, and a sure one before a possible one.
+        // The same order as in the report: the worst first, and a sure one before a possible one. Heat danger
+        // comes before any bad air. Below that, bad air of now comes first, as in the design. Later the air isn't known.
         val worst =
             found
                 .sortedWith(
-                    compareByDescending<Found> { it.headline.severity }.thenBy { !it.isSure },
+                    compareByDescending<Found> { it.headline.severity }
+                        .thenBy { !it.isSure }
+                        .thenBy { it.headline !is Headline.InZone }
+                        .thenBy { !it.isAir || isLater || it.headline.severity == Severity.DANGER },
                 ).firstOrNull()
         val bands = List(HOURS, ::bandOf)
         val headline = worst?.headline ?: withoutWarning(bands)

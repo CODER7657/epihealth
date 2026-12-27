@@ -3,6 +3,7 @@ package io.github.coder7657.epihealth
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -30,6 +31,9 @@ import io.github.coder7657.epihealth.core.dayAt
 import io.github.coder7657.epihealth.core.nightness
 import io.github.coder7657.epihealth.core.readings
 import io.github.coder7657.epihealth.core.timeOf
+
+/** The hour of the picture before the first answer, and when the time is not known. */
+private const val NOON = 12.0
 
 /** What a button on the screen can start. */
 class Actions(
@@ -72,7 +76,7 @@ fun EpiHealthScreen(
 ) {
     val report = state.report
     val now = remember(report) { report.dayAt() }
-    tools.dial.follow(now.hour ?: 0.0)
+    tools.dial.follow(now.hour.takeUnless { now.headline == Headline.AskLocation } ?: NOON)
     val time by remember(report) { derivedStateOf { tools.dial.chosen?.let(report::timeOf) } }
     // The pages behind the button are about now.
     val day =
@@ -162,13 +166,16 @@ private fun ScreenState.wordsOfDay(now: DayView): List<DayWords> {
 private fun Dial(
     shown: Shown,
     modifier: Modifier,
-) = DayScene(
-    shown.day.scene(),
-    shown.words.time,
-    shown.tools.dial,
-    // While the first answer is on its way there is nothing to show, and the words come sooner.
-    shown.tools.pictures.takeUnless { shown.day.headline == Headline.Checking },
-    shown.tools.pace,
-    shown.actions.tryAgain.takeIf { shown.day.canWipe(shown.state.report) },
-    modifier,
-)
+) {
+    // While the first answer is on its way there is nothing to show.
+    if (shown.day.headline == Headline.Checking) return Spacer(modifier)
+    DayScene(
+        shown.day.scene(),
+        shown.words.time,
+        shown.tools.dial,
+        shown.tools.pictures,
+        shown.tools.pace,
+        shown.actions.tryAgain.takeIf { shown.day.canWipe(shown.state.report) },
+        modifier,
+    )
+}

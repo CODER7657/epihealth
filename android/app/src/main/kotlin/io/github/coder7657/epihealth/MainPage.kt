@@ -45,6 +45,7 @@ import kotlin.math.roundToInt
 
 private val SMALLEST_DIAL = 170.dp
 private val WIDEST_BUTTON = 360.dp
+private val SIDE_ROOM = 24.dp
 
 /** Where Archivo's letters stand in a line that is as high as they are, from its top. */
 private const val BASELINE = 0.813f
@@ -73,7 +74,7 @@ fun MainPage(
                     under()
                 }
             }
-            dial(Modifier.weight(1f).fillMaxHeight())
+            dial(Modifier.weight(1f).fillMaxHeight().wider(SIDE_ROOM))
         }
     } else {
         BoxWithConstraints {
@@ -91,6 +92,14 @@ fun MainPage(
         }
     }
 }
+
+/** The dial may use the empty space beside its column, because its picture has air on both sides. */
+private fun Modifier.wider(side: Dp) =
+    layout { dial, constraints ->
+        val more = side.roundToPx()
+        val placed = dial.measure(Constraints.fixed(constraints.maxWidth + 2 * more, constraints.maxHeight))
+        layout(constraints.maxWidth, constraints.maxHeight) { placed.place(-more, 0) }
+    }
 
 /**
  * The dial gets what is left of the [height]. The [longest] words of the day are only measured, so that the dial
@@ -185,7 +194,7 @@ private fun UnderDial(
 private fun NowLine(
     shown: Shown,
     look: Look,
-) = Column(Modifier.fillMaxWidth().padding(top = if (look.isWide) 32.dp else 0.dp)) {
+) = Column(Modifier.fillMaxWidth().padding(top = look.lineSpace)) {
     val side = if (look.isWide) Alignment.Start else Alignment.CenterHorizontally
     val readings = shown.readings
     FlowRow(
@@ -206,6 +215,7 @@ private fun NowLine(
             Text(readings.air?.word?.sentence() ?: stringResource(R.string.line_air_unknown), style = look.line)
         }
     }
+    if (look.isLow) return@Column
     val isNew = shown.day.canTurn && !shown.tools.dial.wasTurned
     Text(
         stringResource(R.string.turn_dial),

@@ -1,5 +1,7 @@
 package io.github.coder7657.epihealth
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,9 +11,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
@@ -40,6 +45,7 @@ import io.github.coder7657.epihealth.core.Severity
 import io.github.coder7657.epihealth.core.Warning
 import io.github.coder7657.epihealth.core.Whereabouts
 import io.github.coder7657.epihealth.core.ZoneList
+import io.github.coder7657.epihealth.core.dayAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,6 +69,8 @@ class DayScreenTest {
     private val calm = AnswerReader.conditions(Answers.CALM, Area(230, 726))
     private val drink: Advice = AnswerReader.conditions(Answers.CONDITIONS, Area(230, 726)).warnings[0].advice!!
 
+    private val here = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!)
+
     private fun moment(clock: String): Instant = OffsetDateTime.parse("2026-05-10T$clock:00+05:30").toInstant()
 
     private fun warning(
@@ -82,7 +90,7 @@ class DayScreenTest {
         now: String,
         warnings: List<Warning> = listOf(warning("heat")),
         zones: String = Answers.NO_ZONES,
-        where: Whereabouts = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!),
+        where: Whereabouts = here,
         at: Long = 0,
         temperature: Double? = 38.1,
         level: (Int) -> HeatLevel = ::hotDay,
@@ -267,6 +275,73 @@ class DayScreenTest {
         assertSaid("Now. Heat danger until 5 pm.")
     }
 
+    @Test
+    fun `the person stands in the shade in a heat danger, and at home when only the air is bad`() {
+        fun spot(state: ScreenState) =
+            state.report
+                .dayAt()
+                .scene()
+                .spot
+        val air = warning("air")
+        assertEquals(Spot.SHADE, spot(state("14:00", listOf(warning("heat"), air))))
+        assertEquals(Spot.HOME, spot(state("14:00", listOf(air)) { HeatLevel.BELOW }))
+        assertEquals(Spot.OUTSIDE, spot(state("09:30", emptyList()) { HeatLevel.BELOW }))
+        assertEquals(Spot.HOME, spot(state("22:00")))
+    }
+
+    @Test
+    fun `while it checks there is no dial, no line and no button`() {
+        show(ScreenState(Known(where = here).reportAt(0), null, Access.PRECISE, false))
+        assertSaid("Now. Checking the heat")
+        compose.onAllNodesWithTag("dial").assertCountEquals(0)
+        compose.onAllNodesWithTag("line").assertCountEquals(0)
+        compose.onAllNodes(hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun `without the time the picture shows noon, not midnight`() {
+        val failed = Known(Loading(failed = true), Loading(failed = true), Loading(failed = true), where = here)
+        show(ScreenState(failed.reportAt(0), null, Access.PRECISE, false))
+        assertSaid("Now. We can’t check the heat.")
+        assertEquals(12.0, tools.dial.hour, 0.0)
+    }
+
+    @Test
+    fun `the welcome looks the same at any hour`() {
+        show(state("23:00", emptyList(), where = Whereabouts.NotAsked) { HeatLevel.BELOW })
+        assertSaid("Welcome. Is it safe outside?")
+        assertEquals(12.0, tools.dial.hour, 0.0)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w800dp-h352dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `in a heat danger the button fits on a phone on its side`() {
+        show(state("14:00"))
+        compose.onNodeWithText("What to do").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val page = compose.onNodeWithTag("page").fetchSemanticsNode()
+        assertEquals(0f, page.config[SemanticsProperties.VerticalScrollAxisRange].maxValue())
+    }
+
+    @Test
+    fun `back goes from the sources to the details, and then to the hour that was chosen`() {
+        lateinit var phone: OnBackPressedDispatcher
+        compose.setContent {
+            phone = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            EpiHealthTheme { EpiHealthScreen(state("14:00"), Actions(), tools) }
+        }
+        compose.runOnIdle { tools.dial.set(19.0) }
+        for ((from, to) in listOf(Page.SOURCES to Page.DETAILS, Page.DETAILS to Page.MAIN)) {
+            compose.runOnIdle { tools.page = from }
+            compose.waitForIdle()
+            compose.runOnIdle { phone.onBackPressed() }
+            compose.waitForIdle()
+            assertEquals(to, tools.page)
+        }
+        assertSaid("Later today, 7:00 pm. Cooler tonight.")
+        compose.runOnIdle { assertFalse("then Android closes the app", phone.hasEnabledCallbacks()) }
+    }
+
     private fun line() =
         compose
             .onNodeWithTag("line")
@@ -309,12 +384,22 @@ class DayScreenTest {
         compose.onAllNodesWithText("What to do").assertCountEquals(0)
     }
 
-    /** Every size that the design names. Only with real letters are the measurements real. */
+    /** Every size that the design names, and phones on their side without their bars. Only with real letters are the measurements real. */
     @Test
     @Config(sdk = [35])
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `no scrolling, nothing cut, and the dial never moves`() {
-        val sizes = listOf(320 to 640, 360 to 800, 390 to 844, 412 to 915, 800 to 1280, 1280 to 800)
+        val sizes =
+            listOf(
+                320 to 640,
+                360 to 800,
+                390 to 844,
+                412 to 915,
+                800 to 1280,
+                1280 to 800,
+                800 to 352,
+                844 to 382,
+            )
         var size by mutableStateOf(sizes[0])
         val state = state("08:00", listOf(warning("heat"), warning("air", Severity.CAUTION)))
         compose.setContent {

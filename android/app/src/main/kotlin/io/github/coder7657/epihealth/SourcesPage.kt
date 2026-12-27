@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -81,7 +80,7 @@ private fun LazyListScope.zones(
     title(title, look)
     itemsIndexed(zones) { _, zone ->
         Column(Modifier.widthIn(max = READABLE)) {
-            HorizontalDivider(thickness = 1.5.dp, color = shown.paint.line)
+            PageLine(shown.paint)
             Column(
                 Modifier.padding(vertical = 11.dp).semantics(mergeDescendants = true) {},
                 Arrangement.spacedBy(4.dp),

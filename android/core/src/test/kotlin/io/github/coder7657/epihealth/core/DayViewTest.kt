@@ -474,4 +474,20 @@ class DayViewTest {
         }
         assertEquals(57 * 4 * 4 * 17, mixes)
     }
+
+    @Test
+    fun `bad air of now comes before heat that is only as bad, but never before a heat danger`() {
+        val air = Warning("air", Severity.CAUTION, "Bad air", drink)
+        val day = known("11:30", warnings = listOf(heat(Severity.DANGER), air))
+        assertEquals(Headline.Warned(air), day.day().headline)
+        assertEquals(
+            "the heat of that hour is known",
+            Headline.Heat(Severity.CAUTION, clock("18:00")),
+            day.day("17:30").headline,
+        )
+        for (severity in Severity.entries) {
+            val both = known("12:30", warnings = listOf(air.copy(severity = severity), heat(Severity.DANGER)))
+            assertEquals("$severity", Headline.Heat(Severity.DANGER, clock("17:00")), both.day().headline)
+        }
+    }
 }

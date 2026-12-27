@@ -52,6 +52,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.withTranslation
 import io.github.coder7657.epihealth.core.Band
 import io.github.coder7657.epihealth.core.DayView
+import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.LAST_HOUR
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Pictures
@@ -68,15 +69,19 @@ private const val FOG_AGAIN_MS = 1_600L
 private const val SMOKE_SECONDS = 20f
 
 fun DayView.scene(): Scene {
-    val isNight = (hour ?: 0.0).let { it >= 20.5 || it < 5 }
+    val isNight = hour?.let { it >= 20.5 || it < 5 } == true
     return Scene(
         runs = bands.runs().takeIf { canTurn },
         overlay = overlay,
         spot =
             when {
-                overlay == Overlay.SMOKE -> Spot.HOME
+                // In a heat danger the shade comes first, also when the air is bad too.
+                overlay == Overlay.SMOKE && headline !is Headline.Heat -> Spot.HOME
+
                 severity != null -> Spot.SHADE
+
                 isNight -> Spot.HOME
+
                 else -> Spot.OUTSIDE
             },
         isHeatDay = heatWarning != null,

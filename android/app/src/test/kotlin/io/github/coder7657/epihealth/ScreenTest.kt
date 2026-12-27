@@ -413,6 +413,7 @@ class ScreenTest {
         val words = compose.onNodeWithTag("status").assertIsDisplayed().getBoundsInRoot()
         val dial = compose.onNodeWithTag("dial").assertIsDisplayed().getBoundsInRoot()
         assertTrue("$words $dial", dial.left >= words.right)
+        assertEquals("it uses the space beside its column", 1000.dp - 24.dp, dial.right)
         compose.onNodeWithText("What to do").assertIsDisplayed()
     }
 
