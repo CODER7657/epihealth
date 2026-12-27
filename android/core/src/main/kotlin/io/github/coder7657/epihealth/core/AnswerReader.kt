@@ -1,0 +1,260 @@
+package io.github.coder7657.epihealth.core
+
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.OffsetDateTime
+
+/** The answer can't be trusted. The message never holds the answer itself. */
+class BadAnswer(
+    message: String,
+) : Exception(message)
+
+/**
+ * Reads the server's answers and refuses what it doesn't fully understand.
+ * One bad zone refuses the whole list, because it could be the one that matters.
+ */
+object AnswerReader {
+    private const val MAX_TITLE = 200
+    private const val MAX_TEXT = 2_000
+    private const val MAX_DEPTH = 50
+    private val NUMBER = Regex("-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?")
+    private val WEB_LINK = Regex("(https?)(://[^/\\s]\\S*)", RegexOption.IGNORE_CASE)
+
+    fun city(text: String): City {
+        val root = parse(text)
+        val center = root.need("center").asObject("center")
+        val box = root.need("bbox").asArray("bbox").map { it.asNumber("bbox") }
+        if (box.size != 4) throw BadAnswer("bbox needs 4 numbers")
+        val (west, south, east, north) = box
+        val place = Place(center.need("lat").asNumber("lat"), center.need("lon").asNumber("lon"))
+        val city = City(root.string("id"), clean(root.string("name"), MAX_TITLE), place, west, south, east, north)
+        if (!onEarth(south, west) || !onEarth(north, east) || !city.covers(place)) throw BadAnswer("bbox is wrong")
+        return city
+    }
+
+    fun zones(text: String): ZoneList {
+        val root = parse(text)
+        return ZoneList(
+            root.need("now").asTime("now"),
+            root.need("features").asArray("features").map { zone(it.asObject("zone")) },
+        )
+    }
+
+    fun conditions(text: String): Conditions {
+        val root = parse(text)
+        val status = root.string("status")
+        return Conditions(
+            nothingFound = status == "none",
+            weather = weather(root.need("weather").asObject("weather")),
+            air = air(root.need("air").asObject("air")),
+            warnings = root.need("warnings").asArray("warnings").map { warning(it.asObject("warning")) },
+        )
+    }
+
+    private fun zone(raw: JsonObject): Zone {
+        val shape = raw.need("geometry").asObject("geometry")
+        if (shape.string("type") != "Polygon") throw BadAnswer("the shape is not a polygon")
+        val rings = shape.need("coordinates").asArray("coordinates").map { ring(it.asArray("ring")) }
+        if (rings.isEmpty()) throw BadAnswer("the shape has no outline")
+        val about = raw.need("properties").asObject("properties")
+        val zone =
+            Zone(
+                id = raw.string("id"),
+                title = clean(about.string("title"), MAX_TITLE),
+                hazard = clean(about.string("hazard"), MAX_TITLE),
+                severity = severity(about),
+                shape = Shape(rings),
+                createdBy = about["created_by"].textOrNull()?.let { clean(it, MAX_TITLE) },
+                startsAt = about.need("starts_at").asTime("starts_at"),
+                expiresAt = about.need("expires_at").asTime("expires_at"),
+                advice = advice(about["advice"]),
+            )
+        if (zone.expiresAt <= zone.startsAt) throw BadAnswer("a zone ends before it starts")
+        return zone
+    }
+
+    /** An outline that doesn't close makes the inside check wrong, so it must end where it starts. */
+    private fun ring(raw: JsonArray): DoubleArray {
+        if (raw.size < 4) throw BadAnswer("an outline has too few points")
+        val points = DoubleArray(raw.size * 2)
+        raw.forEachIndexed { index, item ->
+            val pair = item.asArray("point")
+            if (pair.size != 2) throw BadAnswer("a point needs 2 numbers")
+            val lon = pair[0].asNumber("point")
+            val lat = pair[1].asNumber("point")
+            if (!onEarth(lat, lon)) throw BadAnswer("a point is not on Earth")
+            points[index * 2] = lon
+            points[index * 2 + 1] = lat
+        }
+        if (points[0] != points[points.size - 2] || points[1] != points[points.size - 1]) {
+            throw BadAnswer("an outline is open")
+        }
+        return points
+    }
+
+    private fun weather(raw: JsonObject) =
+        Weather(
+            available = raw.flag("available"),
+            complete = raw.flag("complete"),
+            stale = raw.flag("stale"),
+            temperatureC = raw.numberOrNull("temperature_c"),
+            maxTodayC = raw.numberOrNull("max_today_c"),
+            uvIndex = raw.numberOrNull("uv_index"),
+            observedAt = raw.timeOrNull("observed_at"),
+            source = dataSource(raw),
+        )
+
+    private fun air(raw: JsonObject): Air {
+        val overall = raw["overall"].takeUnless { it == null || it is JsonNull }?.asObject("overall")
+        return Air(
+            available = raw.flag("available"),
+            complete = raw.flag("complete"),
+            stale = raw.flag("stale"),
+            overall =
+                overall?.let {
+                    val index = it.need("index").asNumber("index")
+                    if (index !in 0.0..100_000.0) throw BadAnswer("the air index is not possible")
+                    AirIndex(index.toInt(), clean(it.string("category"), MAX_TITLE))
+                },
+            note = raw["note"].textOrNull()?.let { clean(it, MAX_TEXT) },
+            observedAt = raw.timeOrNull("observed_at"),
+            source = dataSource(raw),
+        )
+    }
+
+    private fun warning(raw: JsonObject) =
+        Warning(
+            hazard = clean(raw.string("hazard"), MAX_TITLE),
+            severity = severity(raw),
+            title = clean(raw.string("title"), MAX_TITLE),
+            advice = advice(raw["advice"]),
+        )
+
+    private fun severity(raw: JsonObject) =
+        when (raw.string("severity")) {
+            "danger" -> Severity.DANGER
+            "caution" -> Severity.CAUTION
+            else -> throw BadAnswer("the severity is not known")
+        }
+
+    /** Null when the advice has no official source. The warning itself still counts. */
+    private fun advice(raw: JsonElement?): Advice? {
+        val body = raw as? JsonObject ?: return null
+        val from = body["source"] as? JsonObject ?: return null
+        val name = from["name"].textOrNull()?.let { clean(it, MAX_TITLE) } ?: return null
+        val url = webLink(from["url"].textOrNull()) ?: return null
+        val items = (body["items"] as? JsonArray)?.map { it.textOrNull() ?: return null } ?: return null
+        if (name.isEmpty() || items.isEmpty()) return null
+        return Advice(
+            intro = body["intro"].textOrNull()?.let { clean(it, MAX_TEXT) },
+            items = items.map { clean(it, MAX_TEXT) },
+            source = Source(name, url, from["checked_on"].textOrNull()?.let { clean(it, MAX_TITLE) }),
+        )
+    }
+
+    private fun dataSource(raw: JsonObject): Source {
+        val from = raw.need("source").asObject("source")
+        return Source(clean(from.string("name"), MAX_TITLE), webLink(from["url"].textOrNull()))
+    }
+
+    private fun webLink(raw: String?): String? {
+        val (scheme, rest) = raw?.let(WEB_LINK::matchEntire)?.destructured ?: return null
+        return scheme.lowercase() + rest // Android only knows links that start in lower case
+    }
+
+    private fun parse(text: String): JsonObject {
+        // Checked first, because very deep nesting could use up the parser's memory.
+        if (isTooDeep(text)) throw BadAnswer("the answer is nested too deep")
+        val root =
+            try {
+                Json.parseToJsonElement(text)
+            } catch (_: SerializationException) {
+                throw BadAnswer("the answer is not JSON") // without the cause, which quotes the answer
+            }
+        return root.asObject("answer")
+    }
+
+    private fun isTooDeep(text: String): Boolean {
+        var depth = 0
+        var quoted = false
+        var index = 0
+        while (index < text.length) {
+            when (text[index]) {
+                '\\' -> if (quoted) index++
+                '"' -> quoted = !quoted
+                '[', '{' -> if (!quoted && ++depth > MAX_DEPTH) return true
+                ']', '}' -> if (!quoted) depth--
+            }
+            index++
+        }
+        return false
+    }
+
+    private fun JsonObject.need(name: String) = this[name] ?: throw BadAnswer("$name is missing")
+
+    private fun JsonObject.string(name: String) = need(name).textOrNull() ?: throw BadAnswer("$name is not text")
+
+    private fun JsonObject.flag(name: String) =
+        when ((need(name) as? JsonPrimitive)?.takeUnless { it.isString }?.content) {
+            "true" -> true
+            "false" -> false
+            else -> throw BadAnswer("$name is not true or false")
+        }
+
+    private fun JsonObject.numberOrNull(name: String) = need(name).takeUnless { it is JsonNull }?.asNumber(name)
+
+    private fun JsonObject.timeOrNull(name: String) = need(name).takeUnless { it is JsonNull }?.asTime(name)
+
+    private fun JsonElement?.textOrNull() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun JsonElement.asObject(name: String) = this as? JsonObject ?: throw BadAnswer("$name is not an object")
+
+    private fun JsonElement.asArray(name: String) = this as? JsonArray ?: throw BadAnswer("$name is not a list")
+
+    private fun JsonElement.asNumber(name: String): Double {
+        val raw = (this as? JsonPrimitive)?.takeUnless { it.isString }?.content
+        // Kotlin alone would also read "NaN", "0x1p3" and "1f".
+        val number = raw?.takeIf(NUMBER::matches)?.toDouble()
+        if (number == null || !number.isFinite()) throw BadAnswer("$name is not a number")
+        return number
+    }
+
+    /** Only full times with a zone, like 2026-05-10T08:30:00Z. */
+    private fun JsonElement.asTime(name: String): Instant =
+        try {
+            OffsetDateTime.parse(textOrNull() ?: throw BadAnswer("$name is not a time")).toInstant()
+        } catch (_: DateTimeException) {
+            throw BadAnswer("$name is not a time")
+        }
+}
+
+fun onEarth(
+    lat: Double,
+    lon: Double,
+) = lat in -90.0..90.0 && lon in -180.0..180.0
+
+/** One line of plain text: no hidden control or direction characters, and not endless. */
+fun clean(
+    raw: String,
+    max: Int,
+): String {
+    val text = raw.replace(HIDDEN, "").replace(SPACES, " ").trim()
+    if (text.codePointCount(0, text.length) <= max) return text
+    return text.substring(0, text.offsetByCodePoints(0, max)).trimEnd() + "\u2026"
+}
+
+private val SPACES = Regex("[\\s\\u0085\\u2028\\u2029]+")
+
+// Not U+200C and U+200D: Hindi and Gujarati need them.
+private val HIDDEN =
+    Regex(
+        "[\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u0084\\u0086-\\u009F" +
+            "\\u061C\\u200B\\u200E\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]",
+    )
