@@ -229,6 +229,30 @@ class ServerDaysScreenTest {
     }
 
     @Test
+    fun `the worse warning has the first row, and an opened row has every official word`() {
+        val body = days.getJSONObject("both").getJSONObject("conditions")
+        val warnings = body.getJSONArray("warnings")
+        val sun = (0 until warnings.length()).map(warnings::getJSONObject).single { it.getString("hazard") == "uv" }
+        val advice = sun.getJSONObject("advice").put("intro", "When the sun is strong:")
+        tools.open(Page.DETAILS)
+        compose.setContent {
+            EpiHealthTheme { EpiHealthScreen(state("both", body.toString()), Actions(), tools) }
+        }
+
+        fun top(text: String) =
+            compose
+                .onNodeWithText(text)
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        assertTrue("danger before care", top("For the air") < top("For the sun"))
+        compose.onNodeWithText("For the sun").performScrollTo().performClick()
+        val items = advice.getJSONArray("items")
+        val all = listOf("When the sun is strong:") + (0 until items.length()).map(items::getString)
+        assertEquals(4, all.size)
+        for (words in all) compose.onNodeWithText(words, substring = true).assertExists()
+    }
+
+    @Test
     fun `the advice for the sun stands behind the button, also on a normal day`() {
         show()
         for (day in listOf("sun", "sun-extreme", "fine", "hot")) {
