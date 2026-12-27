@@ -25,6 +25,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLocationManager
+import org.robolectric.shadows.ShadowLog
 import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
@@ -86,6 +90,29 @@ class AndroidLocationTest {
         assertTrue("the GPS is let go", shadowOf(manager).getLocationRequests(GPS_PROVIDER).isEmpty())
         move(at(23.0))
         assertEquals(2, seen.size)
+        val logs = ShadowLog.getLogs().joinToString("\n") { "${it.tag} ${it.msg}" }
+        assertFalse("a place is in the log:\n$logs", listOf("23.1", "23.2", "72.57").any { it in logs })
+    }
+
+    /** Robolectric's own version never refuses. */
+    @Implements(LocationManager::class)
+    class StrictLocationManager : ShadowLocationManager() {
+        @Implementation
+        override fun getLastKnownLocation(provider: String): Location? {
+            if (provider == GPS_PROVIDER) throw SecurityException("needs the precise permission")
+            return super.getLastKnownLocation(provider)
+        }
+    }
+
+    @Test
+    @Config(shadows = [StrictLocationManager::class])
+    fun `when Android refuses one source, the others still work`() {
+        shadowOf(app).grantPermissions(ACCESS_COARSE_LOCATION)
+        shadowOf(manager).setProviderEnabled(NETWORK_PROVIDER, true)
+        val seen = collect()
+        move(at(23.1, provider = NETWORK_PROVIDER))
+        assertEquals(listOf(23.1), seen.map { it.place.lat })
+        scope.cancel()
     }
 
     @Test

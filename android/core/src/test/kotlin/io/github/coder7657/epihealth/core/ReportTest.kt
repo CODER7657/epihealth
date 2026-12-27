@@ -269,6 +269,7 @@ class ReportTest {
         val moved = found(lon = 72.6875 + 0.00025, accuracy = 25.0, at = start + 1000).fix
         assertTrue("may be somewhere the last one ruled out", moved.replaces(exact))
         assertFalse("older", next(1.0, -1))
+        assertFalse("older and far away", found(lon = 72.8, at = start - 1).fix.replaces(exact))
         // 0.01 degree east is 1024 m here, not 1113 m. So the last circle reaches 1034 m from the new middle.
         assertTrue(found(lon = 72.6975, accuracy = 517.0).fix.replaces(exact))
         assertFalse(found(lon = 72.6975, accuracy = 518.0).fix.replaces(exact))
@@ -429,6 +430,7 @@ class ReportTest {
         ) = Fix.of(23.0, 72.0, 5.0, start, speed = speed)!!.placeAt(start + seconds * 1000).reachMetres
         assertEquals(10.0, reach(null, 0), 1e-9)
         assertEquals(10.0 + 150, reach(null, 5), 1e-9)
+        assertEquals("not possible, so not known", 10.0 + 150, reach(-1.0, 5), 1e-9)
         assertEquals(10.0 + 25, reach(0.0, 5), 1e-9)
         assertEquals(10.0 + 5 * 1.5 + 25, reach(1.5, 5), 1e-9)
         assertEquals("stops growing when it is old", 10.0 + 1800, reach(null, 3600), 1e-9)
