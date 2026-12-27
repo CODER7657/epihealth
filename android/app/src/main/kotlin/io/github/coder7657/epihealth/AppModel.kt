@@ -11,23 +11,27 @@ import io.github.coder7657.epihealth.core.Whereabouts
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the screen shows at one moment. */
 class ScreenState(
     val report: Report,
     val cityName: String?,
     val access: Access,
-    val isFinding: Boolean,
     val isBlocked: Boolean,
+    /** A question to the server is under way. */
+    val isAsking: Boolean = false,
 )
 
 /** Keeps everything in memory only. Works only while [watch] runs, which is while the app is on the screen. */
@@ -38,6 +42,8 @@ class AppModel(
 ) : ViewModel() {
     private val known = MutableStateFlow(Known())
     private val permission = MutableStateFlow(Permission())
+    private val asking = MutableStateFlow(0)
+    private val hurry = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private data class Permission(
         val access: Access = Access.NONE,
@@ -47,7 +53,7 @@ class AppModel(
 
     /** Changes with every answer and location, and every second because time itself changes the report. */
     val state: Flow<ScreenState> =
-        combine(known, permission, every(TICK_MS)) { known, permission, _ -> stateOf(known, permission) }
+        combine(known, permission, asking, every(TICK_MS)) { known, permission, _, _ -> stateOf(known, permission) }
 
     fun stateNow() = stateOf(known.value, permission.value)
 
@@ -61,13 +67,22 @@ class AppModel(
                 ?.value
                 ?.name,
         access = permission.access,
-        isFinding = known.where == Whereabouts.Finding,
         isBlocked = permission.isBlocked,
+        isAsking = asking.value > 0,
     )
 
     /** The person answered Android's question. [isBlocked]: Android won't show the question again. */
     fun onAnswered(isBlocked: Boolean) =
         permission.update { Permission(phone.access(), wasAsked = true, isBlocked = isBlocked) }
+
+    /** Ends the waiting between two questions. A question that is under way is never doubled. */
+    fun tryAgain() {
+        hurry.tryEmit(Unit)
+    }
+
+    private suspend fun waitAtMost(millis: Long) {
+        withTimeoutOrNull(millis) { hurry.first() }
+    }
 
     suspend fun watch() =
         coroutineScope {
@@ -87,7 +102,7 @@ class AppModel(
         while (known.value.city.last == null) {
             val answer = ask { server.city() }
             known.update { it.copy(city = it.city.after(answer)) }
-            if (answer == null) delay(ZONES_EVERY_MS)
+            if (answer == null) waitAtMost(ZONES_EVERY_MS)
         }
     }
 
@@ -97,7 +112,7 @@ class AppModel(
             known.update {
                 it.copy(zones = it.zones.after(answer?.map { new -> new.keeping(it.zones.last?.value) }))
             }
-            delay(ZONES_EVERY_MS)
+            waitAtMost(ZONES_EVERY_MS)
         }
     }
 
@@ -118,7 +133,7 @@ class AppModel(
                     answer?.map { new -> new.keeping(it.lastConditions.last, clock()) }
                 it.copy(lastConditions = it.lastConditions.after(merged))
             }
-            delay(if (answer?.value?.isComplete == true) WEATHER_EVERY_MS else WEATHER_RETRY_MS)
+            waitAtMost(if (answer?.value?.isComplete == true) WEATHER_EVERY_MS else WEATHER_RETRY_MS)
         }
     }
 
@@ -156,7 +171,12 @@ class AppModel(
 
     private suspend fun <T : Any> ask(call: suspend () -> T?): Loaded<T>? {
         val askedAt = clock()
-        return call()?.let { Loaded(it, askedAt, clock()) }
+        asking.update { it + 1 }
+        try {
+            return call()?.let { Loaded(it, askedAt, clock()) }
+        } finally {
+            asking.update { it - 1 }
+        }
     }
 
     private fun <T> Loaded<T>.map(change: (T) -> T) = Loaded(change(value), askedAt, at)

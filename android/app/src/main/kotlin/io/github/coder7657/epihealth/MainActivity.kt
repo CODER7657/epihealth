@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 )
             },
             openLocationSettings = { open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+            tryAgain = { model.tryAgain() },
             openLink = { open(Intent(Intent.ACTION_VIEW, it.toUri())) },
         )
 

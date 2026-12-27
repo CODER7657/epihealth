@@ -323,6 +323,28 @@ class AppModelTest {
         }
 
     @Test
+    fun `try again asks at once, and many taps ask only once`() =
+        runTest {
+            server.allFail()
+            val model = model
+            open(model)
+            stand()
+            assertEquals(1, server.zoneCalls)
+            server.city = AnswerReader.city(Answers.CITY)
+            server.zones = AnswerReader.zones(Answers.NO_ZONES)
+            server.conditions = { AnswerReader.conditions(Answers.about(it), it) }
+            server.zonesTakeMs = 1000
+            repeat(50) { model.tryAgain() }
+            runCurrent()
+            assertTrue(model.stateNow().isAsking)
+            repeat(50) { model.tryAgain() }
+            advanceTimeBy(1001)
+            assertFalse(model.stateNow().isAsking)
+            assertEquals(2, server.zoneCalls)
+            assertEquals(Heading.NOTHING_FOUND, model.heading())
+        }
+
+    @Test
     fun `counts the age of an answer from when it was asked`() =
         runTest {
             server.zonesTakeMs = 100_000

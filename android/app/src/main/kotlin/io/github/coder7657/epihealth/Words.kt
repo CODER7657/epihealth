@@ -74,6 +74,14 @@ fun tag(
     return stringResource(R.string.severity_and_hazard, stringResource(level), name)
 }
 
+/** The same with the title of the zone or warning. */
+@Composable
+fun tag(
+    severity: Severity,
+    hazard: String,
+    title: String,
+): String = stringResource(R.string.severity_hazard_and_title, tag(severity, hazard), foreign(title))
+
 /** Text from the server inside our own sentence, which may run in the other direction. */
 fun foreign(text: String): String = BidiFormatter.getInstance().unicodeWrap(text).orEmpty()
 

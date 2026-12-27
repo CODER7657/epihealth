@@ -126,11 +126,13 @@ data class Loading<T>(
     ) = last != null && !failed && now - last.askedAt in 0..trust
 }
 
-enum class Heading {
-    DANGER,
-    CAUTION,
-    MAYBE_DANGER,
-    MAYBE_CAUTION,
+enum class Heading(
+    val severity: Severity? = null,
+) {
+    DANGER(Severity.DANGER),
+    CAUTION(Severity.CAUTION),
+    MAYBE_DANGER(Severity.DANGER),
+    MAYBE_CAUTION(Severity.CAUTION),
     NOTHING_FOUND,
     CANT_CHECK,
     CHECKING,

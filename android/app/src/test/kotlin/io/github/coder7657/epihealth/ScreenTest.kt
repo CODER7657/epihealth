@@ -13,9 +13,11 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -78,16 +80,21 @@ class ScreenTest {
             LocalDensity provides Density(LocalDensity.current.density, fontScale),
             LocalLayoutDirection provides direction,
         ) {
-            EpiHealthTheme { EpiHealthScreen(ScreenState(report, "Ahmedabad", access, false, isBlocked), actions) }
+            EpiHealthTheme { EpiHealthScreen(ScreenState(report, "Ahmedabad", access, isBlocked), actions) }
         }
     }
 
     private fun scrollTo(text: String) =
         compose.onNodeWithTag("list").performScrollToNode(hasText(text, substring = true))
 
+    /** The large words at the top can hold the same text once more. */
     private fun sees(text: String) {
-        scrollTo(text)
-        compose.onAllNodesWithText(text, substring = true).assertCountEquals(1)
+        val list = compose.onNodeWithTag("list")
+        val isBelow = hasText(text, substring = true) and !hasTestTag("status") and !hasTestTag("small status")
+        if (compose.onAllNodes(isBelow).fetchSemanticsNodes().isEmpty()) {
+            runCatching { list.performScrollToNode(isBelow) }.onFailure { scrollTo(text) }
+        }
+        compose.onAllNodes(hasText(text, substring = true)).onFirst().assertExists()
     }
 
     @Test
@@ -173,7 +180,7 @@ class ScreenTest {
                 val (access, isBlocked) = cases[case.intValue]
                 EpiHealthTheme {
                     EpiHealthScreen(
-                        ScreenState(known().reportAt(0), "Ahmedabad", access, false, isBlocked),
+                        ScreenState(known().reportAt(0), "Ahmedabad", access, isBlocked),
                         actions,
                     )
                 }
@@ -266,7 +273,7 @@ class ScreenTest {
         compose.setContent {
             EpiHealthTheme {
                 EpiHealthScreen(
-                    ScreenState(report.value, "Ahmedabad", Access.PRECISE, false, false),
+                    ScreenState(report.value, "Ahmedabad", Access.PRECISE, false),
                     actions,
                 )
             }
