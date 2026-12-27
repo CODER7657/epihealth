@@ -88,7 +88,10 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 - **"No heat warning" needs everything:** the zones, the weather, the air and the location, all fresh and understood. Anything else is "We can't check the heat", with the reason.
 - **One result for one moment.** `DayView` decides the words, the colour, the ring and the picture together, so they can't disagree. A test checks this for every 5 minutes of the day in 14 states.
 - **The worst comes first,** a sure danger before a possible one. Heat danger comes before bad air. A mild hour on a day with a heat warning is "Cooler", never "No heat warning".
-- **Bad air counts for the rest of today,** because there is no air forecast. The sun index is only about now.
+- **Bad air counts for the rest of today,** because there is no air forecast. On a later hour the words say that this is the air of now.
+- **The air has three levels,** from the server's level and number: 101 to 200 is "Take care with the air", 201 to 300 "Bad air", and from 301 "Dangerous air". The picture gets smoky from 201.
+- **The sun index is only about now.** From 3 its advice stands behind the button. The large words don't name it.
+- **The samples in the tests are real answers of the server,** in `android/server-days.json`. `backend/tests/test_android_days.py` makes them and fails when they are no longer the same.
 - **The words never wait for a picture.** Only a few pictures are in memory. A phone that can't keep up gets the drawing without them, and one that is missing is left out.
 - **The same shape check as the web page,** including borders and holes.
 - **The location circle is doubled.** Android's accuracy means a 68% chance that you are inside the circle. Browsers are asked for 95%. With Android's number the app would say "outside" too often.

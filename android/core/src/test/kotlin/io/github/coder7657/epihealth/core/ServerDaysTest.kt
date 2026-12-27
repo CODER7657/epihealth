@@ -188,6 +188,8 @@ class ServerDaysTest {
             assertEquals(name, Headline.NoHeat(null), report.dayAt().headline)
         }
         val sun = conditions("sun")
+        assertTrue(sun.isCalm)
+        assertEquals("a value is missing", false, sun.copy(weather = sun.weather.copy(complete = false)).isCalm)
         assertEquals(listOf("uv"), sun.warnings.map { it.hazard })
         val noAir = sun.copy(air = conditions("air-missing").air)
         assertEquals(Headline.CantCheck, report("sun", noAir).dayAt().headline)
