@@ -27,12 +27,8 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -93,11 +89,12 @@ private class Fit(
 ) {
     val scale = minOf(size.width / ScenePainter.WIDTH, size.height / ScenePainter.HEIGHT)
     val left = (size.width - ScenePainter.WIDTH * scale) / 2
-    val top = size.height - ScenePainter.HEIGHT * scale - ScenePainter.TOP * scale
+    val top = size.height - (ScenePainter.TOP + ScenePainter.HEIGHT) * scale
 
-    fun x(px: Float) = (px - left) / scale
+    /** From a point on the screen to one in the pictures. */
+    fun x(px: Float) = ((px - left) / scale - ScenePainter.LEFT_OF_WORLD) / ScenePainter.PART
 
-    fun y(px: Float) = (px - top) / scale
+    fun y(px: Float) = ((px - top) / scale - ScenePainter.TOP_OF_WORLD) / ScenePainter.PART
 }
 
 /** The world under the glass, and the ring of hours that a finger can turn. */
@@ -108,7 +105,6 @@ fun DayScene(
     dial: DialState,
     pictures: DayPictures?,
     pace: Pace,
-    field: State<Color>,
     /** Null when there is nothing to try again. */
     onWiped: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -153,10 +149,7 @@ fun DayScene(
     Spacer(
         modifier.testTag("dial").then(turning).then(wiping).drawWithCache {
             val fit = Fit(size)
-            val back = field.value
-            val glow = glow(fit, back)
             onDrawBehind {
-                drawCircle(glow, ScenePainter.WIDTH / 2 * fit.scale, glowCenter(fit))
                 moment.hour = dial.hour
                 moment.now = dial.now
                 moment.x = feet.x
@@ -170,7 +163,6 @@ fun DayScene(
                         scale(fit.scale, fit.scale)
                         try {
                             painter.draw(this, scene, moment, shown, wipedNow)
-                            if (fit.left > 1f) painter.fadeSides(this, back.toArgb())
                         } catch (_: RuntimeException) {
                             // The words say everything. A drawing that fails must not take them away.
                             pace.giveUp()
@@ -190,7 +182,7 @@ private fun rememberPainter(isHeatDay: Boolean): ScenePainter {
             mapOf(
                 Band.DANGER to stringResource(R.string.severity_danger),
                 Band.CAUTION to stringResource(R.string.severity_caution),
-                Band.BELOW to stringResource(if (isHeatDay) R.string.heat_cooler else R.string.no_heat_warning),
+                Band.BELOW to stringResource(if (isHeatDay) R.string.heat_cooler else R.string.no_warning),
                 Band.UNKNOWN to stringResource(R.string.not_known),
             ),
             stringResource(R.string.am),
@@ -206,20 +198,6 @@ private fun heightAt(feet: Offset): Float {
     val far = Spot.HOME
     val near = Spot.OUTSIDE
     return far.height + (near.height - far.height) * ((feet.y - far.y) / (near.y - far.y))
-}
-
-private fun glowCenter(fit: Fit) = Offset(fit.left + 390 * fit.scale, fit.top + 900 * fit.scale)
-
-private fun glow(
-    fit: Fit,
-    back: Color,
-): Brush {
-    val strength = if (contrast(back, INK) >= contrast(back, PAPER)) 0.28f else 0.1f
-    return Brush.radialGradient(
-        listOf(lerp(back, Color(0xFFFFF6E6), strength), back.copy(alpha = 0f)),
-        glowCenter(fit),
-        ScenePainter.WIDTH / 2 * fit.scale,
-    )
 }
 
 /** The smoke drifts for a while and then rests, so that a phone on the table isn't kept busy. */

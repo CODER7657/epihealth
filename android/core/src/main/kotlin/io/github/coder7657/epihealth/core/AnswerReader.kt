@@ -150,7 +150,11 @@ object AnswerReader {
         val hours =
             raw?.asArray("hours").orEmpty().map {
                 val hour = it.asObject("hour")
-                HeatHour(hour.need("at").asTime("at"), heatLevel(hour["level"].textOrNull()))
+                HeatHour(
+                    hour.need("at").asTime("at"),
+                    heatLevel(hour["level"].textOrNull()),
+                    orNull { hour.numberOrNull("temperature_c") },
+                )
             }
         if (hours.zipWithNext().any { (a, b) -> a.at >= b.at }) throw BadAnswer("the hours are not in order")
         return hours

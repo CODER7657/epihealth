@@ -13,17 +13,15 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.runtime.Immutable
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.set
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withRotation
-import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Pictures
 import io.github.coder7657.epihealth.core.Run
 import io.github.coder7657.epihealth.core.nightness
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 
@@ -89,7 +87,7 @@ class ScenePainter(
             strokeJoin = Paint.Join.ROUND
             xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         }
-    private val world = RectF(0f, 508f, 780f, 1508f)
+    private val world = RectF(-160f, 508f, 940f, 1508f)
     private val fogged = RectF(21f, 574f, 759f, 1235f)
     private val place = RectF()
     private val part = Rect()
@@ -105,28 +103,33 @@ class ScenePainter(
             close()
         }
 
-    /** Thick at the outer edge, and starting softly at the top. */
-    private val veil =
-        createBitmap(VEIL, VEIL, Bitmap.Config.ALPHA_8).apply {
-            for (x in 0 until VEIL) {
-                for (y in 0 until VEIL) {
-                    val share = (1 - x / (VEIL - 1f)) * minOf(1f, y / (VEIL * 0.12f))
-                    this[x, y] = Color.argb((share * share * (3 - 2 * share) * 255).toInt(), 0, 0, 0)
+    /** One soft shadow under the base. It ends inside the screen on every side, so it never shows an edge. */
+    private val floor =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val steps = List(13) { it / 12f }
+            val colours =
+                steps.map {
+                    Color.argb(
+                        (
+                            (1 - it).let { x ->
+                                x * x * (3 - 2 * x)
+                            } * 127
+                        ).roundToInt(),
+                        12,
+                        8,
+                        8,
+                    )
                 }
-            }
+            shader =
+                RadialGradient(
+                    0f,
+                    0f,
+                    1f,
+                    colours.toIntArray(),
+                    steps.map { 0.62f + 0.38f * it }.toFloatArray(),
+                    Shader.TileMode.CLAMP,
+                )
         }
-    private val veilPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-
-    /** On a wide screen the ring would end in a hard edge, because the pictures end there. */
-    fun fadeSides(
-        canvas: Canvas,
-        colour: Int,
-    ) {
-        veilPaint.color = colour
-        place.set(-1f, 1010f, 64f, 1510f)
-        canvas.drawBitmap(veil, null, place, veilPaint)
-        canvas.withScale(-1f, 1f, WIDTH / 2) { drawBitmap(veil, null, place, veilPaint) }
-    }
 
     fun draw(
         canvas: Canvas,
@@ -135,17 +138,30 @@ class ScenePainter(
         pictures: DayPictures?,
         wiped: Path?,
     ) {
+        canvas.withTranslation(LEFT_OF_WORLD, TOP_OF_WORLD) {
+            scale(PART, PART)
+            drawScene(this, scene, moment, pictures, wiped)
+        }
+    }
+
+    private fun drawScene(
+        canvas: Canvas,
+        scene: Scene,
+        moment: Moment,
+        pictures: DayPictures?,
+        wiped: Path?,
+    ) {
         val hour = moment.hour
+        canvas.withTranslation(390f, 1262f) {
+            scale(552f, 236f)
+            drawCircle(0f, 0f, 1f, floor)
+        }
         val hasWorld = pictures != null && drawWorld(canvas, pictures, hour)
-        if (!hasWorld) canvas.withClip(0f, 0f, WIDTH, FULL_HEIGHT) { ring.drawPlain(this) }
+        if (!hasWorld) ring.drawPlain(canvas)
         val isClear = scene.overlay == Overlay.NONE
         if (hasWorld && isClear) pictures.kite?.let { drawKite(canvas, it, hour) }
         // Without a picture the ring is always light.
-        scene.runs?.let {
-            canvas.withClip(0f, 0f, WIDTH, FULL_HEIGHT) {
-                ring.draw(this, it, hour, moment.now, hasWorld && nightness(hour) > DARK_RING)
-            }
-        }
+        scene.runs?.let { ring.draw(canvas, it, hour, moment.now, hasWorld && nightness(hour) > DARK_RING) }
         if (!hasWorld) return
         if (scene.overlay != Overlay.FOG) pictures.person?.let { drawPerson(canvas, it, moment) }
         if (scene.overlay == Overlay.SMOKE) drawSmoke(canvas, moment.smoke)
@@ -252,11 +268,14 @@ class ScenePainter(
 
     companion object {
         /** The part of the 780 x 1560 screen that must be seen. */
-        const val TOP = 515f
+        const val TOP = 722f
         const val WIDTH = 780f
-        const val HEIGHT = 925f
-        private const val FULL_HEIGHT = 1560f
-        private const val VEIL = 64
+        const val HEIGHT = 740f
+
+        /** The world is drawn a little smaller than its pictures, so that the whole dial fits on the screen. */
+        const val PART = 0.7f
+        const val LEFT_OF_WORLD = 117f
+        const val TOP_OF_WORLD = 372f
         private const val DARK_RING = 0.6
         private const val PERSON_COUNT = 18
         private const val PERSON_FIRST_HOUR = 5

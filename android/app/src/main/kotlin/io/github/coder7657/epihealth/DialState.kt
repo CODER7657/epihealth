@@ -32,6 +32,10 @@ class DialState {
     var isMoving by mutableStateOf(false)
         private set
 
+    /** The hint about turning isn't needed any more. */
+    var wasTurned by mutableStateOf(false)
+        private set
+
     var now by mutableDoubleStateOf(0.0)
         private set
 
@@ -59,6 +63,7 @@ class DialState {
     fun turn(hours: Double) {
         if (!hours.isFinite()) return
         isMoving = true
+        wasTurned = true
         chosen = (hour + hours).coerceIn(now, maxOf(now, LAST_HOUR))
     }
 
@@ -89,6 +94,7 @@ class DialState {
     fun set(hour: Double) {
         if (!hour.isFinite()) return
         motion?.cancel()
+        wasTurned = true
         val way = hour - this.hour
         chosen = if (abs(way) < STEP) this.hour + STEP * sign(way) else hour
         settle()

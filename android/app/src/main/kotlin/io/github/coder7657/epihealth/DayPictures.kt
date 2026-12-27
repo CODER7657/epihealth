@@ -103,7 +103,7 @@ class DayPictures(
     private suspend fun loadWorld(index: Int) {
         val picture = decode(nameOf(index), isSmall) ?: return
         worlds[index] = picture
-        val spare = worlds.size - order.size - if (isSmall) 0 else 2
+        val spare = worlds.size - order.size
         if (spare > 0) {
             // Never one that is still wanted, because it would be loaded again and again.
             val far =

@@ -32,7 +32,6 @@ class ScenePainterTest {
     private val hot =
         List(24) {
             when (it) {
-                in 0..9 -> Band.PAST
                 in 12..16 -> Band.DANGER
                 in 17..18 -> Band.CAUTION
                 19 -> Band.UNKNOWN
@@ -69,14 +68,23 @@ class ScenePainterTest {
         painter.draw(Canvas(target), scene, moment, pictures, wiped)
     }
 
+    /** The whole scene stands on the page a little smaller than its pictures. */
+    private fun pixel(
+        x: Double,
+        y: Double,
+    ) = target.getPixel(
+        (ScenePainter.LEFT_OF_WORLD + ScenePainter.PART * x).toInt(),
+        (ScenePainter.TOP_OF_WORLD + ScenePainter.PART * y).toInt(),
+    )
+
     /** Just beside the letters. */
     private fun bandColourAt(hoursAhead: Double): Int {
         val angle = hoursAhead * Ring.HOUR
-        return target.getPixel(Ring.x(angle, 0.28).toInt(), Ring.y(angle, 0.28).toInt())
+        return pixel(Ring.x(angle, 0.28), Ring.y(angle, 0.28))
     }
 
     /** Between two hours, where nothing is written. */
-    private fun plainRing() = target.getPixel(Ring.x(Ring.HOUR / 2, 0.8).toInt(), Ring.y(Ring.HOUR / 2, 0.8).toInt())
+    private fun plainRing() = pixel(Ring.x(Ring.HOUR / 2, 0.8), Ring.y(Ring.HOUR / 2, 0.8))
 
     @Test
     fun `the colour under the pointer is the colour of that hour`() {
@@ -95,13 +103,12 @@ class ScenePainterTest {
     }
 
     @Test
-    fun `an unknown hour is striped, and the past has no colour`() {
+    fun `an unknown hour is striped, and the past keeps its colour`() {
         draw(19.5)
         val colours = (-40..40).map { bandColourAt(it / 100.0) }.toSet()
         assertEquals(true, colours.size > 1 && 0xFFB4B1AA.toInt() in colours)
         draw(10.0)
-        assertEquals(0xFFE6D7B8.toInt(), bandColourAt(-0.6))
-        assertNotEquals(0xFFE6D7B8.toInt(), bandColourAt(0.6))
+        assertEquals(0xFF9BA392.toInt(), bandColourAt(-0.6))
     }
 
     @Test
@@ -111,7 +118,7 @@ class ScenePainterTest {
             Overlay.entries.forEach { draw(hour, it, real) }
         }
         draw(12.0, Overlay.FOG, real, bands = null)
-        val fogged = target.getPixel(390, 900)
+        val fogged = pixel(390.0, 900.0)
         draw(
             12.0,
             Overlay.FOG,
@@ -119,7 +126,7 @@ class ScenePainterTest {
             bands = null,
             wiped = Path().apply { moveTo(300f, 900f).also { lineTo(480f, 900f) } },
         )
-        assertNotEquals("wiping shows the world behind the fog", fogged, target.getPixel(390, 900))
+        assertNotEquals("wiping shows the world behind the fog", fogged, pixel(390.0, 900.0))
         real.sleep()
         draw(12.0, Overlay.SMOKE, real)
         assertEquals("without pictures there is a plain ring", 0xFFE6D7B8.toInt(), plainRing())
@@ -128,9 +135,9 @@ class ScenePainterTest {
     @Test
     fun `the number of an hour lies at its place, and is pale when it is past`() {
         fun darkest(): Int {
-            val x = Ring.x(0.0, 0.805).toInt()
-            val y = Ring.y(0.0, 0.805).toInt()
-            return (-20..20).minOf { dx -> (0..12).minOf { Color.red(target.getPixel(x + dx, y + it)) } }
+            val x = Ring.x(0.0, 0.79)
+            val y = Ring.y(0.0, 0.79)
+            return (-20..20).minOf { dx -> (0..12).minOf { Color.red(pixel(x + dx, y + it)) } }
         }
         draw(14.0)
         assertEquals("ink", true, darkest() < 60)

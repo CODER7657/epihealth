@@ -8,7 +8,6 @@ import androidx.core.graphics.createBitmap
 import kotlin.math.ceil
 
 private const val EDGE = 2
-private const val HALF_CAPITAL = 0.35f
 
 /**
  * A text as a small picture. Letters that lie on the turning ring have another shape in every frame, and Android
@@ -17,6 +16,8 @@ private const val HALF_CAPITAL = 0.35f
 class Stamp(
     text: String,
     paint: Paint,
+    /** How far the letters go down from the middle, as a part of their size. */
+    half: Float,
 ) {
     private val top = -paint.fontMetrics.top + EDGE
     private val picture =
@@ -29,7 +30,7 @@ class Stamp(
             // It is mostly drawn much smaller.
             setHasMipMap(true)
         }
-    private val middle = paint.textSize * HALF_CAPITAL - top
+    private val middle = paint.textSize * half - top
 
     /** The middle of the letters comes to the zero point of this [matrix], which is changed. */
     fun draw(

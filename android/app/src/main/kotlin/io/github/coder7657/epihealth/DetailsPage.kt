@@ -1,0 +1,233 @@
+package io.github.coder7657.epihealth
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import io.github.coder7657.epihealth.core.Advice
+import io.github.coder7657.epihealth.core.Reading
+import io.github.coder7657.epihealth.core.Report
+import io.github.coder7657.epihealth.core.Source
+
+/** Longer lines are hard to read. */
+val READABLE = 512.dp
+
+/** The narrowest column that holds "Very high" and "Satisfactory" at the usual text size. */
+private val NUMBER_ROOM = 63.dp
+
+/** The page behind the button: the official advice, the four numbers, and the way to the sources. */
+@Composable
+fun DetailsPage(
+    shown: Shown,
+    look: Look,
+) = Column(
+    Modifier
+        .testTag("details")
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(look.margin, look.top, look.margin, look.bottom)
+        .widthIn(max = READABLE),
+) {
+    val isWarning = shown.day.severity != null || shown.day.heatWarning != null
+    // The page can be open for long. A new danger is said, and changes the colour of the page.
+    Text(shown.words.sentence, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.time)
+    BigTitle(
+        stringResource(if (isWarning) R.string.what_to_do else R.string.more),
+        look,
+        Modifier.semantics { heading() },
+    )
+    val advice = shown.state.report.allAdvice()
+    advice.forEach { AdviceRows(it, shown, look) }
+    if (isWarning && advice.isEmpty()) Text(stringResource(R.string.advice_missing), style = look.lead)
+    if (shown.state.access == Access.APPROXIMATE) PreciseLocation(shown, look)
+    Numbers(shown, look)
+    Column(Modifier.padding(top = 28.dp)) {
+        PageRow(
+            shown.paint,
+            { shown.tools.page = Page.SOURCES },
+        ) { Text(stringResource(R.string.sources), style = look.row) }
+    }
+}
+
+/** The advice of everything that holds now, the worst first, and each only once. */
+private fun Report.allAdvice(): List<Advice> =
+    (
+        affecting.map { it.zone.severity to it.zone.advice } +
+            conditions?.warnings.orEmpty().map { it.severity to it.advice }
+    ).sortedByDescending { it.first }
+        .mapNotNull { it.second }
+        .distinctBy { it.items to it.source.name }
+
+@Composable
+private fun AdviceRows(
+    advice: Advice,
+    shown: Shown,
+    look: Look,
+) = Column(Modifier.padding(top = 20.dp)) {
+    advice.intro?.let { Text(it, Modifier.padding(bottom = 12.dp), style = look.lead) }
+    advice.items.forEach { AdviceRow(it, advice.source, shown, look) }
+    Text(
+        stringResource(R.string.tap_for_words, shortName(advice.source)),
+        Modifier.padding(top = 4.dp),
+        style = look.source,
+    )
+}
+
+/** Our short title. A tap opens the sentence exactly as its source wrote it. */
+@Composable
+private fun AdviceRow(
+    words: String,
+    source: Source,
+    shown: Shown,
+    look: Look,
+) {
+    var isOpen by rememberSaveable(words) { mutableStateOf(false) }
+    val title = shortTitle(words)
+    PageRow(shown.paint, { isOpen = !isOpen }) {
+        Text(title ?: words, style = if (title == null) look.row else look.step)
+        if (isOpen && title != null) Text(words, Modifier.padding(top = 6.dp), style = look.lead)
+    }
+    if (isOpen) {
+        SourceLink(stringResource(R.string.open_source, foreign(source.name)), source, shown.actions, look)
+        source.checkedOn?.let {
+            Text(
+                stringResource(R.string.advice_checked, foreign(it)),
+                Modifier.padding(bottom = 12.dp),
+                style = look.source,
+            )
+        }
+    }
+}
+
+/** A line above it, and room for a finger. */
+@Composable
+fun PageRow(
+    paint: Paint,
+    onClick: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(Modifier.fillMaxWidth()) {
+    HorizontalDivider(thickness = 1.5.dp, color = paint.line)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 62.5.dp)
+            .padding(vertical = 11.dp),
+        Arrangement.Center,
+        content = content,
+    )
+}
+
+@Composable
+fun SourceLink(
+    text: String,
+    source: Source,
+    actions: Actions,
+    look: Look,
+) {
+    val url = source.url
+    if (url == null) {
+        Text(text, style = look.source)
+    } else {
+        Box(
+            Modifier.clickable(role = Role.Button) { actions.openLink(url) }.heightIn(min = 48.dp),
+            Alignment.CenterStart,
+        ) { Text(text, style = look.body.copy(textDecoration = TextDecoration.Underline)) }
+    }
+}
+
+@Composable
+private fun PreciseLocation(
+    shown: Shown,
+    look: Look,
+) = Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(12.dp)) {
+    Text(stringResource(R.string.approximate_note), style = look.lead)
+    if (shown.state.isBlocked) {
+        BigButton(R.string.open_app_settings, look, shown.paint, shown.actions.openAppSettings)
+    } else {
+        BigButton(R.string.allow_precise, look, shown.paint, shown.actions.askLocation)
+    }
+}
+
+private class Number(
+    val name: Int,
+    val value: String?,
+    val word: String?,
+)
+
+/** Four in a row, or fewer when the letters are large. */
+@Composable
+private fun Numbers(
+    shown: Shown,
+    look: Look,
+) = Column(Modifier.padding(top = 20.dp)) {
+    val readings = shown.readings
+    val isHeatDay = shown.day.heatWarning != null
+    val numbers =
+        listOf(
+            number(R.string.heat_now, readings.heat, { degrees(it) }) { it.word(isHeatDay) },
+            number(R.string.highest, readings.highest, { degrees(it) }) { it.word(isHeatDay) },
+            number(R.string.sun_now, readings.sun, { number(it.toDouble(), 0) }) { it.word() },
+            number(R.string.air_now, readings.air, { number(it.toDouble(), 0) }) { it.word() },
+        )
+    HorizontalDivider(thickness = 2.dp, color = shown.paint.line)
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.padding(top = 16.dp).testTag("numbers")) {
+        val columns = listOf(4, 2, 1).first { it == 1 || (maxWidth - 12.dp * (it - 1)) / it >= NUMBER_ROOM * fontScale }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            numbers.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { NumberColumn(it, look, Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <N, W> number(
+    name: Int,
+    reading: Reading<N, W>?,
+    value: @Composable (N) -> String,
+    word: @Composable (W) -> String,
+) = Number(name, reading?.let { value(it.value) }, reading?.let { word(it.word) })
+
+@Composable
+private fun NumberColumn(
+    number: Number,
+    look: Look,
+    modifier: Modifier,
+) = Column(modifier.semantics(mergeDescendants = true) {}) {
+    Text(stringResource(number.name), style = look.numberName)
+    Text(number.value ?: "\u2013", softWrap = false, style = look.number)
+    Text(number.word ?: stringResource(R.string.not_known), style = look.numberWord)
+}

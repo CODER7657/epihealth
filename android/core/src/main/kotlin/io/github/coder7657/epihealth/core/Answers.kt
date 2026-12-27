@@ -79,6 +79,7 @@ enum class HeatLevel { DANGER, CAUTION, BELOW, UNKNOWN }
 data class HeatHour(
     val at: Instant,
     val level: HeatLevel,
+    val temperatureC: Double? = null,
 )
 
 data class Weather(

@@ -1,15 +1,9 @@
 package io.github.coder7657.epihealth
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -18,22 +12,41 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextMotion
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.coder7657.epihealth.core.DayView
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Severity
 
-/** A background and the text on it. */
+val INK = Color(0xFF1F1615)
+val PAPER = Color(0xFFFBF5E9)
+private val BRASS = Color(0xFFC79A4B)
+private val LIGHT = Color(0xFFFFF6E6)
+private val CREAM = Color(0xFFFFFCF2)
+
+/** WCAG asks for 4.5 to 1. The page is a little lighter behind the dial, and there it must still be enough. */
+private const val CONTRAST = 5.3f
+
+/** The colours of the whole page. */
+@Immutable
 data class Paint(
     val back: Color,
     val text: Color,
-)
+) {
+    /** The middle of the page, behind the dial. */
+    val glow = mix(back, LIGHT, if (text == INK) 0.26f else 0.1f)
 
-val INK = Color(0xFF1F1615)
-val PAPER = Color(0xFFFBF5E9)
+    /** The thin lines between rows. */
+    val line = if (text == INK) INK.copy(alpha = 0.42f) else BRASS
+    val onText = if (text == INK) PAPER else INK
+}
 
-/** What the colour of the whole screen says. */
+/** What the colour of the page says. */
 enum class Mood(
     val day: Color,
     val night: Color,
@@ -53,87 +66,129 @@ val DayView.mood
             else -> Mood.CALM
         }
 
-/** WCAG asks for 4.5 to 1. More is easier to read in bright sun. */
-private const val CONTRAST = 6f
-
 fun contrast(
     a: Color,
     b: Color,
 ) = (maxOf(a.luminance(), b.luminance()) + 0.05f) / (minOf(a.luminance(), b.luminance()) + 0.05f)
 
+/** Compose mixes in another colour space, which gives other colours than the design. */
+fun mix(
+    from: Color,
+    to: Color,
+    share: Float,
+) = Color(
+    from.red + (to.red - from.red) * share,
+    from.green + (to.green - from.green) * share,
+    from.blue + (to.blue - from.blue) * share,
+)
+
 /** The colour at some moment between day (0) and night (1), moved until its text is easy to read. */
 fun Mood.paint(darkness: Float): Paint {
-    var back = lerp(day, night, darkness)
+    var back = mix(day, night, darkness)
     val text = if (contrast(back, INK) >= contrast(back, PAPER)) INK else PAPER
-    val away = if (text == INK) Color.White else Color.Black
-    while (contrast(back, text) < CONTRAST) back = lerp(back, away, 0.05f)
+    while (contrast(back, text) < CONTRAST) {
+        back = if (text == INK) mix(back, CREAM, 0.05f) else mix(back, Color.Black, 0.06f)
+    }
     return Paint(back, text)
 }
 
-internal val LIGHT_COLOURS =
-    lightColorScheme(
-        primary = Color(0xFF1D5468),
-        onPrimary = Color.White,
-        background = Color(0xFFF3EEE3),
-        onBackground = INK,
-        surface = Color(0xFFFFFBF3),
-        onSurface = INK,
-        onSurfaceVariant = Color(0xFF5C504B),
-        outlineVariant = Color(0xFFDDD4C4),
-    )
-
-internal val DARK_COLOURS =
-    darkColorScheme(
-        primary = Color(0xFF9CC9D6),
-        onPrimary = Color(0xFF07313D),
-        background = Color(0xFF14161C),
-        onBackground = Color(0xFFF1EADC),
-        surface = Color(0xFF1F222B),
-        onSurface = Color(0xFFF1EADC),
-        onSurfaceVariant = Color(0xFFB9B2A6),
-        outlineVariant = Color(0xFF383C47),
-    )
-
 @OptIn(ExperimentalTextApi::class)
-private fun archivo(weight: FontWeight) =
-    Font(R.font.archivo, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+private fun archivo(weight: Int) =
+    FontFamily(
+        FontWeight(weight).let {
+            Font(R.font.archivo, it, variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+        },
+    )
 
-private val ARCHIVO =
-    FontFamily(archivo(FontWeight.Medium), archivo(FontWeight.SemiBold), archivo(FontWeight.Bold))
+private fun text(
+    size: Float,
+    line: Float,
+    weight: Int = 520,
+    spacing: TextUnit = (-0.1).sp,
+) = TextStyle(
+    fontFamily = archivo(weight),
+    fontWeight = FontWeight(weight),
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = spacing,
+    // Letters keep their exact width. Otherwise Android rounds each one to a whole pixel.
+    textMotion = TextMotion.Animated,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+)
 
-private fun TextStyle.archivo(
-    weight: FontWeight = FontWeight.Medium,
-    spacing: Float = 0f,
-) = copy(fontFamily = ARCHIVO, fontWeight = weight, letterSpacing = spacing.sp)
+/** The large words are big already. With very large text they grow less, so that a word still fits on a line. */
+private const val MOST_TITLE_SCALE = 1.25f
 
-private val TYPE =
-    Typography().run {
-        copy(
-            displayMedium =
-                displayMedium
-                    .archivo(
-                        FontWeight.Bold,
-                        -1.2f,
-                    ).copy(fontSize = 52.sp, lineHeight = 54.sp, lineBreak = LineBreak.Heading),
-            displaySmall =
-                displaySmall
-                    .archivo(
-                        FontWeight.Bold,
-                        -1f,
-                    ).copy(fontSize = 42.sp, lineHeight = 44.sp, lineBreak = LineBreak.Heading),
-            headlineSmall = headlineSmall.archivo(FontWeight.Bold),
-            titleLarge = titleLarge.archivo(FontWeight.Bold),
-            titleMedium = titleMedium.archivo(FontWeight.Bold),
-            bodyLarge = bodyLarge.archivo(),
-            bodyMedium = bodyMedium.archivo(),
-            bodySmall = bodySmall.archivo(),
-            labelLarge = labelLarge.archivo(FontWeight.SemiBold),
-        )
-    }
+/** All sizes of a page, from the design. */
+@Immutable
+class Look(
+    width: Dp,
+    fontScale: Float,
+    val isWide: Boolean,
+    isLarge: Boolean,
+) {
+    private val isTablet = isLarge && !isWide
+    val margin =
+        if (isTablet) {
+            72.dp
+        } else if (isLarge) {
+            48.dp
+        } else {
+            24.dp
+        }
+    val top =
+        if (isTablet) {
+            56.dp
+        } else if (isLarge) {
+            40.dp
+        } else {
+            28.dp
+        }
+    val bottom =
+        if (isTablet) {
+            48.dp
+        } else if (isLarge) {
+            40.dp
+        } else {
+            24.dp
+        }
 
-private val SHAPES =
-    Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp))
+    private val titleSize =
+        when {
+            isTablet -> 76f
+            isLarge -> 64f
+            isWide -> 40f
+            else -> (width.value * 0.132f).coerceIn(40f, 60f)
+        } * minOf(fontScale, MOST_TITLE_SCALE) / fontScale
+
+    val title =
+        // Android rounds the height of a line up to a full pixel, which adds up to more than the design has.
+        text(titleSize, titleSize * 0.99f, 680, (-0.028).em).copy(lineBreak = LineBreak.Heading)
+    val time = if (isTablet) text(22f, 30f, 600) else text(18f, 24f, 600)
+    val lead = if (isTablet) text(22f, 30f, 560) else text(17f, 23.8f, 560)
+    val source = if (isTablet) text(16f, 18f) else text(13f, 18f)
+    val line = if (isTablet) text(28f, 36f, 640) else text(if (isLarge) 24f else 20f, 28f, 640)
+    val hint = text(15f, 20f)
+    val button = text(if (isTablet) 21f else 18f, 24f, 600)
+    val buttonHeight = if (isTablet) 64.dp else 56.dp
+
+    val step = text(22f, 28f, 640, (-0.01).em)
+    val row = text(17f, 23.8f, 640)
+    val body = text(15f, 21f)
+    val section = text(24f, 28f, 680, (-0.02).em)
+    val numberName = text(13f, 16f, 560)
+    val number =
+        (
+            if (isLarge &&
+                isWide
+            ) {
+                36f
+            } else {
+                (width.value * 0.08f).coerceIn(27f, 34f)
+            }
+        ).let { text(it, it * 1.2f, 680, (-0.03).em) }
+    val numberWord = text(14f, 17f, 660)
+}
 
 @Composable
-fun EpiHealthTheme(content: @Composable () -> Unit) =
-    MaterialTheme(if (isSystemInDarkTheme()) DARK_COLOURS else LIGHT_COLOURS, SHAPES, TYPE, content)
+fun EpiHealthTheme(content: @Composable () -> Unit) = MaterialTheme(content = content)

@@ -13,7 +13,6 @@ import androidx.core.text.BidiFormatter
 import androidx.core.text.layoutDirection
 import io.github.coder7657.epihealth.core.CITY_TIME
 import io.github.coder7657.epihealth.core.Gap
-import io.github.coder7657.epihealth.core.Severity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -46,16 +45,6 @@ fun Gap.words() =
         Gap.AIR_INCOMPLETE -> R.string.gap_air_incomplete
         Gap.SERVER_UNSURE -> R.string.gap_server_unsure
     }
-
-/** For example "Danger: Heat". */
-@Composable
-fun tag(
-    severity: Severity,
-    hazard: String,
-): String {
-    val level = if (severity == Severity.DANGER) R.string.severity_danger else R.string.severity_caution
-    return stringResource(R.string.severity_and_hazard, stringResource(level), hazardName(hazard))
-}
 
 /** For example "Heat. Hot market". */
 @Composable
@@ -131,6 +120,10 @@ fun number(
         .getInstance(locale())
         .apply { maximumFractionDigits = decimals }
         .format(value)
+
+/** For example "44.2°". A sum of rounding can end at "-0", which nobody writes. */
+@Composable
+fun degrees(value: Double): String = stringResource(R.string.degrees, number(Math.round(value * 10) / 10.0 + 0.0))
 
 /** The distance to a danger is rounded down, and an accuracy is rounded up, so neither sounds safer than it is. */
 @Composable

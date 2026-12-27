@@ -12,11 +12,8 @@
     <string name="heading_caution">Take care here</string>
     <string name="heading_maybe_danger">You may be in a danger zone</string>
     <string name="heading_maybe_caution">You may be in a warning zone</string>
-    <string name="heading_cant_check">We can\'t check everything right now</string>
-    <string name="heading_checking">Checking\u2026</string>
-    <string name="heading_ask_location">Check where you are</string>
     <!-- %1$s is the name of a city -->
-    <string name="heading_not_covered">We don\'t cover this place yet, only %1$s</string>
+    <string name="heading_not_covered">We don’t cover this place yet, only %1$s</string>
 
     <!-- %1$s is a time, for example 2:05 pm -->
     <string name="now_at">Now, %1$s</string>
@@ -27,7 +24,6 @@
     <string name="heat_danger">Heat danger</string>
     <string name="heat_caution">Take care, hot</string>
     <string name="heat_cooler">Cooler</string>
-    <string name="no_warnings">No warnings</string>
     <string name="no_heat_warning">No heat warning</string>
     <string name="air_danger">Dangerous air</string>
     <string name="air_caution">Bad air</string>
@@ -38,35 +34,31 @@
     <string name="today">today</string>
     <string name="tonight">tonight</string>
     <string name="right_now">right now</string>
-    <string name="cant_check_hour">We can\'t check this hour</string>
 
     <!-- Under the large words -->
     <string name="could_be_dangerous">It could still be dangerous outside.</string>
     <string name="still_heat_warning">Today still has a heat warning.</string>
     <string name="also_heat_warning">Today also has a heat warning.</string>
     <string name="also_bad_air">The air is bad too.</string>
-    <string name="only_forecast">This is only the heat forecast. Air and danger zones can still change.</string>
 
     <!-- The dial -->
     <string name="dial_name">Time of day</string>
     <string name="turn_dial">Turn the dial to see later</string>
     <string name="back_to_now">Back to now</string>
-    <string name="wipe_glass">You can also wipe the glass.</string>
     <string name="am">am</string>
     <string name="pm">pm</string>
 
     <string name="try_again">Try again</string>
     <string name="trying">Trying\u2026</string>
-    <string name="show_status">Go to the top</string>
 
     <!-- Why the app can't say that there are no warnings -->
     <string name="gap_location_not_allowed">The app is not allowed to use your location.</string>
     <string name="gap_location_off">Location is switched off on this phone.</string>
-    <string name="gap_location_not_found">Your phone can\'t find its location.</string>
+    <string name="gap_location_not_found">Your phone can’t find its location.</string>
     <string name="gap_location_old">Your location is old. You may have moved.</string>
     <string name="gap_location_test">Your location comes from a test app and may not be real.</string>
     <string name="gap_city_not_loaded">The covered area could not be loaded.</string>
-    <string name="gap_zones_not_loaded">Official danger zones could not be loaded. The app doesn\'t keep zones that you saw before it was closed.</string>
+    <string name="gap_zones_not_loaded">Official danger zones could not be loaded. The app doesn’t keep zones that you saw before it was closed.</string>
     <string name="gap_zones_old">The danger zones may be out of date.</string>
     <string name="gap_zones_unreadable">Not every danger zone could be read.</string>
     <string name="gap_conditions_not_loaded">Weather and air data could not be loaded.</string>
@@ -87,7 +79,6 @@
     <string name="open_app_settings">Open app settings</string>
     <string name="open_location_settings">Open location settings</string>
     <string name="privacy_note">Your exact location stays on this phone. Only a rough area, about 11 km wide, is sent to get the weather.</string>
-    <string name="approximate_note">You allowed only an approximate location, so the app often can\'t tell if you are inside a zone.</string>
     <!-- %1$s is a distance, like 20 m -->
     <string name="accuracy">Location accuracy: about %1$s</string>
     <!-- %1$s is a number -->
@@ -101,8 +92,6 @@
     <string name="hazard_air">Air pollution</string>
     <string name="hazard_uv">Strong sun</string>
     <string name="hazard_mosquito">Mosquito disease</string>
-    <!-- For example "Danger: Heat" -->
-    <string name="severity_and_hazard">%1$s: %2$s</string>
     <!-- For example "Heat. Hot market" -->
     <string name="hazard_and_title">%1$s. %2$s</string>
     <string name="zone_maybe">You may be inside this zone, because your location is not exact or you may be moving.</string>
@@ -113,35 +102,96 @@
     <string name="zone_starts">Starts %1$s, until %2$s</string>
     <!-- %1$s is a distance, like 1.2 km -->
     <string name="zone_outside">You are outside, about %1$s from its edge.</string>
-    <string name="zone_not_checked">Not checked, because we don\'t know exactly where you are.</string>
+    <string name="zone_not_checked">Not checked, because we don’t know exactly where you are.</string>
     <string name="other_zones">Other open zones</string>
     <string name="later_zones">Zones that start later</string>
-    <!-- %1$s is the name of an official source -->
-    <string name="advice_from">Advice from %1$s</string>
     <!-- %1$s is a date -->
     <string name="advice_checked">Checked %1$s</string>
     <string name="advice_missing">No advice is shown, because its official source is missing.</string>
     <string name="cant_open_link">No app on this phone can open this link.</string>
 
-    <string name="kept_zone">From an earlier list. The newest data about this zone can\'t be read, so it may have changed.</string>
+    <string name="kept_zone">From an earlier list. The newest data about this zone can’t be read, so it may have changed.</string>
     <string name="kept_warning">From earlier data. The newest data is not complete, so this may be over.</string>
 
     <!-- Weather and air -->
-    <string name="conditions_here">Weather and air in your area</string>
-    <!-- %1$s is the name of a city -->
-    <string name="conditions_city">Weather and air in the middle of %1$s, not where you are</string>
-    <string name="temperature_highest">Highest today</string>
-    <string name="uv_index">UV index</string>
-    <!-- %1$s is a temperature -->
-    <string name="celsius">%1$s °C</string>
     <string name="not_known">Not known</string>
-    <string name="air_index">Air index</string>
-    <!-- For example "120, Moderate" -->
-    <string name="air_index_value">%1$s, %2$s</string>
-    <string name="air_no_index">No overall index</string>
     <string name="air_estimate">Model estimate, not an official CPCB reading.</string>
     <!-- %1$s is a date and time, %2$s the name of a source -->
     <string name="data_from">Data for %1$s, from %2$s</string>
     <string name="data_source">From %1$s</string>
     <string name="old_data">Old data.</string>
+
+    <!-- Before the first answer. The large words have two lines. -->
+    <string name="welcome">Welcome</string>
+    <string name="ask_title">Is it safe</string>
+    <string name="ask_title_end">outside?</string>
+    <string name="ask_lead">We need your place to check the heat and air around you.</string>
+    <string name="checking">Checking</string>
+    <string name="checking_end">the heat…</string>
+    <string name="checking_lead">Looking up your area.</string>
+    <string name="cant_check">We can’t check</string>
+    <string name="cant_check_heat">the heat</string>
+    <string name="cant_check_all">everything</string>
+    <string name="cant_check_everything">We can’t check everything.</string>
+    <string name="wipe_glass">Wipe the glass to try again.</string>
+    <string name="no_data_for_hour">We have no heat data for this hour.</string>
+    <string name="checked_with_forecast">Checked with today’s forecast.</string>
+
+    <!-- The one button -->
+    <string name="what_to_do">What to do</string>
+    <string name="more">More</string>
+
+    <!-- The line under the dial. %1$s is a temperature like 44.2°, %2$s a time -->
+    <string name="line_heat_now">%1$s now</string>
+    <string name="line_heat_at">%1$s at %2$s</string>
+    <string name="line_heat_unknown">Heat not known</string>
+    <string name="line_air_unknown">Air not known</string>
+    <string name="line_air_good">Air good</string>
+    <string name="line_air_satisfactory">Air satisfactory</string>
+    <string name="line_air_moderate">Air moderate</string>
+    <string name="line_air_poor">Air poor</string>
+    <string name="line_air_very_poor">Air very poor</string>
+    <string name="line_air_severe">Air severe</string>
+
+    <!-- Our short titles for the official advice of the Health Ministry -->
+    <string name="health_ministry">Health Ministry, India</string>
+    <string name="do_drink">Drink water</string>
+    <string name="do_ors">Drink ORS or home drinks</string>
+    <string name="do_fruit">Eat fruit with a lot of water</string>
+    <string name="do_wear">Wear thin, loose cotton</string>
+    <string name="do_go_out">Go out when it is cooler</string>
+    <!-- %1$s is a source, for example Health Ministry, India -->
+    <string name="tap_for_words">%1$s. Tap a line to read its full words.</string>
+    <!-- %1$s is the full name of a source -->
+    <string name="open_source">Open the source: %1$s</string>
+
+    <!-- The four numbers, and official words for them -->
+    <string name="heat_now">Heat now</string>
+    <string name="highest">Highest</string>
+    <string name="sun_now">Sun now</string>
+    <string name="air_now">Air now</string>
+    <string name="no_warning">No warning</string>
+    <string name="sun_low">Low</string>
+    <string name="sun_moderate">Moderate</string>
+    <string name="sun_high">High</string>
+    <string name="sun_very_high">Very high</string>
+    <string name="sun_extreme">Extreme</string>
+    <string name="air_good">Good</string>
+    <string name="air_satisfactory">Satisfactory</string>
+    <string name="air_moderate">Moderate</string>
+    <string name="air_poor">Poor</string>
+    <string name="air_very_poor">Very poor</string>
+    <string name="air_severe">Severe</string>
+    <!-- %1$s is a number -->
+    <string name="degrees">%1$s°</string>
+
+    <!-- Sources and safety -->
+    <string name="sources">Sources and safety</string>
+    <string name="about_app">About this app</string>
+    <string name="your_place">Your place</string>
+    <string name="not_checked">What we can’t check</string>
+    <string name="zones_here">Danger zones here</string>
+    <string name="where_numbers_from">Where the numbers come from</string>
+    <string name="uv_note">The sun number is the UV index, with the words of the World Health Organization.</string>
+    <string name="approximate_note">You allowed only an approximate location, so the app often can’t tell if you are inside a zone.</string>
 </resources>

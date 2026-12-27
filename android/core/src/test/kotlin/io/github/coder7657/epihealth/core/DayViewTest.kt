@@ -199,10 +199,35 @@ class DayViewTest {
     }
 
     @Test
-    fun `an hour is over at its last second, not before`() {
-        assertEquals(Band.DANGER, known("16:59").day().bands[16])
-        assertEquals(Band.PAST, known("17:00").day().bands[16])
-        assertEquals(17, known("17:00").day().bands.count { it == Band.PAST })
+    fun `hours that are over keep the heat they had`() {
+        assertEquals(known("00:00").day().bands, known("23:00").day().bands)
+        assertEquals(Band.DANGER, known("17:00").day().bands[16])
+    }
+
+    @Test
+    fun `an hour that is over and has no data isn't shown as calm`() {
+        val bands = known("10:30", hours { HeatLevel.BELOW }.drop(9), emptyList()).day().bands
+        assertEquals(List(9) { Band.UNKNOWN }, bands.take(9))
+        assertEquals(Band.BELOW, bands[9])
+    }
+
+    @Test
+    fun `bad air of now says nothing about hours that are over`() {
+        val bands =
+            known(
+                "10:30",
+                hours {
+                    HeatLevel.BELOW
+                },
+                listOf(Warning("air", Severity.DANGER, "Bad air", drink)),
+            ).day().bands
+        assertEquals(List(10) { Band.BELOW }, bands.take(10))
+        assertEquals(List(14) { Band.DANGER }, bands.drop(10))
+    }
+
+    @Test
+    fun `the dial doesn't turn for hours that are over`() {
+        assertFalse(known("20:30", hours(::hotDay).take(20), emptyList()).day().canTurn)
     }
 
     @Test
@@ -237,10 +262,10 @@ class DayViewTest {
     }
 
     @Test
-    fun `no warnings is said only about now, and only by the whole day`() {
+    fun `no heat warning lasts for the rest of the day, and has no advice`() {
         val calm = known("14:00", hours { HeatLevel.BELOW }, emptyList())
-        assertEquals(Headline.NoWarnings, calm.day().headline)
-        assertEquals(Headline.NoHeatLater, calm.day("20:00").headline)
+        assertEquals(Headline.NoHeat(null), calm.day().headline)
+        assertEquals(Headline.NoHeat(null), calm.day("20:00").headline)
         assertNull(calm.day().advice)
     }
 
@@ -250,7 +275,7 @@ class DayViewTest {
         assertEquals(Headline.Heat(Severity.DANGER, null), hot.headline)
         assertFalse(hot.canTurn)
         val calm = noHours(emptyList())
-        assertEquals(Headline.NoWarnings, calm.day().headline)
+        assertEquals(Headline.NoHeat(null), calm.day().headline)
         assertEquals(Overlay.NONE, calm.day().overlay)
         assertEquals(Headline.CantCheck, calm.day("20:00").headline)
         assertEquals(Overlay.FOG, calm.day("20:00").overlay)
@@ -268,6 +293,8 @@ class DayViewTest {
         )
         val calm = known("13:00", hours { if (it == 15) HeatLevel.UNKNOWN else HeatLevel.BELOW }, emptyList())
         assertEquals(Headline.CantCheck, calm.day("15:30").headline)
+        assertEquals("nothing is promised about it", Headline.NoHeat(clock("15:00")), calm.day().headline)
+        assertEquals(Headline.CantCheck, known("15:10", hours { HeatLevel.UNKNOWN }, emptyList()).day().headline)
     }
 
     @Test
@@ -307,11 +334,17 @@ class DayViewTest {
     @Test
     fun `a zone that starts later counts from its start to its end`() {
         val day = known("08:00", hours { HeatLevel.BELOW }, emptyList(), listOf(zoneAt("15:00", "16:00")))
-        assertEquals(Headline.NoWarnings, day.day().headline)
+        assertEquals("a calm answer ends where the zone begins", Headline.NoHeat(clock("15:00")), day.day().headline)
         assertNull(day.day("14:55").zone())
         assertEquals("15:00-16:00", day.day("15:00").zone())
         assertEquals("15:00-16:00", day.day("15:55").zone())
         assertNull(day.day("16:00").zone())
+    }
+
+    @Test
+    fun `cooler ends where a zone begins`() {
+        val day = known("18:30", zones = listOf(zoneAt("21:15", "22:00")))
+        assertEquals(Headline.Cooler(clock("21:00")), day.day().headline)
     }
 
     @Test
@@ -327,8 +360,8 @@ class DayViewTest {
     fun `a zone somewhere else never counts`() {
         val away = listOf(zoneAt("07:00", "20:00", west = 72.7), zoneAt("15:00", "16:00", west = 72.7))
         val day = known("08:00", hours { HeatLevel.BELOW }, emptyList(), away)
-        assertEquals(Headline.NoWarnings, day.day().headline)
-        assertEquals(Headline.NoHeatLater, day.day("15:30").headline)
+        assertEquals(Headline.NoHeat(null), day.day().headline)
+        assertEquals(Headline.NoHeat(null), day.day("15:30").headline)
     }
 
     @Test
@@ -351,7 +384,7 @@ class DayViewTest {
         val dust = Warning("dust", Severity.CAUTION, "Dust", null)
         val below = hours { HeatLevel.BELOW }
         assertEquals(Headline.Warned(sun), known("12:00", below, listOf(sun)).day().headline)
-        assertEquals(Headline.NoHeatLater, known("12:00", below, listOf(sun)).day("20:00").headline)
+        assertEquals(Headline.NoHeat(null), known("12:00", below, listOf(sun)).day("20:00").headline)
         assertEquals(Headline.Warned(dust), known("12:00", below, listOf(dust)).day("20:00").headline)
     }
 
@@ -423,13 +456,13 @@ class DayViewTest {
                     for (chosen in listOf(null) + (8..23).map { clock("%02d:30".format(it)) }) {
                         val day = report.dayAt(chosen)
                         mixes++
-                        val calm = setOf(Headline.NoWarnings, Headline.NoHeatLater)
-                        val isCalm = day.headline in calm || day.headline is Headline.Cooler
+                        val isFine = day.headline is Headline.NoHeat
+                        val isCalm = isFine || day.headline is Headline.Cooler
                         if (report.gaps.isNotEmpty()) {
                             assertFalse(isCalm)
                             assertFalse(Band.BELOW in day.bands)
                         }
-                        assertFalse(day.headline in calm && day.heatWarning != null)
+                        assertFalse(isFine && day.heatWarning != null)
                         assertEquals(day.severity == null && !isCalm, day.overlay == Overlay.FOG)
                         val isNow = chosen == null || !day.isLater
                         if (isNow && report.heading.severity != null && day.headline !is Headline.Cooler) {

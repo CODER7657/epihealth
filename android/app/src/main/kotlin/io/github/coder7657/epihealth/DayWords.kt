@@ -4,58 +4,72 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
+import io.github.coder7657.epihealth.core.Advice
 import io.github.coder7657.epihealth.core.DayView
+import io.github.coder7657.epihealth.core.Gap
 import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Position
 import io.github.coder7657.epihealth.core.Severity
-import io.github.coder7657.epihealth.core.Warning
 import java.time.Instant
 
 /** From this hour on, the rest of the day is called tonight. */
 private const val EVENING = 17
 
-/** Everything that the large part of the screen says. */
+/** With only these gaps the heat itself could still be checked. */
+private val NOT_ABOUT_HEAT =
+    setOf(
+        Gap.ZONES_NOT_LOADED,
+        Gap.ZONES_OLD,
+        Gap.ZONES_UNREADABLE,
+        Gap.AIR_MISSING,
+        Gap.AIR_OLD,
+        Gap.AIR_INCOMPLETE,
+        Gap.WARNINGS_UNREADABLE,
+    )
+
+/** Everything that the top of the page says. */
 @Immutable
 data class DayWords(
     val time: String,
     val title: String,
     /** The second large line, for example "until 5 pm". */
     val titleEnd: String?,
-    val lines: List<String>,
-    /** The first official advice, word for word. The details below show all of it. */
-    val advice: String?,
+    /** One short text. Official advice in it is word for word. */
+    val lead: String,
+    /** Who wrote the advice. */
     val source: String?,
     /** For a screen reader. Without the clock, because that would be read aloud every few minutes. */
     val spoken: String,
-)
-
-@Composable
-fun ScreenState.words(day: DayView): DayWords {
-    val (title, end) = day.title(cityName.orEmpty())
-    val lines = lines(day)
-    val advice = day.advice?.items?.firstOrNull()
-    val source =
-        day.advice
-            ?.takeIf {
-                advice != null
-            }?.let { stringResource(R.string.advice_from, foreign(it.source.name)) }
-    val clock = day.at?.let { clock(it) }
-    val time =
-        when {
-            clock == null -> stringResource(R.string.now)
-            day.isLater -> stringResource(R.string.later_at, clock)
-            else -> stringResource(R.string.now_at, clock)
-        }
-    val sentence = listOfNotNull(title, end).joinToString(" ")
-    val spoken =
-        listOf(if (day.isLater) time else stringResource(R.string.now), sentence) + lines +
-            listOfNotNull(advice, source)
-    return DayWords(time, title, end, lines, advice, source, spoken.joinToString(" ") { it.trimEnd('.') + "." })
+) {
+    val sentence get() = listOfNotNull(title, titleEnd).joinToString(" ")
 }
 
 @Composable
-private fun DayView.title(cityName: String): Pair<String, String?> =
+fun ScreenState.words(day: DayView): DayWords {
+    val (title, end) = day.title(cityName.orEmpty(), report.gaps)
+    val lead = lead(day)
+    val source = day.advice?.takeIf { day.severity != null }?.let { shortName(it.source) }
+    val clock = day.at?.let { clock(it) }
+    val time =
+        when {
+            day.headline == Headline.AskLocation -> stringResource(R.string.welcome)
+            clock == null || day.headline == Headline.Checking -> stringResource(R.string.now)
+            day.isLater -> stringResource(R.string.later_at, clock)
+            else -> stringResource(R.string.now_at, clock)
+        }
+    val first = if (day.isLater || day.headline == Headline.AskLocation) time else stringResource(R.string.now)
+    val spoken =
+        listOfNotNull(first, listOfNotNull(title, end).joinToString(" "), lead.replace('\n', ' '), source)
+            .joinToString(" ") { if (it.last() in ".?") it else "$it." }
+    return DayWords(time, title, end, lead, source, spoken)
+}
+
+@Composable
+private fun DayView.title(
+    cityName: String,
+    gaps: List<Gap>,
+): Pair<String, String?> =
     when (val it = headline) {
         is Headline.InZone -> {
             stringResource(zoneTitle(it.zone.zone.severity, it.zone.position == Position.INSIDE)) to null
@@ -75,20 +89,16 @@ private fun DayView.title(cityName: String): Pair<String, String?> =
             stringResource(title) to stringResource(if (isLater) R.string.today else R.string.right_now)
         }
 
-        Headline.NoWarnings -> {
-            stringResource(R.string.no_warnings) to stringResource(R.string.right_now)
-        }
-
-        Headline.NoHeatLater -> {
-            stringResource(R.string.no_heat_warning) to restOfDay(null)
+        is Headline.NoHeat -> {
+            stringResource(R.string.no_heat_warning) to restOfDay(it.until)
         }
 
         Headline.AskLocation -> {
-            stringResource(R.string.heading_ask_location) to null
+            stringResource(R.string.ask_title) to stringResource(R.string.ask_title_end)
         }
 
         Headline.Checking -> {
-            stringResource(R.string.heading_checking) to null
+            stringResource(R.string.checking) to stringResource(R.string.checking_end)
         }
 
         Headline.NotCovered -> {
@@ -96,7 +106,9 @@ private fun DayView.title(cityName: String): Pair<String, String?> =
         }
 
         Headline.CantCheck -> {
-            stringResource(if (isLater) R.string.cant_check_hour else R.string.heading_cant_check) to null
+            val isHeatKnown = !isLater && gaps.isNotEmpty() && gaps.all { it in NOT_ABOUT_HEAT }
+            stringResource(R.string.cant_check) to
+                stringResource(if (isHeatKnown) R.string.cant_check_all else R.string.cant_check_heat)
         }
     }
 
@@ -131,31 +143,71 @@ private fun DayView.restOfDay(until: Instant?): String =
     }
 
 @Composable
-private fun ScreenState.lines(day: DayView): List<String> =
-    buildList {
-        val headline = day.headline
-        val hazard =
-            when (headline) {
-                is Headline.InZone -> headline.zone.zone.hazard
-                is Headline.Heat, is Headline.Cooler -> "heat"
-                is Headline.Warned -> headline.warning.hazard
-                else -> null
-            }
-        val about =
-            when (headline) {
-                is Headline.InZone -> about(headline.zone.zone.hazard, headline.zone.zone.title)
-                is Headline.Warned -> headline.warning.about()
-                is Headline.Cooler -> stringResource(R.string.still_heat_warning)
-                Headline.NoHeatLater -> stringResource(R.string.only_forecast)
-                Headline.CantCheck -> stringResource(R.string.could_be_dangerous)
-                else -> null
-            }
-        about?.let { add(it) }
-        if (day.overlay == Overlay.SMOKE && hazard != "air") add(stringResource(R.string.also_bad_air))
-        if (day.heatWarning != null && hazard != "heat") add(stringResource(R.string.also_heat_warning))
-        report.gaps.forEach { add(stringResource(it.words())) }
+private fun ScreenState.lead(day: DayView): String =
+    when (day.headline) {
+        Headline.AskLocation -> {
+            stringResource(R.string.ask_lead)
+        }
+
+        Headline.Checking -> {
+            stringResource(R.string.checking_lead)
+        }
+
+        is Headline.NoHeat -> {
+            stringResource(R.string.checked_with_forecast)
+        }
+
+        is Headline.Cooler -> {
+            stringResource(R.string.still_heat_warning)
+        }
+
+        Headline.NotCovered -> {
+            stringResource(R.string.could_be_dangerous)
+        }
+
+        Headline.CantCheck -> {
+            stringResource(R.string.could_be_dangerous) + "\n" + stringResource(whyNot(day))
+        }
+
+        is Headline.InZone, is Headline.Heat, is Headline.Warned -> {
+            warningLead(day)
+        }
     }
 
-/** The large words name bad air and strong sun already. */
+/** What the person can do about it, or else the first reason. */
+private fun ScreenState.whyNot(day: DayView): Int =
+    when {
+        day.canWipe(report) -> R.string.wipe_glass
+        day.isLater || report.gaps.isEmpty() -> R.string.no_data_for_hour
+        else -> report.gaps.first().words()
+    }
+
+/** What else is wrong, and then the first advice in the words of its source. */
 @Composable
-private fun Warning.about() = if (hazard == "air" || hazard == "uv") foreign(title) else about(hazard, title)
+private fun ScreenState.warningLead(day: DayView): String {
+    val headline = day.headline
+    val hazard =
+        when (headline) {
+            is Headline.InZone -> headline.zone.zone.hazard
+            is Headline.Warned -> headline.warning.hazard
+            else -> "heat"
+        }
+    val parts =
+        buildList {
+            if (headline is Headline.InZone) add(about(hazard, headline.zone.zone.title) + ".")
+            // The large words name bad air and strong sun already.
+            if (headline is Headline.Warned && hazard !in setOf("air", "uv")) {
+                add(about(hazard, headline.warning.title) + ".")
+            }
+            if (day.overlay == Overlay.SMOKE && hazard != "air") add(stringResource(R.string.also_bad_air))
+            if (day.heatWarning != null && hazard != "heat") add(stringResource(R.string.also_heat_warning))
+            // Something worse could be missing then.
+            if (day.severity != Severity.DANGER && report.gaps.isNotEmpty()) {
+                add(stringResource(R.string.cant_check_everything))
+            }
+            add(day.advice?.first() ?: stringResource(R.string.advice_missing))
+        }
+    return parts.joinToString(" ")
+}
+
+private fun Advice.first() = listOfNotNull(intro, items.firstOrNull()).joinToString(" ")

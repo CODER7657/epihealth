@@ -5,6 +5,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import androidx.core.graphics.ColorUtils
 import io.github.coder7657.epihealth.core.Band
 import io.github.coder7657.epihealth.core.Ring
 import io.github.coder7657.epihealth.core.Run
@@ -26,13 +27,13 @@ class RingPainter(
 ) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val bandText = text(font, 700, 100f)
-    private val hourText = text(font, 680, 160f)
-    private val halfText = text(font, 600, 76f)
+    private val bandText = text(font, 700, BAND_SIZE)
+    private val hourText = text(font, 690, 196f)
+    private val halfText = text(font, 640, 100f)
     private val ink = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val numbers = List(12) { Stamp(if (it == 0) "12" else "$it", hourText) }
-    private val am = Stamp(words.am, halfText)
-    private val pm = Stamp(words.pm, halfText)
+    private val numbers = List(12) { Stamp(if (it == 0) "12" else "$it", hourText, 0.375f) }
+    private val am = Stamp(words.am, halfText, 0.334f)
+    private val pm = Stamp(words.pm, halfText, 0.334f)
     private val path = Path()
     private val matrix = Matrix()
     private val values = FloatArray(9)
@@ -47,7 +48,7 @@ class RingPainter(
         words.bands.values
             .flatMap { it.toList() }
             .toSet()
-            .associateWith { Stamp("$it", bandText) }
+            .associateWith { Stamp("$it", bandText, 0.375f) }
     private val lengths = letters.mapValues { it.value.sum() }
 
     private fun text(
@@ -83,7 +84,8 @@ class RingPainter(
         now: Double,
         isPaperText: Boolean,
     ) {
-        runs.forEach { drawRun(canvas, it, hour) }
+        fill.alpha = 255
+        runs.forEach { drawRun(canvas, it, hour, if (isPaperText) 230 else 255) }
         val colour = if (isPaperText) PAPER_COLOUR else INK_COLOUR
         for (quarter in 0 until 24 * 4) {
             val angle = (quarter / 4.0 - hour) * Ring.HOUR
@@ -95,8 +97,9 @@ class RingPainter(
         canvas: Canvas,
         run: Run,
         hour: Double,
+        alpha: Int,
     ) {
-        val colour = COLOURS[run.band] ?: return
+        val colour = ColorUtils.setAlphaComponent(COLOURS[run.band] ?: return, alpha)
         val from = maxOf((run.from - hour) * Ring.HOUR, -MAX)
         val to = minOf((run.to - hour) * Ring.HOUR, MAX)
         if (to <= from) return
@@ -104,16 +107,17 @@ class RingPainter(
         if (run.band == Band.UNKNOWN) hatch(canvas, run, hour)
         val word = words.bands[run.band] ?: return
         val widths = letters.getValue(run.band)
-        val length = lengths.getValue(run.band)
         val low = maxOf(from, -WORD_SPACE) + WORD_MARGIN
         val high = minOf(to, WORD_SPACE) - WORD_MARGIN
-        if (high - low < length) return
+        // Smaller letters are better than none, because colour alone doesn't tell everybody something.
+        val size = WORD_SIZES.firstOrNull { lengths.getValue(run.band) * it <= high - low } ?: return
+        val length = lengths.getValue(run.band) * size
         // In the middle of its hours, or as near to it as can be seen.
         var angle = (((run.from + run.to) / 2.0 - hour) * Ring.HOUR - length / 2).coerceIn(low, high - length)
         ink.color = if (run.band == Band.DANGER) PAPER_COLOUR else INK_COLOUR
         for (index in word.indices) {
-            val width = widths[index]
-            stamp(canvas, stamps.getValue(word[index]), angle + width / 2, BAND / 2, 1.25f)
+            val width = widths[index] * size
+            stamp(canvas, stamps.getValue(word[index]), angle + width / 2, BAND / 2, size, 1.25f)
             angle += width
         }
     }
@@ -146,17 +150,17 @@ class RingPainter(
                 isPast -> 82
                 isHour -> 255
                 else -> 128
-            }
+            } * minOf(1.0, (MAX - abs(angle)) / FADE)
         line.color = colour
-        line.alpha = alpha
-        line.strokeWidth = if (isHour) 5f else 3f
-        drawLine(canvas, angle, BAND + 0.03, angle, BAND + if (isHour) 0.12 else 0.08)
+        line.alpha = alpha.toInt()
+        line.strokeWidth = if (isHour) 4.6f else 3.1f
+        drawLine(canvas, angle, BAND + 0.03, angle, BAND + if (isHour) 0.08 else 0.055)
         if (!isHour) return
         val number = quarter / 4
         ink.color = colour
-        ink.alpha = alpha
-        stamp(canvas, numbers[number % 12], angle, 0.805, 1.45f)
-        stamp(canvas, if (number < 12) am else pm, angle, 0.525, 1.45f)
+        ink.alpha = alpha.toInt()
+        stamp(canvas, numbers[number % 12], angle, 0.79, 1f, 1.45f)
+        stamp(canvas, if (number < 12) am else pm, angle, 0.475, 1f, 1.45f)
     }
 
     private fun drawLine(
@@ -206,14 +210,15 @@ class RingPainter(
         stamp: Stamp,
         angle: Double,
         depth: Double,
+        size: Float,
         stretch: Float,
     ) {
         val x = Ring.x(angle, depth)
         val y = Ring.y(angle, depth)
-        values[Matrix.MSCALE_X] = ((Ring.x(angle + TINY, depth) - x) / (TINY * PER_RADIAN)).toFloat()
-        values[Matrix.MSKEW_Y] = ((Ring.y(angle + TINY, depth) - y) / (TINY * PER_RADIAN)).toFloat()
-        values[Matrix.MSKEW_X] = ((Ring.x(angle, depth - TINY) - x) / (TINY * PER_DEPTH)).toFloat() * stretch
-        values[Matrix.MSCALE_Y] = ((Ring.y(angle, depth - TINY) - y) / (TINY * PER_DEPTH)).toFloat() * stretch
+        values[Matrix.MSCALE_X] = ((Ring.x(angle + TINY, depth) - x) / (TINY * PER_RADIAN)).toFloat() * size
+        values[Matrix.MSKEW_Y] = ((Ring.y(angle + TINY, depth) - y) / (TINY * PER_RADIAN)).toFloat() * size
+        values[Matrix.MSKEW_X] = ((Ring.x(angle, depth - TINY) - x) / (TINY * PER_DEPTH)).toFloat() * size * stretch
+        values[Matrix.MSCALE_Y] = ((Ring.y(angle, depth - TINY) - y) / (TINY * PER_DEPTH)).toFloat() * size * stretch
         values[Matrix.MTRANS_X] = x.toFloat()
         values[Matrix.MTRANS_Y] = y.toFloat()
         values[Matrix.MPERSP_2] = 1f
@@ -223,12 +228,17 @@ class RingPainter(
 
     private companion object {
         /** How far to each side the ring is drawn, in radians. */
-        const val MAX = 1.0
+        const val MAX = 1.5
+
+        /** The hours get paler over this much at both ends. */
+        const val FADE = 0.25
 
         /** The outer part of the ring, which carries the colour and its word. */
         const val BAND = 0.3
-        const val WORD_SPACE = 0.62
-        const val WORD_MARGIN = 0.05
+        const val WORD_SPACE = 0.95
+        const val WORD_MARGIN = 0.03
+        const val BAND_SIZE = 118f
+        val WORD_SIZES = listOf(1f, 104 / BAND_SIZE, 90 / BAND_SIZE, 76 / BAND_SIZE)
         const val STRIPES = 6
         const val MIDDLE = 390f
         const val TINY = 0.01

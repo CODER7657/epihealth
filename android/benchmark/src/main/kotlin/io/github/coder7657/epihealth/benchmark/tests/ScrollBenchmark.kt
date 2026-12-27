@@ -10,6 +10,7 @@ import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
 class ScrollBenchmark {
@@ -17,7 +18,7 @@ class ScrollBenchmark {
     val benchmark = MacrobenchmarkRule()
 
     @Test
-    fun scrollMainList() {
+    fun scrollDetails() {
         lateinit var list: UiObject2
         benchmark.measureRepeated(
             packageName = APP_PACKAGE,
@@ -25,9 +26,12 @@ class ScrollBenchmark {
             iterations = 5,
             setupBlock = {
                 startActivityAndWait()
+                // Only the page behind the button is long. Its button has another name when there is no warning.
+                val button = By.text(Pattern.compile("What to do|More"))
+                checkNotNull(device.wait(Until.findObject(button), 5_000)) { "No button to the details." }.click()
                 list =
-                    checkNotNull(device.wait(Until.findObject(By.res("list")), 5_000)) {
-                        "The main list did not appear."
+                    checkNotNull(device.wait(Until.findObject(By.res("details")), 5_000)) {
+                        "The details did not appear."
                     }
             },
         ) {

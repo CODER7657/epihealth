@@ -6,10 +6,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +23,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.coder7657.epihealth.core.Advice
 import io.github.coder7657.epihealth.core.AnswerReader
@@ -39,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 import java.time.OffsetDateTime
 
@@ -75,10 +84,11 @@ class DayScreenTest {
         zones: String = Answers.NO_ZONES,
         where: Whereabouts = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!),
         at: Long = 0,
+        temperature: Double? = 38.1,
         level: (Int) -> HeatLevel = ::hotDay,
     ): ScreenState {
         val time = moment(now)
-        val hours = List(24) { HeatHour(moment("00:00").plusSeconds(it * 3600L), level(it)) }
+        val hours = List(24) { HeatHour(moment("00:00").plusSeconds(it * 3600L), level(it), temperature) }
         val conditions =
             calm.copy(
                 nothingFound = warnings.isEmpty(),
@@ -121,7 +131,7 @@ class DayScreenTest {
     @Test
     fun `turn it, go back to now, and never before now`() {
         show(state("14:00"))
-        assertSaid("Now. Heat danger until 5 pm. Drink water. Advice from Health Ministry.")
+        assertSaid("Now. Heat danger until 5 pm. Drink water. Health Ministry.")
         dial().performTouchInput { swipeLeft(durationMillis = 400) }
         assertTrue(said(), said().matches(Regex("Later today, .* pm\\. Cooler tonight\\. Today still has a heat.*")))
         compose.onNodeWithText("Back to now").performClick()
@@ -149,7 +159,7 @@ class DayScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Later today", substring = true, useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("Later today", substring = true, useUnmergedTree = true).onFirst().assertExists()
         assertSaid("Now. Heat danger until 5 pm.") // silent while it moves
         dial().performTouchInput { cancel() }
         assertSaid("Later today")
@@ -157,7 +167,7 @@ class DayScreenTest {
     }
 
     @Test
-    fun `a vertical swipe scrolls and doesn't turn`() {
+    fun `a vertical swipe doesn't turn`() {
         show(state("14:00"))
         dial().performTouchInput { swipe(center, center.copy(y = center.y - 300)) }
         compose.waitForIdle()
@@ -179,9 +189,9 @@ class DayScreenTest {
     fun `the rest of the day fits the clock`() {
         var state by mutableStateOf(state("09:30", emptyList()) { HeatLevel.BELOW })
         compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
-        assertSaid("Now. No warnings right now.")
+        assertSaid("Now. No heat warning today. Checked with today’s forecast.")
         compose.runOnIdle { tools.dial.set(12.0) }
-        assertSaid("Later today, 12:00 pm. No heat warning today. This is only the heat forecast.")
+        assertSaid("Later today, 12:00 pm. No heat warning today. Checked with today’s forecast.")
         compose.runOnIdle { tools.dial.set(19.0) }
         assertSaid("Later today, 7:00 pm. No heat warning tonight.")
         compose.runOnIdle { tools.dial.reset() }
@@ -189,7 +199,7 @@ class DayScreenTest {
         assertSaid("Now. Take care, hot until noon.")
         state = state("23:59")
         assertSaid("Now. Cooler tonight.")
-        compose.onNodeWithText("Now, 11:55\u00A0pm", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("Now, 11:55\u00A0pm", useUnmergedTree = true).onFirst().assertExists()
     }
 
     @Test
@@ -199,7 +209,7 @@ class DayScreenTest {
         compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
         assertSaid("Now. Heat danger until 5 pm. The air is bad too.")
         state = state("09:00", listOf(warning("heat"), caution))
-        assertSaid("Now. Bad air right now. air alert. Today also has a heat warning.")
+        assertSaid("Now. Bad air right now. Today also has a heat warning. Drink water.")
         compose.runOnIdle { tools.dial.set(20.0) }
         assertSaid("Later today, 8:00 pm. Bad air today.")
         state = state("09:00", listOf(warning("air"), warning("uv", Severity.CAUTION)))
@@ -210,13 +220,15 @@ class DayScreenTest {
     fun `an hour without data can't be checked, now and later`() {
         show(state("09:00", emptyList()) { if (it == 15) HeatLevel.UNKNOWN else HeatLevel.BELOW })
         compose.runOnIdle { tools.dial.set(15.5) }
-        assertSaid("Later today, 3:30 pm. We can't check this hour. It could still be dangerous outside.")
+        assertSaid(
+            "Later today, 3:30 pm. We can’t check the heat. It could still be dangerous outside. We have no heat data",
+        )
     }
 
     @Test
     fun `old data is fog, and wiping the glass tries again`() {
         show(state("09:00", emptyList(), at = 4 * 60_000L) { HeatLevel.BELOW })
-        assertSaid("Now. We can't check everything right now. It could still be dangerous outside.")
+        assertSaid("Now. We can’t check the heat. It could still be dangerous outside. Wipe the glass to try again.")
         compose.onNodeWithText("Try again").assertIsDisplayed()
         dial().performTouchInput {
             swipeRight(durationMillis = 300)
@@ -225,7 +237,7 @@ class DayScreenTest {
         compose.waitForIdle()
         assertTrue(again >= 1)
         assertEquals("fog has no hours to turn to", null, tools.dial.chosen)
-        assertSaid("Now. We can't check everything right now.")
+        assertSaid("Now. We can’t check the heat.")
     }
 
     @Test
@@ -253,5 +265,82 @@ class DayScreenTest {
         assertSaid("Now. Cooler tonight.")
         state = days[0]
         assertSaid("Now. Heat danger until 5 pm.")
+    }
+
+    private fun line() =
+        compose
+            .onNodeWithTag("line")
+            .onChildren()
+            .fetchSemanticsNodes()
+            .flatMap { it.config[SemanticsProperties.Text] }
+            .map { it.text.replace('\u00A0', ' ') }
+
+    @Test
+    fun `one line tells the heat and the air, and later only the heat of that hour`() {
+        var state by mutableStateOf(state("14:00"))
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
+        assertEquals(listOf("41.2\u00B0 now", "Air moderate"), line())
+        compose.runOnIdle { tools.dial.set(19.0) }
+        assertEquals(listOf("38.1\u00B0 at 7:00 pm"), line())
+        state = state("14:00", temperature = null)
+        assertEquals("a missing number is said", listOf("Heat not known"), line())
+    }
+
+    @Test
+    fun `the hint about turning goes after the first turn, and nothing moves`() {
+        show(state("14:00"))
+        val before = dial().getBoundsInRoot()
+        compose.onNodeWithText("Turn the dial to see later").assertIsDisplayed()
+        dial().performTouchInput { swipeLeft(durationMillis = 400) }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Turn the dial to see later").assertCountEquals(0)
+        assertEquals(before, dial().getBoundsInRoot())
+    }
+
+    @Test
+    fun `one button, and it follows the moment`() {
+        show(state("14:00"))
+        compose.onNodeWithText("What to do").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("details").assertExists()
+        compose.runOnIdle { tools.page = Page.MAIN }
+        compose.runOnIdle { tools.dial.set(18.0) }
+        compose.onNodeWithText("Back to now").assertIsDisplayed()
+        compose.onAllNodesWithText("What to do").assertCountEquals(0)
+    }
+
+    /** Every size that the design names. Only with real letters are the measurements real. */
+    @Test
+    @Config(sdk = [35])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `no scrolling, nothing cut, and the dial never moves`() {
+        val sizes = listOf(320 to 640, 360 to 800, 390 to 844, 412 to 915, 800 to 1280, 1280 to 800)
+        var size by mutableStateOf(sizes[0])
+        val state = state("08:00", listOf(warning("heat"), warning("air", Severity.CAUTION)))
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(size.first.dp, size.second.dp))) {
+                EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) }
+            }
+        }
+        for (next in sizes) {
+            size = next
+            compose.runOnIdle { tools.dial.reset() }
+            val dial = dial().getBoundsInRoot()
+            assertTrue("$next $dial", dial.height >= 170.dp)
+            for (hour in 8..23) {
+                compose.runOnIdle { tools.dial.set(hour + 0.5) }
+                val page = compose.onNodeWithTag("page").fetchSemanticsNode()
+                assertEquals(
+                    "$next at $hour scrolls",
+                    0f,
+                    page.config[SemanticsProperties.VerticalScrollAxisRange].maxValue(),
+                )
+                assertEquals("$next at $hour", dial, dial().getBoundsInRoot())
+                val button = compose.onNodeWithText("Back to now").assertIsDisplayed().getBoundsInRoot()
+                val words = compose.onNodeWithTag("status").assertIsDisplayed().getBoundsInRoot()
+                assertTrue("$next at $hour: $words $dial", words.bottom <= dial.top || words.right <= dial.left)
+                assertTrue("$next at $hour: $button $dial", button.top >= dial.bottom || button.right <= dial.left)
+            }
+        }
     }
 }

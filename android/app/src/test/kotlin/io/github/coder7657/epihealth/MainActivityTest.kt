@@ -19,15 +19,15 @@ class MainActivityTest {
 
     @Test
     fun `starts, asks for nothing by itself, and survives a rotation`() {
-        compose.onNodeWithContentDescription("Check where you are", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Is it safe outside?", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Use my location").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithContentDescription("Check where you are", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Is it safe outside?", substring = true).assertIsDisplayed()
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "night")
     fun `starts in dark mode`() {
-        compose.onNodeWithContentDescription("Check where you are", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Is it safe outside?", substring = true).assertIsDisplayed()
     }
 }
