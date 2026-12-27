@@ -323,7 +323,9 @@ class ServerDaysScreenTest {
                         scale = letters
                     }
                     val inNumbers = hasAnyAncestor(hasTestTag("numbers")) and hasText("", substring = true)
-                    for (node in compose.onAllNodes(inNumbers, useUnmergedTree = true).fetchSemanticsNodes()) {
+                    val nodes = compose.onAllNodes(inNumbers, useUnmergedTree = true).fetchSemanticsNodes()
+                    assertEquals("$day $size $letters: four names, numbers and words", 12, nodes.size)
+                    for (node in nodes) {
                         val layouts = mutableListOf<TextLayoutResult>()
                         assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts))
                         val text = layouts.single()
