@@ -87,7 +87,11 @@ fun DetailsPage(
 private fun Report.allAdvice(): List<Advice> =
     (
         affecting.map { it.zone.severity to it.zone.advice } +
-            conditions?.warnings.orEmpty().map { it.severity to it.advice }
+            conditions
+                ?.warnings
+                .orEmpty()
+                .sortedBy { it.isQuiet }
+                .map { it.severity to it.advice }
     ).sortedByDescending { it.first }
         .mapNotNull { it.second }
         .distinctBy { it.items to it.source.name }
@@ -126,7 +130,7 @@ private fun AdviceRow(
         SourceLink(stringResource(R.string.open_source, foreign(source.name)), source, shown.actions, look)
         source.checkedOn?.let {
             Text(
-                stringResource(R.string.advice_checked, foreign(it)),
+                stringResource(R.string.advice_checked, date(it)),
                 Modifier.padding(bottom = 12.dp),
                 style = look.source,
             )

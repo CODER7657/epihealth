@@ -72,6 +72,10 @@ class DayView(
     val heatWarning: Warning?,
     /** False when every hour ahead would say the same, so that turning the dial would tell nothing. */
     val canTurn: Boolean,
+    /** The worst of the bad air at this moment, also when [headline] is about something else. */
+    val air: AirTrouble?,
+    /** There is no air forecast, so a later hour has the air of now. The words must say so. */
+    val isAirOfNow: Boolean,
 ) {
     val severity get() = headline.severity
 
@@ -133,10 +137,11 @@ private class DayMaker(
                     compareByDescending<Found> { it.headline.severity }
                         .thenBy { !it.isSure }
                         .thenBy { it.headline !is Headline.InZone }
-                        .thenBy { !it.isAir || isLater || it.headline.severity == Severity.DANGER },
+                        .thenBy { it.air != AirTrouble.BAD || isLater },
                 ).firstOrNull()
         val bands = List(HOURS, ::bandOf)
         val headline = worst?.headline ?: withoutWarning(bands)
+        val air = found.mapNotNull { it.air }.maxOrNull()
         return DayView(
             at = at,
             isLater = isLater,
@@ -146,12 +151,14 @@ private class DayMaker(
             overlay =
                 when {
                     headline in FOGGY -> Overlay.FOG
-                    found.any { it.isAir } -> Overlay.SMOKE
+                    air != null && air > AirTrouble.CARE -> Overlay.SMOKE
                     else -> Overlay.NONE
                 },
             heat = band,
             heatWarning = heatWarning,
             canTurn = isWorthTurning(bands),
+            air = air,
+            isAirOfNow = isLater && found.any { it.air != null && it.headline is Headline.Warned },
         )
     }
 
@@ -163,7 +170,7 @@ private class DayMaker(
     private class Found(
         val headline: Headline,
         val advice: Advice?,
-        val isAir: Boolean = false,
+        val air: AirTrouble? = null,
         val isSure: Boolean = true,
     )
 
@@ -219,9 +226,18 @@ private class DayMaker(
                 report.affecting
             }
         return zones.map {
-            Found(Headline.InZone(it), it.zone.advice, it.zone.hazard == "air", it.position == Position.INSIDE)
+            Found(Headline.InZone(it), it.zone.advice, it.zone.airTrouble, it.position == Position.INSIDE)
         }
     }
+
+    /** An official opened it for the air, so it is never less than bad. */
+    private val Zone.airTrouble
+        get() =
+            when {
+                hazard != "air" -> null
+                severity == Severity.DANGER -> AirTrouble.DANGEROUS
+                else -> AirTrouble.BAD
+            }
 
     private fun heat(): Found? {
         val severity = heatSeverity(band) ?: return null
@@ -244,8 +260,8 @@ private class DayMaker(
     /** The sun index is only about now. Bad air has no forecast here, so it counts for the rest of today. */
     private fun otherWarnings(isAhead: Boolean = isLater) =
         warnings
-            .filter { it.hazard != "heat" && !(isAhead && it.hazard == "uv") }
-            .map { Found(Headline.Warned(it), it.advice, it.hazard == "air") }
+            .filter { it.hazard != "heat" && !it.isQuiet && !(isAhead && it.hazard == "uv") }
+            .map { Found(Headline.Warned(it), it.advice, it.airTrouble) }
 
     private fun withoutWarning(bands: List<Band>) =
         when {

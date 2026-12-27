@@ -136,7 +136,7 @@ class SugarTest {
         assertEquals(Page.SUGAR, tools.page)
         assertTrue(
             words(),
-            words().startsWith("This drink. 6½ cubes of sugar. 26.5 g of added sugar. You checked this."),
+            words().startsWith("This drink. 6½ cubes of sugar. 26.5 g of added sugar. You typed this."),
         )
         compose.onNodeWithText("Back to my day").performClick()
         assertEquals(Page.MAIN, tools.page)
@@ -163,7 +163,7 @@ class SugarTest {
     fun `one serving is never called the drink, and total sugar never added`() {
         showResult(Label(SugarKind.TOTAL, "12", Per.SERVING))
         assertEquals(
-            "One serving. 3 cubes of sugar. 12 g of sugar in total. You checked this. Type the size of the pack to see all of it.",
+            "One serving. 3 cubes of sugar. 12 g of sugar in total. You typed this. Type the size of the pack to see all of it.",
             words(),
         )
     }
@@ -186,6 +186,36 @@ class SugarTest {
             }
             compose.waitForIdle()
             assertTrue(words(), said in words())
+        }
+    }
+
+    @Test
+    fun `above seven cubes the page says that the picture shows only seven`() {
+        val note = "The picture shows 7 of them."
+        showResult(sample.copy(sugar = "11.2"))
+        assertTrue(words(), "7 cubes" in words() && note !in words())
+        for ((typed, cubes) in listOf("11.8" to "7½ cubes", "14" to "9 cubes", "100" to "62½ cubes")) {
+            compose.runOnIdle {
+                tools.drink.change(sample.copy(sugar = typed))
+                tools.drink.confirm()
+            }
+            compose.waitForIdle()
+            assertTrue(words(), cubes in words() && note in words())
+        }
+        compose.runOnIdle { tools.choices.choosePicture(false) }
+        compose.waitForIdle()
+        assertTrue("without a picture: ${words()}", note !in words())
+    }
+
+    @Test
+    fun `the size of a serving is asked for only when the sugar is counted for one`() {
+        tools.open(Page.LABEL)
+        show()
+        val serving = hasSetTextAction() and hasContentDescription("Size of one serving")
+        compose.onAllNodes(serving).assertCountEquals(0)
+        for ((per, fields) in listOf("One serving" to 1, "100 ml" to 0, "One serving" to 1, "100 g" to 0)) {
+            compose.onNodeWithText(per).performScrollTo().performClick()
+            compose.onAllNodes(serving).assertCountEquals(fields)
         }
     }
 

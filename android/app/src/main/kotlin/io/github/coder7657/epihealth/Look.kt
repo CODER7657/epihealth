@@ -31,6 +31,7 @@ private val CREAM = Color(0xFFFFFCF2)
 
 /** WCAG asks for 4.5 to 1. The page is a little lighter behind the dial, and there it must still be enough. */
 private const val CONTRAST = 5.3f
+private const val LEAST_CONTRAST = 4.5f
 
 /** The colours of the whole page. */
 @Immutable
@@ -39,7 +40,10 @@ data class Paint(
     val text: Color,
 ) {
     /** The middle of the page, behind the dial. */
-    val glow = mix(back, LIGHT, if (text == INK) 0.26f else 0.1f)
+    val glow =
+        generateSequence(if (text == INK) 0.26f else 0.1f) { it - 0.01f }
+            .map { mix(back, LIGHT, maxOf(it, 0f)) }
+            .first { contrast(it, text) >= LEAST_CONTRAST }
 
     /** The thin lines between rows. */
     val line = if (text == INK) INK.copy(alpha = 0.42f) else BRASS
@@ -149,6 +153,8 @@ class Look(
             56.dp
         } else if (isLarge) {
             40.dp
+        } else if (isLow) {
+            12.dp
         } else {
             28.dp
         }
@@ -157,9 +163,14 @@ class Look(
             48.dp
         } else if (isLarge) {
             40.dp
+        } else if (isLow) {
+            12.dp
         } else {
             24.dp
         }
+
+    /** The width of the words beside the dial. On a low screen the dial can't grow into its half, so the words get more. */
+    val wordShare = if (isLow) 1.5f else 1f
 
     private val titleSize =
         when {

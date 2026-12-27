@@ -112,11 +112,16 @@ data class Air(
     val note: String?,
     val observedAt: Instant?,
     val source: Source,
+    /** The index of the worst pollutant, which the server's warning is about. Null when not every one could be read. */
+    val worst: Int? = null,
 ) {
     companion object {
         val UNREADABLE = Air(false, false, false, null, null, null, Source("", null))
     }
 }
+
+/** In the order from bad to worst. */
+enum class AirTrouble { CARE, BAD, DANGEROUS }
 
 data class Warning(
     val hazard: String,
@@ -125,7 +130,27 @@ data class Warning(
     val advice: Advice?,
     /** Set for a warning from an earlier answer: when it was asked for, on the phone's steady clock. */
     val keptFrom: Long? = null,
-)
+    /** The number that this warning came with, so that word and number always belong together. */
+    val airIndex: Int? = null,
+) {
+    /** From the server's level and its number. Without a number that fits, it is never called only "take care". */
+    val airTrouble
+        get() =
+            when {
+                hazard != "air" -> null
+                severity == Severity.DANGER -> AirTrouble.DANGEROUS
+                airIndex in MODERATE_AIR -> AirTrouble.CARE
+                else -> AirTrouble.BAD
+            }
+
+    /** Most sunny days have it. The page behind the button gives its advice, and the large words stay with the heat. */
+    val isQuiet get() = hazard == "uv" && severity == Severity.CAUTION
+
+    private companion object {
+        /** "Moderate" for the Central Pollution Control Board of India. */
+        val MODERATE_AIR = 101..200
+    }
+}
 
 data class Conditions(
     /** The server found nothing, and had every value. */
@@ -137,6 +162,9 @@ data class Conditions(
     val hasBrokenWarnings: Boolean = false,
 ) {
     val isComplete get() = weather.complete && air.complete && !hasBrokenWarnings
+
+    /** Every value is there, and nothing was found that the large words must say. */
+    val isCalm get() = nothingFound || (isComplete && warnings.isNotEmpty() && warnings.all { it.isQuiet })
 
     /**
      * A warning goes only when newer, complete data doesn't have it any more. Data that is missing now

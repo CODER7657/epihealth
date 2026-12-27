@@ -66,11 +66,12 @@ object AnswerReader {
         }
         val status = root.string("status")
         val warnings = root.need("warnings").asArray("warnings").map { orNull { warning(it.asObject("warning")) } }
+        val air = orNull { air(root.need("air").asObject("air")) } ?: Air.UNREADABLE
         return Conditions(
             nothingFound = status == "none",
             weather = orNull { weather(root.need("weather").asObject("weather")) } ?: Weather.UNREADABLE,
-            air = orNull { air(root.need("air").asObject("air")) } ?: Air.UNREADABLE,
-            warnings = warnings.filterNotNull(),
+            air = air,
+            warnings = warnings.filterNotNull().map { if (it.hazard == "air") it.copy(airIndex = air.worst) else it },
             hasBrokenWarnings = null in warnings,
         )
     }
@@ -178,18 +179,23 @@ object AnswerReader {
                 stale = raw.flag("stale"),
                 overall =
                     overall?.let {
-                        val index = it.need("index").asNumber("index")
-                        if (index !in 0.0..100_000.0) throw BadAnswer("the air index is not possible")
-                        AirIndex(index.toInt(), clean(it.string("category"), MAX_TITLE))
+                        AirIndex(airIndex(it), clean(it.string("category"), MAX_TITLE))
                     },
                 note = raw["note"].textOrNull()?.let { clean(it, MAX_TEXT) },
                 observedAt = raw.timeOrNull("observed_at"),
                 source = dataSource(raw),
+                worst = orNull { pollutants.maxOfOrNull { airIndex(it.asObject("pollutant")) } },
             )
         if (air.complete && (air.overall == null || air.observedAt == null || pollutants.isEmpty())) {
             throw BadAnswer("the air data is not as complete as it says")
         }
         return air
+    }
+
+    private fun airIndex(raw: JsonObject): Int {
+        val index = raw.need("index").asNumber("index")
+        if (index !in 0.0..100_000.0) throw BadAnswer("the air index is not possible")
+        return index.toInt()
     }
 
     private fun warning(raw: JsonObject) =

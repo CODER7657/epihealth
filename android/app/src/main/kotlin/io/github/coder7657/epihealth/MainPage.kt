@@ -78,7 +78,7 @@ fun OnePage(
             Modifier.fillMaxSize().padding(look.margin, look.top, look.margin, look.bottom),
             Arrangement.spacedBy(40.dp),
         ) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            BoxWithConstraints(Modifier.weight(look.wordShare).fillMaxHeight()) {
                 val height = maxHeight
                 Column(
                     Modifier.testTag("page").verticalScroll(rememberScrollState()).heightIn(min = height),
@@ -197,7 +197,7 @@ fun BigTitle(
 private fun UnderDial(
     shown: Shown,
     look: Look,
-) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (look.isLow) 12.dp else 16.dp)) {
     if (shown.day.canTurn || shown.day.mood != Mood.UNKNOWN) NowLine(shown, look)
     Buttons(shown, look)
 }

@@ -5,12 +5,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
 import io.github.coder7657.epihealth.core.Advice
+import io.github.coder7657.epihealth.core.AirTrouble
 import io.github.coder7657.epihealth.core.DayView
 import io.github.coder7657.epihealth.core.Gap
 import io.github.coder7657.epihealth.core.Headline
-import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Position
 import io.github.coder7657.epihealth.core.Severity
+import io.github.coder7657.epihealth.core.Warning
 import java.time.Instant
 
 /** From this hour on, the rest of the day is called tonight. */
@@ -88,8 +89,15 @@ private fun DayView.title(
         }
 
         is Headline.Warned -> {
-            val title = warnedTitle(it.warning.hazard, it.warning.severity)
-            stringResource(title) to stringResource(if (isLater) R.string.today else R.string.right_now)
+            val trouble = it.warning.airTrouble
+            when {
+                trouble == AirTrouble.CARE -> stringResource(R.string.air_care) to stringResource(R.string.air_care_end)
+
+                // Never an end for the air, because there is no forecast of it.
+                trouble != null || !isLater -> stringResource(it.warning.title()) to stringResource(R.string.right_now)
+
+                else -> stringResource(it.warning.title()) to stringResource(R.string.today)
+            }
         }
 
         is Headline.NoHeat -> {
@@ -125,14 +133,14 @@ private fun zoneTitle(
 }
 
 @StringRes
-private fun warnedTitle(
-    hazard: String,
-    severity: Severity,
-): Int {
+private fun Warning.title(): Int {
     val isDanger = severity == Severity.DANGER
     return when (hazard) {
         "air" -> if (isDanger) R.string.air_danger else R.string.air_caution
-        "uv" -> if (isDanger) R.string.uv_danger else R.string.uv_caution
+
+        // A milder one is quiet.
+        "uv" -> R.string.uv_danger
+
         else -> if (isDanger) R.string.heading_danger else R.string.heading_caution
     }
 }
@@ -191,6 +199,14 @@ private fun ScreenState.whyNot(
         else -> report.gaps.first().words()
     }
 
+@StringRes
+private fun alsoAir(trouble: AirTrouble) =
+    when (trouble) {
+        AirTrouble.CARE -> R.string.also_air_care
+        AirTrouble.BAD -> R.string.also_bad_air
+        AirTrouble.DANGEROUS -> R.string.also_air_danger
+    }
+
 /** What else is wrong, and then the first advice in the words of its source. */
 @Composable
 private fun ScreenState.warningLead(day: DayView): String {
@@ -208,7 +224,8 @@ private fun ScreenState.warningLead(day: DayView): String {
             if (headline is Headline.Warned && hazard !in setOf("air", "uv")) {
                 add(about(hazard, headline.warning.title) + ".")
             }
-            if (day.overlay == Overlay.SMOKE && hazard != "air") add(stringResource(R.string.also_bad_air))
+            if (hazard != "air") day.air?.let { add(stringResource(alsoAir(it))) }
+            if (day.isAirOfNow) add(stringResource(R.string.air_of_now))
             if (day.heatWarning != null && hazard != "heat") add(stringResource(R.string.also_heat_warning))
             // Something worse could be missing then.
             if (day.severity != Severity.DANGER && report.gaps.isNotEmpty()) {

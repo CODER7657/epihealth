@@ -93,7 +93,8 @@ private fun Label.sum(): LabelAnswer.Sugar {
     val kind = kind ?: ask(LabelField.KIND, LabelProblem.MISSING)
     val sugar = read(sugar, LabelField.SUGAR) ?: ask(LabelField.SUGAR, LabelProblem.MISSING)
     val per = per ?: ask(LabelField.PER, LabelProblem.MISSING)
-    val serving = amount(serving, servingIn, LabelField.SERVING)
+    // It is asked for only when the sugar is counted for one serving. An older entry must not count.
+    val serving = if (per == Per.SERVING) amount(serving, servingIn, LabelField.SERVING) else null
     val pack = amount(pack, packIn, LabelField.PACK)
     if (serving != null && pack != null && serving.measure == pack.measure && serving.value > pack.value) {
         ask(LabelField.SERVING, LabelProblem.LARGER_THAN_PACK)
@@ -101,23 +102,20 @@ private fun Label.sum(): LabelAnswer.Sugar {
     val base = per.hundredOf?.let { Amount(100.0, it) } ?: serving
     // Nothing holds more grams of sugar than its own size, also not in millilitres.
     if (sugar > (base?.value ?: LARGEST)) ask(LabelField.SUGAR, LabelProblem.MORE_THAN_FITS)
-    val isWholePack = pack != null
-    val field = if (isWholePack) LabelField.PACK else LabelField.SERVING
-    val whole = pack ?: serving
     val grams =
         when {
             // The label says it already.
-            per == Per.SERVING && !isWholePack -> sugar
+            per == Per.SERVING && pack == null -> sugar
 
-            whole == null -> ask(LabelField.PACK, LabelProblem.MISSING)
+            pack == null -> ask(LabelField.PACK, LabelProblem.MISSING)
 
             base == null -> ask(LabelField.SERVING, LabelProblem.MISSING)
 
-            base.measure != whole.measure -> ask(field, LabelProblem.OTHER_MEASURE)
+            base.measure != pack.measure -> ask(LabelField.PACK, LabelProblem.OTHER_MEASURE)
 
-            else -> sugar * whole.value / base.value
+            else -> sugar * pack.value / base.value
         }
-    return LabelAnswer.Sugar(grams, kind, isWholePack)
+    return LabelAnswer.Sugar(grams, kind, isWholePack = pack != null)
 }
 
 private fun amount(

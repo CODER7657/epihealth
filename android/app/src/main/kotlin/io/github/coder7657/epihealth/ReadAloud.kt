@@ -33,7 +33,12 @@ class ReadAloud(
     ) {
         if (now.headline == Headline.Checking || now.headline == Headline.AskLocation) return
         val before = last
-        val isWorse = before != null && (now.severity?.ordinal ?: -1) > (before.severity?.ordinal ?: -1)
+        val isWorse =
+            before != null &&
+                (
+                    (now.severity?.ordinal ?: -1) > (before.severity?.ordinal ?: -1) ||
+                        (now.air?.ordinal ?: -1) > (before.air?.ordinal ?: -1)
+                )
         val isKnownNow = before?.headline == Headline.CantCheck && now.headline != Headline.CantCheck
         if (before != null && !isWorse && !isKnownNow) return
         last = now

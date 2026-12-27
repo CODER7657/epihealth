@@ -153,7 +153,7 @@ class DayPictures(
         private const val KITE = "kite"
         private const val FOG = "fog"
         private const val CUBE = "cube"
-        private const val CUBES = 7
+        const val CUBES = 7
         private val OTHERS = listOf(PERSON, KITE, FOG)
 
         fun nameOf(index: Int) = "w" + index.toString().padStart(2, '0')

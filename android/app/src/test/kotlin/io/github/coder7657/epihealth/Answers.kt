@@ -26,11 +26,16 @@ object Answers {
         """{"area":{"lat":23.0,"lon":72.6},"status":"caution","weather":{"available":true,"complete":true,
         "temperature_c":41.2,"max_today_c":42.0,"uv_index":2.1,"observed_at":"2026-05-10T08:45:00Z","stale":false,
         "source":{"name":"Open-Meteo weather forecast","url":"https://open-meteo.com/"}},
-        "air":{"available":true,"complete":true,"overall":{"index":120,"category":"Moderate","dominant":"PM2.5"},
-        "note":"Estimated.","pollutants":[{"name":"PM2.5","index":120}],"observed_at":"2026-05-10T08:00:00Z","stale":false,
+        "air":{"available":true,"complete":true,"overall":{"index":92,"category":"Satisfactory","dominant":"PM2.5"},
+        "note":"Estimated.","pollutants":[{"name":"PM2.5","index":92}],"observed_at":"2026-05-10T08:00:00Z","stale":false,
         "source":{"name":"CAMS model","url":"https://open-meteo.com/en"}},
         "warnings":[{"hazard":"heat","severity":"caution","title":"Hot day","advice":$ADVICE}]}"""
-    val CALM = CONDITIONS.replace(Regex("\"warnings\":\\[.*]"), "\"warnings\":[]").replace("\"caution\"", "\"none\"")
+    val CALM =
+        CONDITIONS
+            .replace(Regex("\"warnings\":\\[.*]"), "\"warnings\":[]")
+            .replace("\"caution\"", "\"none\"")
+            .replace("41.2", "38.2")
+            .replace("42.0", "39.0")
 
     /** The same answer about another area. */
     fun about(

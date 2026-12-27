@@ -219,9 +219,11 @@ class DayScreenTest {
         state = state("09:00", listOf(warning("heat"), caution))
         assertSaid("Now. Bad air right now. Today also has a heat warning. Drink water.")
         compose.runOnIdle { tools.dial.set(20.0) }
-        assertSaid("Later today, 8:00 pm. Bad air today.")
+        assertSaid("Later today, 8:00 pm. Bad air right now. This is the air now. We have no air forecast for later.")
         state = state("09:00", listOf(warning("air"), warning("uv", Severity.CAUTION)))
-        assertSaid("Later today, 8:00 pm. Dangerous air today.")
+        assertSaid(
+            "Later today, 8:00 pm. Dangerous air right now. This is the air now. We have no air forecast for later.",
+        )
     }
 
     @Test
@@ -365,7 +367,7 @@ class DayScreenTest {
     fun `one line tells the heat and the air, and later only the heat of that hour`() {
         var state by mutableStateOf(state("14:00"))
         compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
-        assertEquals(listOf("41.2\u00B0 now", "Air moderate"), line())
+        assertEquals(listOf("38.2\u00B0 now", "Air satisfactory"), line())
         compose.runOnIdle { tools.dial.set(19.0) }
         assertEquals(listOf("38.1\u00B0 at 7:00 pm"), line())
         state = state("14:00", temperature = null)

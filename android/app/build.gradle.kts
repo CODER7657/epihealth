@@ -120,5 +120,6 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    inputs.files("../server-days.json")
     timeout = Duration.ofMinutes(10) // a test that hangs fails
 }

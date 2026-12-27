@@ -106,9 +106,11 @@ fun LabelPage(
             )
         Pick(pers, label.per, paint, look) { drink.change(label.copy(per = it)) }
     }
-    Part(R.string.label_serving, R.string.label_serving_note, paint, look) {
-        NumberField(R.string.label_serving, label.serving, paint, look) { drink.change(label.copy(serving = it)) }
-        Pick(MEASURES, label.servingIn, paint, look) { drink.change(label.copy(servingIn = it)) }
+    if (label.per == Per.SERVING) {
+        Part(R.string.label_serving, R.string.label_serving_note, paint, look) {
+            NumberField(R.string.label_serving, label.serving, paint, look) { drink.change(label.copy(serving = it)) }
+            Pick(MEASURES, label.servingIn, paint, look) { drink.change(label.copy(servingIn = it)) }
+        }
     }
     Part(R.string.label_pack, R.string.label_pack_note, paint, look) {
         NumberField(R.string.label_pack, label.pack, paint, look) { drink.change(label.copy(pack = it)) }

@@ -50,9 +50,16 @@ class SugarTest {
         assertEquals(12.0, one.sugar().grams, 1e-9)
         assertFalse(one.sugar().isWholePack)
         assertFalse(one.copy(serving = "", servingIn = null).sugar().isWholePack)
-        val fromHundred = drink.copy(pack = "", packIn = null, serving = "200", servingIn = Measure.ML).sugar()
-        assertEquals(21.2, fromHundred.grams, 1e-9)
-        assertFalse(fromHundred.isWholePack)
+    }
+
+    @Test
+    fun `the size of a serving is asked for only when the sugar is counted for one`() {
+        drink.copy(pack = "", packIn = null, serving = "200", servingIn = Measure.ML).asks(LabelField.PACK, MISSING)
+        // The page doesn't show it then, so an older entry must not stand in the way.
+        for (old in listOf("abc", "0", "9999")) {
+            assertEquals(26.5, drink.copy(serving = old).sugar().grams, 1e-9)
+        }
+        byServing.copy(serving = "abc").asks(LabelField.SERVING, NOT_A_NUMBER)
     }
 
     @Test
@@ -125,7 +132,6 @@ class SugarTest {
     fun `never mixes grams and millilitres`() {
         drink.copy(packIn = Measure.G).asks(LabelField.PACK, OTHER_MEASURE)
         byServing.copy(servingIn = Measure.G).asks(LabelField.PACK, OTHER_MEASURE)
-        drink.copy(pack = "", serving = "30", servingIn = Measure.G).asks(LabelField.SERVING, OTHER_MEASURE)
     }
 
     @Test

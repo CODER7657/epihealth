@@ -14,8 +14,10 @@ import androidx.core.text.layoutDirection
 import io.github.coder7657.epihealth.core.CITY_TIME
 import io.github.coder7657.epihealth.core.Gap
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.ceil
@@ -91,6 +93,18 @@ fun time(moment: Instant): String =
         .withLocale(locale())
         .withZone(ZoneId.systemDefault())
         .format(moment)
+
+/** For example "25 December 2026". What isn't a date stays as the server wrote it. */
+@Composable
+fun date(text: String): String {
+    val day =
+        try {
+            LocalDate.parse(text)
+        } catch (_: DateTimeParseException) {
+            return foreign(text)
+        }
+    return DateTimeFormatter.ofPattern("d MMMM yyyy", locale()).format(day)
+}
 
 /** The city's time, because the dial shows the city's day. */
 @Composable

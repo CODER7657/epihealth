@@ -146,8 +146,8 @@ class DayViewTest {
                 .drop(8)
                 .toSet(),
         )
-        val sun = known("08:10", calm, listOf(air.copy(hazard = "uv"))).day()
-        assertEquals(listOf(8), sun.bands.indices.filter { sun.bands[it] == Band.CAUTION })
+        val sun = known("08:10", calm, listOf(air.copy(hazard = "uv", severity = Severity.DANGER))).day()
+        assertEquals(listOf(8), sun.bands.indices.filter { sun.bands[it] == Band.DANGER })
     }
 
     @Test
@@ -393,7 +393,7 @@ class DayViewTest {
 
     @Test
     fun `strong sun is only about now, and an unknown hazard stays`() {
-        val sun = Warning("uv", Severity.CAUTION, "UV index is 9", null)
+        val sun = Warning("uv", Severity.DANGER, "UV index is 19", null)
         val dust = Warning("dust", Severity.CAUTION, "Dust", null)
         val below = hours { HeatLevel.BELOW }
         assertEquals(Headline.Warned(sun), known("12:00", below, listOf(sun)).day().headline)

@@ -27,8 +27,10 @@
     <string name="no_heat_warning">No heat warning</string>
     <string name="air_danger">Dangerous air</string>
     <string name="air_caution">Bad air</string>
+    <!-- The second line of these large words is "with the air" -->
+    <string name="air_care">Take care</string>
+    <string name="air_care_end">with the air</string>
     <string name="uv_danger">Dangerous sun</string>
-    <string name="uv_caution">Strong sun</string>
     <string name="until">until %1$s</string>
     <string name="noon">noon</string>
     <string name="today">today</string>
@@ -39,7 +41,10 @@
     <string name="could_be_dangerous">It could still be dangerous outside.</string>
     <string name="still_heat_warning">Today still has a heat warning.</string>
     <string name="also_heat_warning">Today also has a heat warning.</string>
+    <string name="also_air_care">Take care with the air too.</string>
     <string name="also_bad_air">The air is bad too.</string>
+    <string name="also_air_danger">The air is dangerous too.</string>
+    <string name="air_of_now">This is the air now. We have no air forecast for later.</string>
 
     <!-- The dial -->
     <string name="dial_name">Time of day</string>
@@ -261,8 +266,10 @@
     <string name="of_sugar">of sugar</string>
     <string name="of_added_sugar">of added sugar</string>
     <!-- %1$s is a number -->
-    <string name="grams_added">%1$s g of added sugar. You checked this.</string>
-    <string name="grams_total">%1$s g of sugar in total. You checked this.</string>
+    <string name="grams_added">%1$s g of added sugar. You typed this.</string>
+    <string name="grams_total">%1$s g of sugar in total. You typed this.</string>
+    <!-- %1$s is a whole number, for example 7 -->
+    <string name="picture_shows">The picture shows %1$s of them.</string>
     <string name="only_serving">Type the size of the pack to see all of it.</string>
     <string name="back_to_day">Back to my day</string>
     <string name="sugar_section">Sugar in a drink</string>

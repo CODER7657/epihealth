@@ -236,7 +236,7 @@ class AnswerReaderTest {
         val read = AnswerReader.conditions(Samples.CONDITIONS, Samples.AREA)
         assertFalse(read.nothingFound)
         assertEquals(41.2, read.weather.temperatureC!!, 0.0)
-        assertEquals(AirIndex(120, "Moderate"), read.air.overall)
+        assertEquals(AirIndex(92, "Satisfactory"), read.air.overall)
         assertEquals("Hot day", read.warnings.single().title)
         assertNotNull(read.warnings.single().advice)
     }
@@ -247,7 +247,7 @@ class AnswerReaderTest {
             AnswerReader.conditions(
                 Samples.CONDITIONS
                     .with("\"temperature_c\":41.2", "\"temperature_c\":null")
-                    .with("{\"index\":120,\"category\":\"Moderate\",\"dominant\":\"PM2.5\"}", "null")
+                    .with("{\"index\":92,\"category\":\"Satisfactory\",\"dominant\":\"PM2.5\"}", "null")
                     .with("\"observed_at\":\"2026-05-10T08:00:00Z\"", "\"observed_at\":null")
                     .replace("\"complete\":true", "\"complete\":false"),
                 Samples.AREA,
@@ -276,11 +276,11 @@ class AnswerReaderTest {
             "\"complete\":true" to "\"complete\":\"true\"",
             "\"complete\":true," to "",
             "\"stale\":false" to "\"stale\":0",
-            "\"uv_index\":5.1" to "\"uv_index\":NaN",
-            "\"uv_index\":5.1" to "\"uv_index\":\"5.1\"",
-            "\"uv_index\":5.1," to "",
-            "\"index\":120" to "\"index\":-1",
-            "\"index\":120" to "\"index\":1e30",
+            "\"uv_index\":2.1" to "\"uv_index\":NaN",
+            "\"uv_index\":2.1" to "\"uv_index\":\"5.1\"",
+            "\"uv_index\":2.1," to "",
+            "\"index\":92" to "\"index\":-1",
+            "\"index\":92" to "\"index\":1e30",
             "2026-05-10T08:45:00Z" to "yesterday",
             "\"warnings\":[" to "\"alerts\":[",
             "\"severity\":\"caution\"" to "\"severity\":\"minor\"",
@@ -292,12 +292,12 @@ class AnswerReaderTest {
             // It says that it's complete, but it isn't
             "\"temperature_c\":41.2" to "\"temperature_c\":null",
             "\"max_today_c\":42.0" to "\"max_today_c\":null",
-            "\"uv_index\":5.1" to "\"uv_index\":null",
+            "\"uv_index\":2.1" to "\"uv_index\":null",
             "\"2026-05-10T08:45:00Z\"" to "null",
             "\"2026-05-10T08:00:00Z\"" to "null",
-            "{\"index\":120,\"category\":\"Moderate\",\"dominant\":\"PM2.5\"}" to "null",
-            "[{\"name\":\"PM2.5\",\"index\":120}]" to "[]",
-            "\"pollutants\":[{\"name\":\"PM2.5\",\"index\":120}]," to "",
+            "{\"index\":92,\"category\":\"Satisfactory\",\"dominant\":\"PM2.5\"}" to "null",
+            "[{\"name\":\"PM2.5\",\"index\":92}]" to "[]",
+            "\"pollutants\":[{\"name\":\"PM2.5\",\"index\":92}]," to "",
         ).forEach { (old, new) ->
             val text = Samples.CONDITIONS.with(old, new)
             if (listOf("status", "alerts", "\"lat\"", "\"lon\"").any { it in old + new }) {
@@ -358,7 +358,7 @@ class AnswerReaderTest {
     private fun hoursOf(raw: String) =
         AnswerReader
             .conditions(
-                Samples.CONDITIONS.replace("\"uv_index\":5.1,", "\"uv_index\":5.1,\"hours\":$raw,"),
+                Samples.CONDITIONS.replace("\"uv_index\":2.1,", "\"uv_index\":2.1,\"hours\":$raw,"),
                 Samples.AREA,
             ).weather
 

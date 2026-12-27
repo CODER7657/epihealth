@@ -2,6 +2,7 @@ package io.github.coder7657.epihealth
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.AirTrouble
 import io.github.coder7657.epihealth.core.AnswerReader
 import io.github.coder7657.epihealth.core.Area
 import io.github.coder7657.epihealth.core.Band
@@ -13,6 +14,7 @@ import io.github.coder7657.epihealth.core.HeatLevel
 import io.github.coder7657.epihealth.core.Known
 import io.github.coder7657.epihealth.core.Loaded
 import io.github.coder7657.epihealth.core.Loading
+import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Pictures
 import io.github.coder7657.epihealth.core.Severity
 import io.github.coder7657.epihealth.core.Warning
@@ -56,8 +58,9 @@ class EveryMomentTest {
     private val here = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!)
     private val heat = Warning("heat", Severity.DANGER, "Heat", advice)
     private val warm = Warning("heat", Severity.CAUTION, "Heat", advice)
-    private val air = Warning("air", Severity.CAUTION, "Air", advice)
-    private val badAir = Warning("air", Severity.DANGER, "Air", advice)
+    private val air = Warning("air", Severity.CAUTION, "Air", advice, airIndex = 250)
+    private val careAir = air.copy(airIndex = 150)
+    private val badAir = Warning("air", Severity.DANGER, "Air", advice, airIndex = 320)
 
     private fun time(step: Int): Instant = midnight.plusSeconds(step * STEP_SECONDS)
 
@@ -87,6 +90,8 @@ class EveryMomentTest {
             "care" to Case(listOf(warm), ::care),
             "fine" to Case(),
             "smoke" to Case(listOf(air)),
+            "care for the air" to Case(listOf(careAir)),
+            "care for the air and danger" to Case(listOf(heat, careAir), ::hot),
             "dangerous air" to Case(listOf(badAir)),
             "smoke and danger" to Case(listOf(heat, air), ::hot),
             "holes" to Case(level = { if (it % 3 == 0) HeatLevel.UNKNOWN else HeatLevel.BELOW }),
@@ -185,7 +190,26 @@ class EveryMomentTest {
         }
         check("words can be read") { contrast(it.paint.back, it.paint.text) >= 5.3f }
         // Behind the dial it is lighter. The words stand on the darker part, except with very large letters.
-        check("words can be read in the middle too") { contrast(it.paint.glow, it.paint.text) >= 4.3f }
+        check("words can be read in the middle too") { contrast(it.paint.glow, it.paint.text) >= 4.5f }
+        check("bad air is named at every moment, with its own word") {
+            val word =
+                when (it.day.air) {
+                    null -> null
+                    AirTrouble.CARE -> "with the air"
+                    AirTrouble.BAD -> "bad"
+                    AirTrouble.DANGEROUS -> "dangerous"
+                }
+            val said = it.title + " " + it.words.lead
+            word == null || ("air" in said.lowercase() && word in said.lowercase())
+        }
+        check("the glass is dirty only when the air is bad") {
+            (it.day.overlay == Overlay.SMOKE) == (it.day.air != null && it.day.air != AirTrouble.CARE)
+        }
+        check("the air of now is never a forecast") {
+            val isLater = it.step > it.nowStep && it.day.air != null
+            isLater == ("no air forecast for later" in it.words.lead) &&
+                (it.day.headline !is Headline.Warned || ("today" !in it.title && "until" !in it.title))
+        }
         check("the picture is one that exists") {
             Pictures.positionAt(it.day.hour ?: 12.0) in 0.0..(Pictures.COUNT - 1).toDouble()
         }
@@ -204,7 +228,17 @@ class EveryMomentTest {
         collect()
         val at = samples.filter { it.nowStep == 170 && it.step == 170 }.associate { it.name to it.title }
         val states =
-            listOf("danger", "care", "fine", "smoke", "dangerous air", "inside a zone", "maybe inside", "offline")
+            listOf(
+                "danger",
+                "care",
+                "fine",
+                "smoke",
+                "care for the air",
+                "dangerous air",
+                "inside a zone",
+                "maybe inside",
+                "offline",
+            )
         assertEquals("$at", states.size, states.map { at.getValue(it) }.toSet().size)
     }
 

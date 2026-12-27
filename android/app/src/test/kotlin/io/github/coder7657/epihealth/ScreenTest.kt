@@ -118,7 +118,7 @@ class ScreenTest {
         sees("Danger here")
         sees("Drink water.")
         compose.onNodeWithText("41.2\u00B0").assertExists()
-        compose.onNodeWithText("120").assertExists()
+        compose.onNodeWithText("92").assertExists()
         compose.onNodeWithText("Sources and safety").performScrollTo().performClick()
         compose.waitForIdle()
         sees("Danger. Heat. Hot market")

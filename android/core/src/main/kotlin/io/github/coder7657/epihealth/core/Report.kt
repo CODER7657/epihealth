@@ -232,7 +232,8 @@ data class Known(
         val gaps = gaps(now, time?.latest, fix, fixIsOld)
 
         val sure =
-            affecting.filter { it.position == Position.INSIDE }.map { it.zone.severity } + warnings.map { it.severity }
+            affecting.filter { it.position == Position.INSIDE }.map { it.zone.severity } +
+                warnings.filterNot { it.isQuiet }.map { it.severity }
         val possible = affecting.map { it.zone.severity }
         val heading =
             when {
@@ -253,7 +254,7 @@ data class Known(
                 gaps.isNotEmpty() -> Heading.CANT_CHECK
 
                 // Everything is known here. The checks are repeated, because this answer must never be wrong.
-                isCovered && conditions.last?.value?.nothingFound == true -> Heading.NOTHING_FOUND
+                isCovered && conditions.last?.value?.isCalm == true -> Heading.NOTHING_FOUND
 
                 else -> Heading.CANT_CHECK
             }

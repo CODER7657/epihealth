@@ -58,7 +58,7 @@ fun SugarPage(
     sugar: LabelAnswer.Sugar,
     look: Look,
 ) {
-    val words = sugar.words()
+    val words = sugar.words(shown.tools.choices.showPicture)
     OnePage(
         look,
         words = {
@@ -90,7 +90,7 @@ private fun HeatAdvice(
 }
 
 @Composable
-private fun LabelAnswer.Sugar.words(): DayWords {
+private fun LabelAnswer.Sugar.words(hasPicture: Boolean): DayWords {
     val time = stringResource(if (isWholePack) R.string.this_drink else R.string.one_serving)
     val isAdded = kind == SugarKind.ADDED
     val title =
@@ -107,7 +107,13 @@ private fun LabelAnswer.Sugar.words(): DayWords {
             if (isAdded) R.string.grams_added else R.string.grams_total,
             number(Math.round(grams * 10) / 10.0),
         )
-    val lead = if (isWholePack) amount else amount + "\n" + stringResource(R.string.only_serving)
+    val lead =
+        listOfNotNull(
+            amount,
+            stringResource(R.string.picture_shows, number(DayPictures.CUBES.toDouble(), 0))
+                .takeIf { hasPicture && cubes > DayPictures.CUBES },
+            stringResource(R.string.only_serving).takeUnless { isWholePack },
+        ).joinToString("\n")
     val end = stringResource(of)
     val spoken = "$time. $title $end. " + lead.replace('\n', ' ')
     return DayWords(time, title, end, lead, source = null, spoken = spoken)
