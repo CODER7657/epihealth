@@ -307,6 +307,17 @@ class DayScreenTest {
     }
 
     @Test
+    fun `the page behind the button is about now, whatever hour the dial shows`() {
+        show(state("14:00"))
+        compose.runOnIdle {
+            tools.dial.set(20.0)
+            tools.open(Page.DETAILS)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Heat danger until 5\u00A0pm").assertExists()
+    }
+
+    @Test
     fun `the welcome looks the same at any hour`() {
         show(state("23:00", emptyList(), where = Whereabouts.NotAsked) { HeatLevel.BELOW })
         assertSaid("Welcome. Is it safe outside?")

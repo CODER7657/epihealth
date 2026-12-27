@@ -37,7 +37,7 @@ class TodayModel(
     override fun onCleared() = voice.close()
 }
 
-private fun Context.isSmallPhone(): Boolean {
+fun Context.isSmallPhone(): Boolean {
     val memory = getSystemService(ActivityManager::class.java)
     return memory.isLowRamDevice || memory.memoryClass <= SMALL_PHONE_MB
 }

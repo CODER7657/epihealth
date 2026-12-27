@@ -127,6 +127,10 @@ class ScenePainterTest {
             wiped = Path().apply { moveTo(300f, 900f).also { lineTo(480f, 900f) } },
         )
         assertNotEquals("wiping shows the world behind the fog", fogged, pixel(390.0, 900.0))
+        draw(12.0, Overlay.NONE, real)
+        val clear = pixel(390.0, 900.0)
+        draw(12.0, Overlay.SMOKE, real)
+        assertNotEquals("smoke lies over the world", clear, pixel(390.0, 900.0))
         real.sleep()
         draw(12.0, Overlay.SMOKE, real)
         assertEquals("without pictures there is a plain ring", 0xFFE6D7B8.toInt(), plainRing())

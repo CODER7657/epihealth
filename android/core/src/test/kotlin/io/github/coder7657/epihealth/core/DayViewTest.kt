@@ -324,6 +324,19 @@ class DayViewTest {
     }
 
     @Test
+    fun `an official zone comes before equally bad air`() {
+        val air = Warning("air", Severity.CAUTION, "Air", drink)
+        val zones = listOf(zoneAt("07:00", "20:00", Severity.CAUTION))
+        assertEquals("07:00-20:00", known("08:00", hours { HeatLevel.BELOW }, listOf(air), zones).day().zone())
+    }
+
+    @Test
+    fun `an hour that has just ended has only its heat`() {
+        val day = known("08:00", hours { HeatLevel.BELOW }, emptyList(), listOf(zoneAt("07:00", "20:00"))).day()
+        assertEquals(listOf(Band.BELOW, Band.DANGER), day.bands.subList(7, 9))
+    }
+
+    @Test
     fun `a zone to take care in doesn't hide a forecast danger`() {
         val day = known("08:00", zones = listOf(zoneAt("07:00", "20:00", Severity.CAUTION)))
         assertEquals("07:00-20:00", day.day("11:00").zone())

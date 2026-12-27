@@ -98,6 +98,7 @@ class DayPicturesTest {
         pictures.aim(27.0)
         test.runCurrent()
         assertNull(pictures.nearest(27))
+        assertEquals("it goes on with the others", 10, asked.size)
     }
 
     @Test
@@ -109,6 +110,9 @@ class DayPicturesTest {
         pictures.shrink()
         test.runCurrent()
         assertEquals(listOf(27), pictures.inMemory())
+        pictures.wake()
+        test.runCurrent()
+        assertEquals("and stays small", listOf(27), pictures.inMemory())
         pictures.sleep()
         assertTrue(made.all { it.isRecycled })
         assertNull(pictures.kite)

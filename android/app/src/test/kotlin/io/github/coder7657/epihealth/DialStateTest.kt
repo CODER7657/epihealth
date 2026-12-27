@@ -78,6 +78,14 @@ class DialStateTest {
     }
 
     @Test
+    fun `at the end of the day it rests at once, however fast it was`() {
+        dial.turn(100.0)
+        dial.release(scope, 14.0)
+        frames(5)
+        assertFalse(dial.isMoving)
+    }
+
+    @Test
     fun `a finger stops it on its way`() {
         dial.turn(1.0)
         dial.release(scope, 8.0)

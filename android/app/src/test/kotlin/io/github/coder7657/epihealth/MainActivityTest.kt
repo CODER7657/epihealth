@@ -1,10 +1,16 @@
 package io.github.coder7657.epihealth
 
+import android.content.ComponentCallbacks2
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +29,36 @@ class MainActivityTest {
         compose.onNodeWithText("Use my location").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithContentDescription("Is it safe outside?", substring = true).assertIsDisplayed()
+    }
+
+    private fun today(): TodayModel {
+        lateinit var model: TodayModel
+        compose.activityRule.scenario.onActivity { model = ViewModelProvider(it)[TodayModel::class.java] }
+        return model
+    }
+
+    @Test
+    fun `a rotation keeps the hour, and leaving the app goes back to now`() {
+        val tools = today().tools
+        compose.runOnIdle { tools.dial.set(15.0) }
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+        assertEquals(15.0, tools.dial.chosen!!, 1e-9)
+        assertEquals(0, tools.reader.openings)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertNull(tools.dial.chosen)
+        assertEquals("the next opening is read aloud again", 1, tools.reader.openings)
+    }
+
+    @Test
+    fun `gives memory back when the phone asks for it`() {
+        val pictures = today().pictures
+        for (level in listOf(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND, ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)) {
+            val before = pictures.version
+            compose.activityRule.scenario.onActivity { it.onTrimMemory(level) }
+            assertNotEquals(before, pictures.version)
+            assertNull(pictures.nearest(0))
+        }
     }
 
     @Test
