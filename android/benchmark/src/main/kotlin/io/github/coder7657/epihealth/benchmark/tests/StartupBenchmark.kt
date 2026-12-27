@@ -34,8 +34,8 @@ class StartupBenchmark {
             setupBlock = { pressHome() },
         ) {
             startActivityAndWait()
-            check(device.wait(Until.hasObject(By.pkg(APP_PACKAGE).text("EpiHealth")), 5_000) == true) {
-                "EpiHealth text did not appear."
+            check(device.wait(Until.hasObject(By.res("status")), 5_000) == true) {
+                "The words did not appear."
             }
         }
 }

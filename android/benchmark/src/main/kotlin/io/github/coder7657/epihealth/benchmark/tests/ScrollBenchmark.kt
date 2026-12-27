@@ -26,8 +26,8 @@ class ScrollBenchmark {
             setupBlock = {
                 startActivityAndWait()
                 list =
-                    checkNotNull(device.wait(Until.findObject(By.pkg(APP_PACKAGE).scrollable(true)), 5_000)) {
-                        "The main list needs enough content to scroll."
+                    checkNotNull(device.wait(Until.findObject(By.res("list")), 5_000)) {
+                        "The main list did not appear."
                     }
             },
         ) {

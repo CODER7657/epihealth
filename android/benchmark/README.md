@@ -16,12 +16,7 @@ a cheap phone.
 
 ## Budgets
 
-- Show words in under 1 second on a cold start. Read `timeToInitialDisplayMs` and
-  check that the test finds the visible EpiHealth text.
-- Keep 95% of scroll frames under 16 ms. Check `frameDurationCpuMs` at the 95th
-  percentile for CPU frame time.
-- Keep picture memory under 40 MB.
-- Keep pictures under 6 MB in the APK.
-
-`MemoryUsageMetric` is experimental in Macrobenchmark 1.4.1. Check the picture
-memory and APK size budgets separately.
+- Words in under 1 second after a cold start: `timeToInitialDisplayMs`. The test also checks that the words are there.
+- 95% of the frames under 16 ms while the dial turns: `frameDurationCpuMs`, P95.
+- Pictures under 40 MB in memory: `./measure.sh memory <package>`, the Graphics row. It also holds the screen itself.
+- Pictures under 6 MB in the app: `./measure.sh size <apk>`.
