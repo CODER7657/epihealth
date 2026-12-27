@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 
 private val SMALLEST_DIAL = 170.dp
 
-/** No finger has to turn a fogged one, and its page has more buttons. */
+/** Its page has more buttons. */
 private val SMALLEST_FOG = 150.dp
 val WIDEST_BUTTON = 360.dp
 private val SIDE_ROOM = 24.dp
@@ -65,7 +65,7 @@ fun MainPage(
     words = { TopWords(shown.words, look, shown.tools.dial.isMoving) },
     under = { UnderDial(shown, look) },
     longest = { shown.allWords.map { { Lines(it, look) } } },
-    smallest = if (shown.day.canTurn) SMALLEST_DIAL else SMALLEST_FOG,
+    smallest = if (shown.day.canTurn && shown.day.headline != Headline.CantCheck) SMALLEST_DIAL else SMALLEST_FOG,
     dial = dial,
 )
 

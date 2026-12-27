@@ -125,6 +125,7 @@ class UnsureAnswerTest {
             assertEquals("$name, later", Headline.CantCheck, later.headline)
             val now = report.dayAt()
             assertTrue(name, now.bands.drop(14).none { it == Band.CAUTION })
+            assertFalse("$name, turning would tell nothing", now.canTurn)
         }
     }
 

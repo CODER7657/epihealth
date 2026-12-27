@@ -94,6 +94,7 @@ class DayScreenTest {
         where: Whereabouts = here,
         at: Long = 0,
         temperature: Double? = 38.1,
+        hidesDanger: Boolean = false,
         level: (Int) -> HeatLevel = ::hotDay,
     ): ScreenState {
         val time = moment(now)
@@ -102,6 +103,8 @@ class DayScreenTest {
             calm.copy(
                 nothingFound = warnings.isEmpty(),
                 warnings = warnings,
+                isUnsure = hidesDanger,
+                hidesDanger = hidesDanger,
                 weather = calm.weather.copy(observedAt = time, hours = hours),
                 air = calm.air.copy(observedAt = time),
             )
@@ -477,6 +480,12 @@ class DayScreenTest {
             "not found" to cantCheck(Whereabouts.NotFound, Access.PRECISE),
             "not allowed" to cantCheck(Whereabouts.NotAllowed, Access.NONE),
             "blocked" to cantCheck(Whereabouts.NotAllowed, Access.NONE, isBlocked = true),
+            "a hidden danger" to
+                state("10:00", listOf(warning("heat", Severity.CAUTION)), hidesDanger = true) { HeatLevel.CAUTION },
+            "a hidden danger, and a hot hour later" to
+                state("10:00", listOf(warning("heat", Severity.CAUTION)), hidesDanger = true),
+            "an hour that isn't known" to
+                state("10:00", emptyList()) { if (it == 10) HeatLevel.UNKNOWN else HeatLevel.BELOW },
         )
 
     @Test

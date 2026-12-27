@@ -172,7 +172,8 @@ private class DayMaker(
 
     private fun isWorthTurning(bands: List<Band>): Boolean {
         val first = now?.atZone(CITY_TIME)?.hour ?: 0
-        return heatBands.drop(first).any { it != Band.UNKNOWN } || bands.drop(first).distinct().size > 1
+        val known = if (hidesDanger) bands else heatBands
+        return known.drop(first).any { it != Band.UNKNOWN } || bands.drop(first).distinct().size > 1
     }
 
     private class Found(
