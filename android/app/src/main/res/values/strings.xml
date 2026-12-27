@@ -211,4 +211,60 @@
     <string name="delete">Delete</string>
     <string name="delete_question">Delete all your choices? This can’t be undone.</string>
     <string name="keep">Keep them</string>
+
+    <!-- The label of a drink -->
+    <string name="check_label">Check a food label</string>
+    <string name="this_drink">This drink</string>
+    <string name="label_title">Food label</string>
+    <string name="label_lead">Type the numbers as they stand on the pack. We never guess one.</string>
+    <string name="label_sugar">Sugar</string>
+    <string name="label_sugar_note">Labels list added and total sugar apart</string>
+    <string name="added_sugar">Added sugar</string>
+    <string name="total_sugar">Total sugar</string>
+    <string name="grams">g</string>
+    <string name="millilitres">ml</string>
+    <string name="label_per">This sugar is in</string>
+    <string name="label_per_note">Look at the top of the same column</string>
+    <string name="per_100_ml">100 ml</string>
+    <string name="per_100_g">100 g</string>
+    <string name="per_serving">One serving</string>
+    <string name="label_serving">Size of one serving</string>
+    <string name="label_serving_note">Leave it empty if the label has none</string>
+    <string name="label_pack">Size of the whole pack</string>
+    <string name="label_pack_note">Often on the front, for example 250 ml</string>
+    <string name="these_are_right">These are right</string>
+    <!-- %1$s is the name of a part of the page, %2$s is a question about it -->
+    <string name="ask_about">%1$s: %2$s</string>
+    <string name="ask_kind">is it added or total sugar?</string>
+    <string name="ask_sugar">how many grams does the label say?</string>
+    <string name="ask_per">100 ml, 100 g or one serving?</string>
+    <string name="ask_serving">it is needed to work out the whole pack.</string>
+    <string name="ask_pack">it is needed to work out the sugar.</string>
+    <string name="ask_number">please type only a number, for example 10.6</string>
+    <string name="ask_thousand">do you mean a thousand? Then leave out the comma or point.</string>
+    <string name="ask_above_zero">it must be more than 0.</string>
+    <string name="ask_too_large">this is more than any drink has. Please check it.</string>
+    <string name="ask_measure">is it ml or g?</string>
+    <string name="ask_more_than_fits">this is more sugar than fits in. Please check it.</string>
+    <string name="ask_other_measure">one number is in ml and the other in g, and they are not the same. Please look for one in the same unit.</string>
+    <string name="ask_larger_than_pack">it is larger than the whole pack. Please check both.</string>
+
+    <!-- How much sugar is in the drink -->
+    <string name="one_serving">One serving</string>
+    <!-- %1$s is a number, for example 6½ -->
+    <string name="cubes">%1$s cubes</string>
+    <string name="cubes_one">1 cube</string>
+    <string name="cubes_half">½ a cube</string>
+    <string name="cubes_few">Under ½ a cube</string>
+    <!-- %1$s is a whole number, for example 6 -->
+    <string name="and_a_half">%1$s½</string>
+    <string name="of_sugar">of sugar</string>
+    <string name="of_added_sugar">of added sugar</string>
+    <!-- %1$s is a number -->
+    <string name="grams_added">%1$s g of added sugar. You checked this.</string>
+    <string name="grams_total">%1$s g of sugar in total. You checked this.</string>
+    <string name="only_serving">Type the size of the pack to see all of it.</string>
+    <string name="back_to_day">Back to my day</string>
+    <string name="sugar_section">Sugar in a drink</string>
+    <string name="sugar_note">One cube stands for 4 g of sugar. The picture shows seven cubes at most. The numbers are the ones you typed. They are not saved, and not sent.</string>
 </resources>

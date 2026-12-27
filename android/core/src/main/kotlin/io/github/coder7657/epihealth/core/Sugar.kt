@@ -1,0 +1,149 @@
+package io.github.coder7657.epihealth.core
+
+import kotlin.math.roundToInt
+
+/** Labels list both, and they are different amounts. */
+enum class SugarKind { ADDED, TOTAL }
+
+/** Grams and millilitres are never treated as the same. */
+enum class Measure { ML, G }
+
+/** What the sugar on the label is counted for. */
+enum class Per(
+    val hundredOf: Measure?,
+) {
+    HUNDRED_ML(Measure.ML),
+    HUNDRED_G(Measure.G),
+    SERVING(null),
+}
+
+/** What the person typed and chose, exactly as it is. Nothing is filled in for them. */
+data class Label(
+    val kind: SugarKind? = null,
+    val sugar: String = "",
+    val per: Per? = null,
+    val serving: String = "",
+    val servingIn: Measure? = null,
+    val pack: String = "",
+    val packIn: Measure? = null,
+)
+
+enum class LabelField { KIND, SUGAR, PER, SERVING, PACK }
+
+enum class LabelProblem {
+    MISSING,
+    NOT_A_NUMBER,
+
+    /** "1,000" is a thousand for one person and one for another. */
+    UNCLEAR_NUMBER,
+    NOT_ABOVE_ZERO,
+    TOO_LARGE,
+    NO_MEASURE,
+    MORE_THAN_FITS,
+    OTHER_MEASURE,
+    LARGER_THAN_PACK,
+}
+
+sealed interface LabelAnswer {
+    /** If something is unsure, the person is asked. */
+    data class Ask(
+        val field: LabelField,
+        val problem: LabelProblem,
+    ) : LabelAnswer
+
+    data class Sugar(
+        val grams: Double,
+        val kind: SugarKind,
+        /** False when only one serving is known. */
+        val isWholePack: Boolean,
+    ) : LabelAnswer {
+        /** To the nearest half. Zero also for a little sugar, which [grams] tells apart from none. */
+        val cubes = (grams / GRAMS_IN_CUBE * 2).roundToInt() / 2.0
+    }
+}
+
+const val GRAMS_IN_CUBE = 4.0
+
+/** Ten litres. No packaged drink is larger, so more is a slip of the finger. */
+private const val LARGEST = 10_000.0
+private val NUMBER = Regex("""\d{1,6}(?:[.,](\d{1,6}))?""")
+
+fun Label.answer(): LabelAnswer =
+    try {
+        sum()
+    } catch (question: Question) {
+        question.ask
+    }
+
+private class Question(
+    val ask: LabelAnswer.Ask,
+) : Exception(null, null, false, false)
+
+private fun ask(
+    field: LabelField,
+    problem: LabelProblem,
+): Nothing = throw Question(LabelAnswer.Ask(field, problem))
+
+private class Amount(
+    val value: Double,
+    val measure: Measure,
+)
+
+private fun Label.sum(): LabelAnswer.Sugar {
+    val kind = kind ?: ask(LabelField.KIND, LabelProblem.MISSING)
+    val sugar = read(sugar, LabelField.SUGAR) ?: ask(LabelField.SUGAR, LabelProblem.MISSING)
+    val per = per ?: ask(LabelField.PER, LabelProblem.MISSING)
+    val serving = amount(serving, servingIn, LabelField.SERVING)
+    val pack = amount(pack, packIn, LabelField.PACK)
+    if (serving != null && pack != null && serving.measure == pack.measure && serving.value > pack.value) {
+        ask(LabelField.SERVING, LabelProblem.LARGER_THAN_PACK)
+    }
+    val base = per.hundredOf?.let { Amount(100.0, it) } ?: serving
+    // Nothing holds more grams of sugar than its own size, also not in millilitres.
+    if (sugar > (base?.value ?: LARGEST)) ask(LabelField.SUGAR, LabelProblem.MORE_THAN_FITS)
+    val isWholePack = pack != null
+    val field = if (isWholePack) LabelField.PACK else LabelField.SERVING
+    val whole = pack ?: serving
+    val grams =
+        when {
+            // The label says it already.
+            per == Per.SERVING && !isWholePack -> sugar
+
+            whole == null -> ask(LabelField.PACK, LabelProblem.MISSING)
+
+            base == null -> ask(LabelField.SERVING, LabelProblem.MISSING)
+
+            base.measure != whole.measure -> ask(field, LabelProblem.OTHER_MEASURE)
+
+            else -> sugar * whole.value / base.value
+        }
+    return LabelAnswer.Sugar(grams, kind, isWholePack)
+}
+
+private fun amount(
+    text: String,
+    measure: Measure?,
+    field: LabelField,
+): Amount? {
+    val value = read(text, field) ?: return null
+    if (value <= 0) ask(field, LabelProblem.NOT_ABOVE_ZERO)
+    return Amount(value, measure ?: ask(field, LabelProblem.NO_MEASURE))
+}
+
+/** Null when nothing was typed. Digits of every script count, because keyboards have them. */
+private fun read(
+    text: String,
+    field: LabelField,
+): Double? {
+    val plain =
+        text
+            .trim()
+            .map { if (it.isDigit()) it.digitToInt().digitToChar() else it }
+            .joinToString("")
+    if (plain.isEmpty()) return null
+    val match = NUMBER.matchEntire(plain) ?: ask(field, LabelProblem.NOT_A_NUMBER)
+    if (match.groupValues[1].length == 3 && !plain.startsWith("0")) ask(field, LabelProblem.UNCLEAR_NUMBER)
+    val value = plain.replace(',', '.').toDouble()
+    if (value > LARGEST) ask(field, LabelProblem.TOO_LARGE)
+    return value
+}

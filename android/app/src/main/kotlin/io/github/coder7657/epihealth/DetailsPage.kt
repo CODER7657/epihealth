@@ -71,7 +71,13 @@ fun DetailsPage(
     if (shown.state.access == Access.APPROXIMATE) PreciseLocation(shown, look)
     Numbers(shown, look)
     Column(Modifier.padding(top = 28.dp)) {
-        for ((page, name) in listOf(Page.SOURCES to R.string.sources, Page.SETTINGS to R.string.settings)) {
+        val pages =
+            listOf(
+                Page.LABEL to R.string.check_label,
+                Page.SOURCES to R.string.sources,
+                Page.SETTINGS to R.string.settings,
+            )
+        for ((page, name) in pages) {
             PageRow(shown.paint, { shown.tools.open(page) }) { Text(stringResource(name), style = look.row) }
         }
     }

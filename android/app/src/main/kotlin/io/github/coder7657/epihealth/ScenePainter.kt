@@ -34,6 +34,9 @@ enum class Spot(
     OUTSIDE(426f, 1158f, 117f),
     SHADE(498.5f, 1104f, 113f),
     HOME(247.5f, 1100f, 112f),
+
+    /** Beside the sugar. */
+    CUBES(620f, 1140f, 118f),
 }
 
 /** What the drawing shows. Made from the same result as the words. */
@@ -55,6 +58,10 @@ class Moment {
     var y = 0f
     var height = 0f
     var smoke = 0f
+
+    /** Cubes of sugar, and how far they have fallen: from 0 to 1. */
+    var cubes = 0.0
+    var fall = 0f
 }
 
 /**
@@ -71,6 +78,7 @@ class ScenePainter(
             strokeWidth = 1.6f
         }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x57180F08 }
+    private val cubeShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A1408.toInt() }
     private val haze =
         Paint().apply {
             shader = LinearGradient(0f, 580f, 0f, 1250f, 0x2EC48C42, 0xB8BC843E.toInt(), Shader.TileMode.CLAMP)
@@ -164,6 +172,7 @@ class ScenePainter(
         scene.runs?.let { ring.draw(canvas, it, hour, moment.now, hasWorld && nightness(hour) > DARK_RING) }
         if (!hasWorld) return
         if (scene.overlay != Overlay.FOG) pictures.person?.let { drawPerson(canvas, it, moment) }
+        if (moment.cubes > 0) drawCubes(canvas, pictures, moment)
         if (scene.overlay == Overlay.SMOKE) drawSmoke(canvas, moment.smoke)
         if (scene.overlay == Overlay.FOG) pictures.fog?.let { drawFog(canvas, it, wiped) }
     }
@@ -232,6 +241,36 @@ class ScenePainter(
         canvas.drawBitmap(person, part, place, picture)
     }
 
+    /** The last picture is the smaller cube, for a part. There are no pictures for more than seven. */
+    private fun drawCubes(
+        canvas: Canvas,
+        pictures: DayPictures,
+        moment: Moment,
+    ) {
+        val last = CUBES.lastIndex
+        for (index in 0..last) {
+            val isThere =
+                if (index < last) index < moment.cubes.toInt() else moment.cubes > last || moment.cubes % 1 > 0
+            val cube = pictures.cube(index).takeIf { isThere } ?: continue
+            val fallen = ((moment.fall * CUBES_FALL - index) / CUBE_FALLS).coerceIn(0f, 1f)
+            if (fallen == 0f) continue
+            val (x, y, width, height) = CUBES[index]
+            if (index < ON_GROUND || index == last) {
+                place.set(x - width * 0.01f, y + height - 18, x + width * 1.11f, y + height + 4)
+                cubeShadow.alpha = (fallen * 77).toInt()
+                canvas.drawOval(place, cubeShadow)
+            }
+            val left = 1 - fallen
+            picture.alpha = ((fallen * 4).coerceAtMost(1f) * 255).toInt()
+            canvas.withTranslation(x + width / 2, y + height / 2 - FALL_HEIGHT * left * left) {
+                rotate(Math.toDegrees(if (index % 2 == 1) 0.9 else -0.9).toFloat() * left)
+                place.set(-width / 2, -height / 2, width / 2, height / 2)
+                drawBitmap(cube, null, place, picture)
+            }
+            picture.alpha = 255
+        }
+    }
+
     private fun drawSmoke(
         canvas: Canvas,
         time: Float,
@@ -276,6 +315,22 @@ class ScenePainter(
         const val PART = 0.7f
         const val LEFT_OF_WORLD = 117f
         const val TOP_OF_WORLD = 372f
+        private const val FALL_HEIGHT = 560f
+        private const val CUBES_FALL = 8.4f
+        private const val CUBE_FALLS = 1.4f
+        private const val ON_GROUND = 3
+
+        /** Left, top, width and height of each cube. */
+        private val CUBES =
+            listOf(
+                floatArrayOf(244f, 1065f, 87f, 96f),
+                floatArrayOf(328f, 1076f, 92f, 98f),
+                floatArrayOf(410f, 1058f, 99f, 98f),
+                floatArrayOf(284f, 999f, 101f, 99f),
+                floatArrayOf(381f, 998f, 81f, 93f),
+                floatArrayOf(329f, 927f, 96f, 97f),
+                floatArrayOf(142f, 1085f, 90f, 87f),
+            )
         private const val DARK_RING = 0.6
         private const val PERSON_COUNT = 18
         private const val PERSON_FIRST_HOUR = 5

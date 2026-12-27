@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 private val SMALLEST_DIAL = 170.dp
-private val WIDEST_BUTTON = 360.dp
+val WIDEST_BUTTON = 360.dp
 private val SIDE_ROOM = 24.dp
 
 /** Where Archivo's letters stand in a line that is as high as they are, from its top. */
@@ -56,9 +56,23 @@ fun MainPage(
     shown: Shown,
     look: Look,
     dial: @Composable (Modifier) -> Unit,
+) = OnePage(
+    look,
+    words = { TopWords(shown.words, look, shown.tools.dial.isMoving) },
+    under = { UnderDial(shown, look) },
+    longest = { shown.allWords.map { { Lines(it, look) } } },
+    dial = dial,
+)
+
+@Composable
+fun OnePage(
+    look: Look,
+    words: @Composable () -> Unit,
+    under: @Composable () -> Unit,
+    /** Other words that this page can come to show. */
+    longest: () -> List<@Composable () -> Unit> = { emptyList() },
+    dial: @Composable (Modifier) -> Unit,
 ) {
-    val words: @Composable () -> Unit = { TopWords(shown.words, look, shown.tools.dial.isMoving) }
-    val under: @Composable () -> Unit = { UnderDial(shown, look) }
     if (look.isWide) {
         Row(
             Modifier.fillMaxSize().padding(look.margin, look.top, look.margin, look.bottom),
@@ -84,7 +98,7 @@ fun MainPage(
                 Stack(
                     height,
                     { Box(sides.padding(top = look.top)) { words() } },
-                    { shown.allWords.forEach { Box(sides.padding(top = look.top)) { Lines(it, look) } } },
+                    { longest().forEach { Box(sides.padding(top = look.top)) { it() } } },
                     { Box(sides.padding(bottom = look.bottom)) { under() } },
                     { dial(Modifier.fillMaxSize()) },
                 )
@@ -129,7 +143,7 @@ private fun Stack(
 
 /** For a screen reader it is one piece. It is said once the dial rests, and not at every step on the way. */
 @Composable
-private fun TopWords(
+fun TopWords(
     words: DayWords,
     look: Look,
     isMoving: Boolean,

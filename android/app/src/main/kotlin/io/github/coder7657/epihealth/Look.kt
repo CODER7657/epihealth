@@ -83,8 +83,13 @@ fun mix(
 )
 
 /** The colour at some moment between day (0) and night (1), moved until its text is easy to read. */
-fun Mood.paint(darkness: Float): Paint {
-    var back = mix(day, night, darkness)
+fun Mood.paint(darkness: Float): Paint = readable(mix(day, night, darkness))
+
+/** For the page about sugar, whatever the hour. */
+val SUGAR_PAINT = readable(Color(0xFFD69484))
+
+private fun readable(colour: Color): Paint {
+    var back = colour
     val text = if (contrast(back, INK) >= contrast(back, PAPER)) INK else PAPER
     while (contrast(back, text) < CONTRAST) {
         back = if (text == INK) mix(back, CREAM, 0.05f) else mix(back, Color.Black, 0.06f)

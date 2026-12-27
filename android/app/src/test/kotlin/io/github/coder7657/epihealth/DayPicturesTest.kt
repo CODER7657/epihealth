@@ -120,7 +120,9 @@ class DayPicturesTest {
 
     @Test
     fun `every picture is in the app, and small enough`() {
-        val names = (0 until Pictures.COUNT).map(DayPictures::nameOf) + listOf("person", "kite", "fog")
+        val names =
+            (0 until Pictures.COUNT).map(DayPictures::nameOf) + listOf("person", "kite", "fog") +
+                (0..6).map { "cube$it" }
         val files = File("src/main/assets/day").listFiles().orEmpty()
         assertEquals(names.map { "$it.webp" }.toSet(), files.map { it.name }.toSet())
         assertTrue(files.sumOf { it.length() } < 6_000_000)

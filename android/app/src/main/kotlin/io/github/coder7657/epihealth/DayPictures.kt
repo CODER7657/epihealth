@@ -33,6 +33,7 @@ class DayPictures(
     private val failed = HashSet<String>()
     private var wanted = emptyList<Int>()
     private var center = 0
+    private var small = OTHERS
     private var job: Job? = null
     private val order = if (isSmall) listOf(0, 1, -1, 2) else listOf(0, 1, -1, 2, 3, -2, 4)
 
@@ -43,6 +44,14 @@ class DayPictures(
     val person get() = others[PERSON]
     val kite get() = others[KITE]
     val fog get() = others[FOG]
+
+    fun cube(index: Int): Bitmap? = others[CUBE + index]
+
+    /** Only the page about sugar needs them. */
+    fun addCubes() {
+        small = OTHERS + List(CUBES) { CUBE + it }
+        load()
+    }
 
     fun world(index: Int): Bitmap? = worlds[index]
 
@@ -86,7 +95,7 @@ class DayPictures(
             scope.launch {
                 while (true) {
                     val index = wanted.firstOrNull { it !in worlds && nameOf(it) !in failed }
-                    val other = OTHERS.firstOrNull { it !in others && it !in failed }
+                    val other = small.firstOrNull { it !in others && it !in failed }
                     when {
                         // The first picture of the world alone, and then the small ones on it.
                         index != null && (index == wanted.first() || other == null) -> loadWorld(index)
@@ -143,6 +152,8 @@ class DayPictures(
         private const val PERSON = "person"
         private const val KITE = "kite"
         private const val FOG = "fog"
+        private const val CUBE = "cube"
+        private const val CUBES = 7
         private val OTHERS = listOf(PERSON, KITE, FOG)
 
         fun nameOf(index: Int) = "w" + index.toString().padStart(2, '0')

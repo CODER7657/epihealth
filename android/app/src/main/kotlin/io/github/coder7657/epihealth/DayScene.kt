@@ -1,5 +1,6 @@
 package io.github.coder7657.epihealth
 
+import android.graphics.Canvas
 import android.graphics.Path
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateValueAsState
@@ -151,36 +152,45 @@ fun DayScene(
         } else {
             Modifier
         }
-    Spacer(
-        modifier.testTag("dial").then(turning).then(wiping).drawWithCache {
-            val fit = Fit(size)
-            onDrawBehind {
-                moment.hour = dial.hour
-                moment.now = dial.now
-                moment.x = feet.x
-                moment.y = feet.y
-                moment.height = heightAt(feet)
-                moment.smoke = smoke.value
-                pictures?.version // drawn again when a picture comes
-                val wipedNow = wiped.takeIf { wipes > 0 }
-                drawIntoCanvas {
-                    it.nativeCanvas.withTranslation(fit.left, fit.top) {
-                        scale(fit.scale, fit.scale)
-                        try {
-                            painter.draw(this, scene, moment, shown, wipedNow)
-                        } catch (_: RuntimeException) {
-                            // The words say everything. A drawing that fails must not take them away.
-                            pace.giveUp()
-                        }
+    WorldCanvas(modifier.testTag("dial").then(turning).then(wiping), pace::giveUp) {
+        moment.hour = dial.hour
+        moment.now = dial.now
+        moment.x = feet.x
+        moment.y = feet.y
+        moment.height = heightAt(feet)
+        moment.smoke = smoke.value
+        pictures?.version // drawn again when a picture comes
+        painter.draw(it, scene, moment, shown, wiped.takeIf { wipes > 0 })
+    }
+}
+
+/** A canvas with the units of the pictures. */
+@Composable
+fun WorldCanvas(
+    modifier: Modifier,
+    onFailure: () -> Unit = {},
+    draw: (Canvas) -> Unit,
+) = Spacer(
+    modifier.drawWithCache {
+        val fit = Fit(size)
+        onDrawBehind {
+            drawIntoCanvas {
+                it.nativeCanvas.withTranslation(fit.left, fit.top) {
+                    scale(fit.scale, fit.scale)
+                    try {
+                        draw(this)
+                    } catch (_: RuntimeException) {
+                        // The words say everything. A drawing that fails must not take them away.
+                        onFailure()
                     }
                 }
             }
-        },
-    )
-}
+        }
+    },
+)
 
 @Composable
-private fun rememberPainter(isHeatDay: Boolean): ScenePainter {
+fun rememberPainter(isHeatDay: Boolean): ScenePainter {
     val context = LocalContext.current
     val words =
         RingWords(

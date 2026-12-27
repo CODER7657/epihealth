@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.DayView
 import io.github.coder7657.epihealth.core.Headline
+import io.github.coder7657.epihealth.core.LabelAnswer
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Readings
 import io.github.coder7657.epihealth.core.dayAt
@@ -45,7 +47,7 @@ class Actions(
     val tryAgain: () -> Unit = {},
 )
 
-enum class Page { MAIN, DETAILS, SOURCES, SETTINGS }
+enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR }
 
 /** What the person did on the screen, and the pictures that are ready. It outlives a turn of the phone. */
 class DayTools(
@@ -54,6 +56,7 @@ class DayTools(
     val pace: Pace = Pace(),
     val choices: Choices = Choices(),
     val reader: ReadAloud = ReadAloud(),
+    val drink: DrinkLabel = DrinkLabel(),
 ) {
     private var pages by mutableStateOf(listOf(Page.MAIN))
     val page get() = pages.last()
@@ -65,6 +68,10 @@ class DayTools(
     /** To the page that this one was opened from. */
     fun back() {
         if (pages.size > 1) pages = pages.dropLast(1)
+    }
+
+    fun home() {
+        pages = listOf(Page.MAIN)
     }
 }
 
@@ -110,7 +117,7 @@ fun EpiHealthScreen(
             tools,
             day,
             state.words(day, tools.choices.showPicture),
-            day.paint(),
+            if (tools.page == Page.SUGAR) SUGAR_PAINT else day.paint(),
             readings,
             state.wordsOfDay(now),
         )
@@ -128,10 +135,31 @@ fun EpiHealthScreen(
         val look = rememberLook(maxWidth, maxHeight)
         Background(shown.paint, look.isWide) {
             when (tools.page) {
-                Page.MAIN -> InsideBars(look) { MainPage(shown, look) { Dial(shown, it) } }
-                Page.DETAILS -> InsideBars(look) { DetailsPage(shown, look) }
-                Page.SOURCES -> InsideBars(look) { SourcesPage(shown, look) }
-                Page.SETTINGS -> InsideBars(look) { SettingsPage(shown, look) }
+                Page.MAIN -> {
+                    InsideBars(look) { MainPage(shown, look) { Dial(shown, it) } }
+                }
+
+                Page.DETAILS -> {
+                    InsideBars(look) { DetailsPage(shown, look) }
+                }
+
+                Page.SOURCES -> {
+                    InsideBars(look) { SourcesPage(shown, look) }
+                }
+
+                Page.SETTINGS -> {
+                    InsideBars(look) { SettingsPage(shown, look) }
+                }
+
+                Page.LABEL -> {
+                    InsideBars(look) { LabelPage(shown, look) }
+                }
+
+                Page.SUGAR -> {
+                    InsideBars(
+                        look,
+                    ) { (tools.drink.answer as? LabelAnswer.Sugar)?.let { SugarPage(shown, it, look) } }
+                }
             }
         }
     }
@@ -163,11 +191,13 @@ private fun InsideBars(
             .only(WindowInsetsSides.Bottom)
             .asPaddingValues()
             .calculateBottomPadding()
+    val hasKeyboard = WindowInsets.ime.getBottom(density) > 0
     val room = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
     Box(
         room.padding(
             top = maxOf(0.dp, top + 4.dp - look.top),
-            bottom = maxOf(0.dp, bottom + 8.dp - look.bottom),
+            // The empty end of a page may lie under the bar, but a field that is typed in must not.
+            bottom = if (hasKeyboard) bottom else maxOf(0.dp, bottom + 8.dp - look.bottom),
         ),
     ) { content() }
 }
