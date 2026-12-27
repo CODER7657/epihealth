@@ -24,10 +24,12 @@
     <string name="gap_location_old">Your location is old. You may have moved.</string>
     <string name="gap_location_test">Your location comes from a test app and may not be real.</string>
     <string name="gap_city_not_loaded">The covered area could not be loaded.</string>
-    <string name="gap_zones_not_loaded">Official danger zones could not be loaded.</string>
+    <string name="gap_zones_not_loaded">Official danger zones could not be loaded. The app doesn\'t keep zones that you saw before it was closed.</string>
     <string name="gap_zones_old">The danger zones may be out of date.</string>
+    <string name="gap_zones_unreadable">Not every danger zone could be read.</string>
     <string name="gap_conditions_not_loaded">Weather and air data could not be loaded.</string>
     <string name="gap_conditions_old">Weather and air data could not be updated.</string>
+    <string name="gap_warnings_unreadable">Not every weather or air warning could be read.</string>
     <string name="gap_weather_missing">Weather data is missing.</string>
     <string name="gap_weather_old">Weather data is old.</string>
     <string name="gap_weather_incomplete">Weather data is not complete or not up to date.</string>
@@ -59,7 +61,7 @@
     <string name="hazard_mosquito">Mosquito disease</string>
     <!-- For example "Danger: Heat" -->
     <string name="severity_and_hazard">%1$s: %2$s</string>
-    <string name="zone_maybe">You may be inside this zone, because your location is not exact.</string>
+    <string name="zone_maybe">You may be inside this zone, because your location is not exact or you may be moving.</string>
     <string name="zone_maybe_unsure">You may be inside this zone, but your location is old or may not be real.</string>
     <!-- %1$s is a person, %2$s a date and time -->
     <string name="zone_set_by_until">Set by %1$s, until %2$s</string>
@@ -77,6 +79,7 @@
     <string name="advice_missing">No advice is shown, because its official source is missing.</string>
     <string name="cant_open_link">No app on this phone can open this link.</string>
 
+    <string name="kept_zone">From an earlier list. The newest data about this zone can\'t be read, so it may have changed.</string>
     <string name="kept_warning">From earlier data. The newest data is not complete, so this may be over.</string>
 
     <!-- Weather and air -->

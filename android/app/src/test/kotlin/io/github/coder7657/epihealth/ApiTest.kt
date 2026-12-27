@@ -8,10 +8,12 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class ApiTest {
@@ -68,6 +70,27 @@ class ApiTest {
                 sent.headers.names(),
             )
             assertEquals("EpiHealth-Android", sent.headers["User-Agent"])
+        }
+
+    /** Some languages write 23,1 or use other digits. The server must always get the same. */
+    @Test
+    fun `sends the same numbers in every phone language`() =
+        runBlocking {
+            val before = Locale.getDefault()
+            try {
+                listOf("ar-EG-u-nu-arab", "hi-IN-u-nu-deva", "gu-IN-u-nu-gujr", "de-DE", "fa-IR", "tr-TR").forEach {
+                    Locale.setDefault(Locale.forLanguageTag(it))
+                    if (it != "tr-TR") assertNotEquals("the test has no point", "1.5", String.format("%.1f", 1.5))
+                    listOf(23.05 to 72.55, -23.05 to -0.05).forEach { (lat, lon) ->
+                        answer(body = Answers.about(Area.of(Place(lat, lon))))
+                        assertNotNull(it, api.conditions(Area.of(Place(lat, lon))))
+                    }
+                    assertEquals("/api/conditions?lat=23.1&lon=72.6", web.takeRequest().target)
+                    assertEquals("/api/conditions?lat=-23.0&lon=0.0", web.takeRequest().target)
+                }
+            } finally {
+                Locale.setDefault(before)
+            }
         }
 
     @Test

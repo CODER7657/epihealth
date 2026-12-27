@@ -110,9 +110,25 @@ class AnswerReaderTest {
             "\"now\":\"2026-05-10T09:00:00Z\"" to "\"now\":\"soon\"",
             "\"id\":\"z1\"" to "\"id\":7",
             "\"properties\":{" to "\"props\":{",
-        ).forEach { (old, new) -> refuses("$old -> $new") { AnswerReader.zones(Samples.ZONES.with(old, new)) } }
+        ).forEach { (old, new) ->
+            val text = Samples.ZONES.with(old, new)
+            if ("now" in old || "features" in old) {
+                refuses("$old -> $new") { AnswerReader.zones(text) }
+            } else {
+                val list = AnswerReader.zones(text)
+                assertEquals("$old -> $new", 0 to 1, list.zones.size to list.brokenIds.size)
+            }
+        }
         val second = Samples.ZONE.with("\"danger\"", "\"extreme\"")
-        refuses("the second zone") { AnswerReader.zones(Samples.ZONES.with(Samples.ZONE, "${Samples.ZONE},$second")) }
+        listOf("${Samples.ZONE},$second", "$second,${Samples.ZONE}").forEach {
+            val list = AnswerReader.zones(Samples.ZONES.with(Samples.ZONE, it))
+            assertEquals("the good one stays", listOf(Severity.DANGER), list.zones.map { zone -> zone.severity })
+            assertEquals(listOf("z1"), list.brokenIds)
+        }
+        val worst = "5,null,[],{},{\"id\":7},$second,$second"
+        val list = AnswerReader.zones(Samples.ZONES.with(Samples.ZONE, worst))
+        assertEquals("all are bad", 0, list.zones.size)
+        assertEquals(listOf(null, null, null, null, null, "z1", "z1"), list.brokenIds)
     }
 
     @Test
@@ -150,7 +166,7 @@ class AnswerReaderTest {
         val ring = "[[72.5,23.0],[72.75,23.0],[72.75,23.25],[72.5,23.25],[72.5,23.0]]"
         val turned = "[[72.75,23.25],[72.75,23.0],[72.5,23.0],[72.5,23.25],[72.75,23.25]]"
         listOf("$ring,$ring", "$ring,$turned", "[[72.5,23.0],[72.75,23.0],[72.5,23.0],[72.5,23.0]]").forEach {
-            refuses(it) { AnswerReader.zones(Samples.ZONES.with(ring, it)) }
+            assertEquals(it, listOf("z1"), AnswerReader.zones(Samples.ZONES.with(ring, it)).brokenIds)
         }
     }
 
@@ -282,8 +298,30 @@ class AnswerReaderTest {
             "[{\"name\":\"PM2.5\",\"index\":120}]" to "[]",
             "\"pollutants\":[{\"name\":\"PM2.5\",\"index\":120}]," to "",
         ).forEach { (old, new) ->
-            refuses("$old -> $new") { AnswerReader.conditions(Samples.CONDITIONS.with(old, new), Samples.AREA) }
+            val text = Samples.CONDITIONS.with(old, new)
+            if (listOf("status", "alerts", "\"lat\"", "\"lon\"").any { it in old + new }) {
+                refuses("$old -> $new") { AnswerReader.conditions(text, Samples.AREA) }
+            } else {
+                val read = AnswerReader.conditions(text, Samples.AREA)
+                assertFalse("$old -> $new", read.isComplete)
+                val isPartGone = !read.weather.available || !read.air.available
+                assertEquals("only the broken part is gone", 1, read.warnings.size + if (isPartGone) 0 else 1)
+            }
         }
+    }
+
+    @Test
+    fun `one bad warning doesn't hide the good ones`() {
+        val good = Samples.CONDITIONS.substringAfter("\"warnings\":[").dropLast(2)
+        val bad = good.with("\"caution\"", "\"extreme\"")
+        listOf("$good,$bad", "$bad,$good", "5,$good").forEach {
+            val read = AnswerReader.conditions(Samples.CONDITIONS.with(good, it), Samples.AREA)
+            assertEquals(listOf("Hot day"), read.warnings.map { warning -> warning.title })
+            assertTrue(read.hasBrokenWarnings)
+        }
+        val none = AnswerReader.conditions(Samples.CONDITIONS.with(good, bad), Samples.AREA)
+        assertEquals(0, none.warnings.size)
+        assertFalse(none.isComplete)
     }
 
     @Test

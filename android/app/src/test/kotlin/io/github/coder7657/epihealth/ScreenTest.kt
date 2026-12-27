@@ -298,6 +298,23 @@ class ScreenTest {
     }
 
     @Test
+    fun `a zone from an earlier list says so`() {
+        val before = AnswerReader.zones(Answers.ZONES)
+        val kept = AnswerReader.zones(Answers.ZONES.replace("\"danger\"", "\"extreme\"")).keeping(before)
+        show(known().copy(zones = Loading(Loaded(kept, 0))).reportAt(0))
+        sees("Hot market")
+        sees("From an earlier list.")
+        sees("Not every danger zone could be read.")
+    }
+
+    @Test
+    fun `offline after a restart, it says that earlier zones are gone`() {
+        show(Known(Loading(failed = true), Loading(failed = true), where = known().where).reportAt(0))
+        sees("We can't check everything right now")
+        sees("doesn't keep zones that you saw before it was closed")
+    }
+
+    @Test
     fun `after a no that Android remembers, asking again is still possible`() {
         show(known(where = Whereabouts.NotAllowed).reportAt(0), Access.NONE, isBlocked = true)
         scrollTo("Ask me again")

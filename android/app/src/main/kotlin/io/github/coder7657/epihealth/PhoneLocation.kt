@@ -82,5 +82,8 @@ internal fun Location.toFix(): Fix? {
     // A time in the future can't be right, and would make an old place look new.
     if (takenAt > now + 1_000) return null
     val accuracy = if (hasAccuracy()) accuracy.toDouble() else null
-    return Fix.of(latitude, longitude, accuracy, minOf(takenAt, now), LocationCompat.isMock(this))
+    // As with the accuracy, twice the possible error is added.
+    val speedError = if (hasSpeedAccuracy()) speedAccuracyMetersPerSecond.toDouble() else 0.0
+    val speed = if (hasSpeed()) speed + 2 * speedError else null
+    return Fix.of(latitude, longitude, accuracy, minOf(takenAt, now), LocationCompat.isMock(this), speed)
 }

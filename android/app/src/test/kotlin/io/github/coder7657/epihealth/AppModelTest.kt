@@ -303,6 +303,26 @@ class AppModelTest {
         }
 
     @Test
+    fun `a danger zone that can't be read any more stays until its end`() =
+        runTest {
+            server.zones = AnswerReader.zones(Answers.ZONES)
+            val model = model
+            open(model)
+            stand(lon = 72.5625)
+            server.zones = AnswerReader.zones(Answers.ZONES.replace("\"danger\"", "\"extreme\""))
+            repeat(3) {
+                advanceTimeBy(60_001)
+                stand(lon = 72.5625)
+                assertEquals(Heading.DANGER, model.heading())
+                assertEquals(listOf(Gap.ZONES_UNREADABLE), model.gaps())
+            }
+            server.zones = AnswerReader.zones(Answers.NO_ZONES)
+            advanceTimeBy(60_001)
+            stand(lon = 72.5625)
+            assertEquals(Heading.NOTHING_FOUND, model.heading())
+        }
+
+    @Test
     fun `counts the age of an answer from when it was asked`() =
         runTest {
             server.zonesTakeMs = 100_000

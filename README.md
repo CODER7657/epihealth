@@ -109,6 +109,7 @@ uv run --env-file .env.test pytest
 
 ## Not done yet
 - No push alerts or background tracking.
+- The Android app stores nothing. If it is closed and opened again without internet, it can't show the zones you saw before, and says so.
 - No health expert has reviewed the advice yet. The Android app says so.
 - The Android app is in English only. Hindi and Gujarati need someone who can check the health wording.
 - The air estimate has not been compared with CPCB station readings.

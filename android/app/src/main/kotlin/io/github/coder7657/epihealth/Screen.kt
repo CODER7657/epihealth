@@ -257,6 +257,7 @@ private fun AffectingZone(
         if (checked.position == Position.MAYBE) {
             Text(stringResource(if (checked.metres == null) R.string.zone_maybe_unsure else R.string.zone_maybe))
         }
+        if (zone.isKept) Text(stringResource(R.string.kept_zone))
         Text(zone.byAndUntil(), style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -453,4 +454,5 @@ private fun SmallZone(
     Tag(zone.severity, zone.hazard)
     Text(zone.title, style = MaterialTheme.typography.titleMedium)
     lines.forEach { Text(it) }
+    if (zone.isKept) Text(stringResource(R.string.kept_zone))
 }

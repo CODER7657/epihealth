@@ -94,7 +94,9 @@ class AppModel(
     private suspend fun loadZones() {
         while (true) {
             val answer = ask { server.zones() }
-            known.update { it.copy(zones = it.zones.after(answer)) }
+            known.update {
+                it.copy(zones = it.zones.after(answer?.map { new -> new.keeping(it.zones.last?.value) }))
+            }
             delay(ZONES_EVERY_MS)
         }
     }
@@ -113,13 +115,10 @@ class AppModel(
             val answer = ask { server.conditions(area) }
             known.update {
                 val merged =
-                    answer?.let { new ->
-                        Loaded(new.value.keeping(it.lastConditions.last, clock()), new.askedAt, new.at)
-                    }
+                    answer?.map { new -> new.keeping(it.lastConditions.last, clock()) }
                 it.copy(lastConditions = it.lastConditions.after(merged))
             }
-            val isComplete = answer != null && answer.value.weather.complete && answer.value.air.complete
-            delay(if (isComplete) WEATHER_EVERY_MS else WEATHER_RETRY_MS)
+            delay(if (answer?.value?.isComplete == true) WEATHER_EVERY_MS else WEATHER_RETRY_MS)
         }
     }
 
@@ -159,6 +158,8 @@ class AppModel(
         val askedAt = clock()
         return call()?.let { Loaded(it, askedAt, clock()) }
     }
+
+    private fun <T> Loaded<T>.map(change: (T) -> T) = Loaded(change(value), askedAt, at)
 
     private fun <T : Any> Loading<T>.after(answer: Loaded<T>?) = if (answer == null) failed() else Loading(answer)
 

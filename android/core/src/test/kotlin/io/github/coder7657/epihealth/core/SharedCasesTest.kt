@@ -51,4 +51,15 @@ class SharedCasesTest {
             }
         }
     }
+
+    @Test
+    fun sharedRounding() {
+        val cases = Json.parseToJsonElement(File("../../web/src/area-cases.json").readText()).jsonArray
+        assertTrue(cases.isNotEmpty())
+        for (case in cases.map { it.jsonObject }) {
+            val (lat, lon) = listOf("lat", "lon").map { case.getValue(it).jsonPrimitive.double }
+            val area = Area.of(Place(lat, lon))
+            assertEquals("$lat, $lon", case.getValue("sent").jsonPrimitive.content, "${area.lat},${area.lon}")
+        }
+    }
 }

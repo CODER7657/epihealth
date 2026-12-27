@@ -82,11 +82,12 @@ Code in `android/`. It uses the three public routes above and changes nothing on
 - **The same shape check as the web page,** including borders and holes.
 - **The location circle is doubled.** Android's accuracy means a 68% chance that you are inside the circle. Browsers are asked for 95%. With Android's number the app would say "outside" too often.
 - **Time** is the server's `now` plus the phone's uptime. The phone's own clock is not used.
-- **One zone that can't be read refuses the whole list,** as on the web page.
-- **Answers are trusted for a short time:** zones 3 minutes, weather and air 15 minutes, a location 2 minutes.
+- **A zone or warning that can't be read hides nothing.** The good ones are shown, and the app says that it can't check everything. A zone that was good before stays as it was until its end. The web page is different: it refuses the whole list.
+- **The location circle grows** until the next location comes, because the person may be moving: by the phone's speed plus speeding up at 2 m/s each second, but never faster than 30 m/s (108 km/h) unless the phone says so. Without a speed from the phone it grows by 30 m/s.
+- **Answers are trusted for a short time:** zones 3 minutes, weather and air 15 minutes, a location 1 minute. Locations come about every 5 seconds.
 - **Without a location,** the app shows the weather for the middle of the city, and says so.
 - **No map.** A list works with a screen reader, and tells no map server where you look.
-- **Nothing is stored** on the phone.
+- **Nothing is stored** on the phone. So after a restart without internet, a zone that was seen before is not shown. The app says so.
 
 ## Not in this prototype
 Push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.

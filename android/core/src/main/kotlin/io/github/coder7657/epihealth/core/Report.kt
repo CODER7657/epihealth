@@ -7,7 +7,15 @@ import java.time.ZoneId
 /** All times called "steady" are milliseconds since the phone started. Nobody can change that clock by hand. */
 const val TRUST_ZONES_MS = 3 * 60_000L
 const val TRUST_CONDITIONS_MS = 15 * 60_000L
-const val TRUST_FIX_MS = 2 * 60_000L
+
+/** The phone gives a new location every 5 seconds or so. After a minute without one, only "can't check" is honest. */
+const val TRUST_FIX_MS = 60_000L
+
+/** 108 km/h: a fast car on the city's ring road. Used when the phone doesn't know the speed. */
+private const val MAX_SPEED = 30.0
+
+/** Metres per second, per second: a car that pulls away. */
+private const val SPEED_UP = 2.0
 private val DATA_IS_OLD_AFTER = Duration.ofHours(3)
 
 /** The server allows its data to be 20 minutes ahead of its own clock. */
@@ -27,15 +35,33 @@ class Fix private constructor(
     val place: Place,
     val takenAt: Long,
     val isTest: Boolean,
+    /** Metres per second. Null when the phone doesn't know. */
+    private val speed: Double?,
 ) {
     /**
+     * The person moves on after the location was taken, so the circle grows until the next one comes.
+     * It stops at [TRUST_FIX_MS], because after that the location counts as old anyway.
+     */
+    fun placeAt(now: Long): Place {
+        val seconds = (now - takenAt).coerceIn(0, TRUST_FIX_MS) / 1000.0
+        return place.copy(reachMetres = place.reachMetres + travel(seconds))
+    }
+
+    /** As far as the person can get, also when they speed up. */
+    private fun travel(seconds: Double): Double {
+        val fastest = maxOf(speed ?: MAX_SPEED, MAX_SPEED) * seconds
+        if (speed == null) return fastest
+        return minOf(speed * seconds + SPEED_UP / 2 * seconds * seconds, fastest)
+    }
+
+    /**
      * A newer location wins, unless it only says less: its circle holds every place that the person
-     * can have reached from the [last] one, at 30 metres a second.
+     * can have reached from the [last] one.
      */
     fun replaces(last: Fix): Boolean {
-        val seconds = (takenAt - last.takenAt) / 1000.0
-        val apart = place.metresTo(last.place)
-        return seconds >= 0 && apart + last.place.reachMetres + 30 * seconds >= place.reachMetres
+        if (takenAt < last.takenAt) return false
+        val reached = last.place.reachMetres + last.travel((takenAt - last.takenAt) / 1000.0)
+        return place.metresTo(last.place) + reached >= place.reachMetres
     }
 
     companion object {
@@ -46,9 +72,18 @@ class Fix private constructor(
             accuracy: Double?,
             takenAt: Long,
             isTest: Boolean = false,
+            speed: Double? = null,
         ): Fix? {
             if (accuracy == null || !accuracy.isFinite() || accuracy < 0 || !onEarth(lat, lon)) return null
-            return Fix(Place(lat, lon, accuracy * ACCURACY_FACTOR), takenAt, isTest)
+            return Fix(
+                Place(lat, lon, accuracy * ACCURACY_FACTOR),
+                takenAt,
+                isTest,
+                speed?.takeIf {
+                    it.isFinite() &&
+                        it >= 0
+                },
+            )
         }
     }
 }
@@ -113,8 +148,10 @@ enum class Gap {
     CITY_NOT_LOADED,
     ZONES_NOT_LOADED,
     ZONES_OLD,
+    ZONES_UNREADABLE,
     CONDITIONS_NOT_LOADED,
     CONDITIONS_OLD,
+    WARNINGS_UNREADABLE,
     WEATHER_MISSING,
     WEATHER_OLD,
     WEATHER_INCOMPLETE,
@@ -166,6 +203,7 @@ data class Known(
     fun reportAt(now: Long): Report {
         val conditions = conditions
         val fix = (where as? Whereabouts.Found)?.fix
+        val place = fix?.placeAt(now)
         val fixIsOld = fix != null && now - fix.takenAt !in 0..TRUST_FIX_MS
         val time = zones.last?.serverTime(now)
         val all =
@@ -175,12 +213,7 @@ data class Known(
                 .orEmpty()
         val active =
             all.filter { time != null && it.isActive(time) }.map {
-                checked(
-                    it,
-                    fix,
-                    isSure =
-                        !fixIsOld && fix?.isTest == false,
-                )
+                checked(it, place, isSure = !fixIsOld && fix?.isTest == false)
             }
         val affecting = active.filter { it.position == Position.INSIDE || it.position == Position.MAYBE }
         val isCovered = fix != null && city.last?.value?.covers(fix.place) == true
@@ -229,7 +262,7 @@ data class Known(
             later = all.filter { time != null && it.isLater(time) }.sortedBy { it.startsAt },
             conditions = conditions.last?.value,
             conditionsAreHere = isCovered,
-            accuracyMetres = fix?.place?.reachMetres,
+            accuracyMetres = place?.reachMetres,
         )
     }
 
@@ -241,13 +274,13 @@ data class Known(
 
     private fun checked(
         zone: Zone,
-        fix: Fix?,
+        place: Place?,
         isSure: Boolean,
     ): CheckedZone {
-        if (fix == null) return CheckedZone(zone, null, null)
-        val position = zone.shape.position(fix.place)
+        if (place == null) return CheckedZone(zone, null, null)
+        val position = zone.shape.position(place)
         return when {
-            isSure -> CheckedZone(zone, position, zone.shape.metresToBorder(fix.place))
+            isSure -> CheckedZone(zone, position, zone.shape.metresToBorder(place))
 
             position == Position.OUTSIDE -> CheckedZone(zone, null, null)
 
@@ -276,6 +309,13 @@ data class Known(
         } else if (zones.last != null && !zones.isFresh(now, TRUST_ZONES_MS)) {
             add(Gap.ZONES_OLD)
         }
+        if (zones.last
+                ?.value
+                ?.brokenIds
+                ?.isNotEmpty() == true
+        ) {
+            add(Gap.ZONES_UNREADABLE)
+        }
         addAll(conditionGaps(conditions, now, serverNow))
     }
 
@@ -293,6 +333,7 @@ data class Known(
                     conditions.isFresh(now, TRUST_CONDITIONS_MS) &&
                         isFromToday(now - conditions.last.askedAt, serverNow)
                 },
+                Gap.WARNINGS_UNREADABLE.takeIf { found.hasBrokenWarnings },
                 when {
                     !weather.available -> Gap.WEATHER_MISSING
                     weather.stale || isOld(weather.observedAt, serverNow) -> Gap.WEATHER_OLD

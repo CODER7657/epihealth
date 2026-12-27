@@ -30,7 +30,7 @@ data class City(
     fun covers(place: Place) = place.lat in south..north && place.lon in west..east
 }
 
-class Zone(
+data class Zone(
     val id: String,
     val title: String,
     val hazard: String,
@@ -40,6 +40,8 @@ class Zone(
     val startsAt: Instant,
     val expiresAt: Instant,
     val advice: Advice?,
+    /** From an earlier list, because the newest one has this zone in a form that can't be read. */
+    val isKept: Boolean = false,
 ) {
     /** Active for as long as the server's time, which is known only roughly, could be inside its start and end. */
     fun isActive(time: ServerTime) = startsAt <= time.latest && time.earliest < expiresAt
@@ -56,7 +58,20 @@ class ServerTime(
 class ZoneList(
     val serverNow: Instant,
     val zones: List<Zone>,
-)
+    /** The ids of zones that couldn't be read. Null where the id couldn't be read either. */
+    val brokenIds: List<String?> = emptyList(),
+) {
+    /**
+     * A zone that was good before and can't be read now stays as it was. Without a readable id it could be
+     * any zone that is missing now, so all of those stay. They still end at their own time.
+     */
+    fun keeping(last: ZoneList?): ZoneList {
+        if (brokenIds.isEmpty() || last == null) return this
+        val ids = zones.map { it.id }.toSet()
+        val kept = last.zones.filter { it.id !in ids && (null in brokenIds || it.id in brokenIds) }
+        return ZoneList(serverNow, zones + kept.map { it.copy(isKept = true) }, brokenIds)
+    }
+}
 
 data class Weather(
     val available: Boolean,
@@ -67,7 +82,11 @@ data class Weather(
     val uvIndex: Double?,
     val observedAt: Instant?,
     val source: Source,
-)
+) {
+    companion object {
+        val UNREADABLE = Weather(false, false, false, null, null, null, null, Source("", null))
+    }
+}
 
 data class AirIndex(
     val index: Int,
@@ -82,7 +101,11 @@ data class Air(
     val note: String?,
     val observedAt: Instant?,
     val source: Source,
-)
+) {
+    companion object {
+        val UNREADABLE = Air(false, false, false, null, null, null, Source("", null))
+    }
+}
 
 data class Warning(
     val hazard: String,
@@ -99,7 +122,11 @@ data class Conditions(
     val weather: Weather,
     val air: Air,
     val warnings: List<Warning>,
+    /** At least one warning couldn't be read, so [warnings] is not all of them. */
+    val hasBrokenWarnings: Boolean = false,
 ) {
+    val isComplete get() = weather.complete && air.complete && !hasBrokenWarnings
+
     /**
      * A warning goes only when newer, complete data doesn't have it any more. Data that is missing now
      * can't show that a danger is over, so the [last] answer's warning stays, for three hours at most.
@@ -113,7 +140,8 @@ data class Conditions(
                 val from = old.keptFrom ?: last!!.askedAt
                 val isComplete = if (old.hazard == "air") air.complete else weather.complete
                 old.copy(keptFrom = from).takeUnless {
-                    isComplete || now - from > KEEP_WARNING_MS || warnings.any { it.hazard == old.hazard }
+                    (isComplete && !hasBrokenWarnings) || now - from > KEEP_WARNING_MS ||
+                        warnings.any { it.hazard == old.hazard }
                 }
             }
         return copy(warnings = (warnings + kept).sortedByDescending { it.severity })

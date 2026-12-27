@@ -42,6 +42,8 @@ fun Gap.words() =
         Gap.LOCATION_TEST -> R.string.gap_location_test
         Gap.CITY_NOT_LOADED -> R.string.gap_city_not_loaded
         Gap.ZONES_NOT_LOADED -> R.string.gap_zones_not_loaded
+        Gap.ZONES_UNREADABLE -> R.string.gap_zones_unreadable
+        Gap.WARNINGS_UNREADABLE -> R.string.gap_warnings_unreadable
         Gap.ZONES_OLD -> R.string.gap_zones_old
         Gap.CONDITIONS_NOT_LOADED -> R.string.gap_conditions_not_loaded
         Gap.CONDITIONS_OLD -> R.string.gap_conditions_old

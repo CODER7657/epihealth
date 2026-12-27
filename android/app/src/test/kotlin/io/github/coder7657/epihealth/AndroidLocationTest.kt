@@ -115,6 +115,22 @@ class AndroidLocationTest {
     }
 
     @Test
+    fun `uses the phone's speed, with twice its possible error`() {
+        fun reach(change: Location.() -> Unit) =
+            at(23.0).apply(change).toFix()!!.let { it.placeAt(it.takenAt + 1000).reachMetres }
+        assertEquals("not known: 30 m/s", 40.0, reach {}, 0.01)
+        assertEquals("standing", 11.0, reach { speed = 0f }, 0.01)
+        assertEquals(
+            17.0,
+            reach {
+                speed = 2f
+                speedAccuracyMetersPerSecond = 2f
+            },
+            0.01,
+        )
+    }
+
+    @Test
     fun `refuses a time in the future, which would make an old place look new`() {
         assertNull(at(23.0, ageMs = -3_600_000).toFix())
         assertNull(at(23.0, ageMs = -1_100).toFix())

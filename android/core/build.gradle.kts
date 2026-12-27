@@ -23,5 +23,5 @@ dependencies {
 
 tasks.test {
     timeout = Duration.ofMinutes(5) // a test that hangs fails
-    inputs.file("../../web/src/zone-check-cases.json")
+    inputs.files("../../web/src/zone-check-cases.json", "../../web/src/area-cases.json")
 }

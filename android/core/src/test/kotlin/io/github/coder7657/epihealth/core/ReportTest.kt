@@ -197,17 +197,16 @@ class ReportTest {
 
     @Test
     fun `zones start and end while the app is open`() {
-        val known =
-            calm.copy(
-                zones = zones(zone(startsAt = NOW.plusSeconds(60), expiresAt = NOW.plusSeconds(120))),
-                where = inside,
-            )
-        assertEquals(Heading.NOTHING_FOUND, known.heading(59_999))
-        assertEquals(1, known.report(start + 59_999).later.size)
-        assertEquals(Heading.DANGER, known.heading(60_000))
-        assertEquals(0, known.report(start + 60_000).later.size)
-        assertEquals(Heading.DANGER, known.heading(119_999))
-        assertEquals(Heading.NOTHING_FOUND, known.heading(120_000))
+        val zones = zones(zone(startsAt = NOW.plusSeconds(60), expiresAt = NOW.plusSeconds(120)))
+
+        fun at(after: Long) =
+            calm.copy(zones = zones, where = found(lon = 72.5625, at = start + after)).report(start + after)
+        assertEquals(Heading.NOTHING_FOUND, at(59_999).heading)
+        assertEquals(1, at(59_999).later.size)
+        assertEquals(Heading.DANGER, at(60_000).heading)
+        assertEquals(0, at(60_000).later.size)
+        assertEquals(Heading.DANGER, at(119_999).heading)
+        assertEquals(Heading.NOTHING_FOUND, at(120_000).heading)
     }
 
     @Test
@@ -270,6 +269,9 @@ class ReportTest {
         val moved = found(lon = 72.6875 + 0.00025, accuracy = 25.0, at = start + 1000).fix
         assertTrue("may be somewhere the last one ruled out", moved.replaces(exact))
         assertFalse("older", next(1.0, -1))
+        // 0.01 degree east is 1024 m here, not 1113 m. So the last circle reaches 1034 m from the new middle.
+        assertTrue(found(lon = 72.6975, accuracy = 517.0).fix.replaces(exact))
+        assertFalse(found(lon = 72.6975, accuracy = 518.0).fix.replaces(exact))
     }
 
     @Test
@@ -387,6 +389,92 @@ class ReportTest {
         assertEquals(1, noWeather.keeping(heat, start).warnings.size)
         assertEquals(0, noAir.keeping(heat, start).warnings.size)
         assertEquals(0, noAir.keeping(null, start).warnings.size)
+    }
+
+    @Test
+    fun `the circle grows with time, because the person may be moving`() {
+        // The zone's edge is 1000 m away, and the circle starts at 10 m.
+        val metres = 1000 / (111_195 * Math.cos(Math.toRadians(23.0625)))
+
+        fun near(speed: Double?) =
+            Known(
+                calm.city,
+                zones(zone()),
+                conditions(),
+                where = Whereabouts.Found(Fix.of(23.0625, 72.625 + metres, 5.0, start, speed = speed)!!),
+            )
+        // Not known: 30 m/s. 990 m takes 33 s.
+        assertEquals(Heading.NOTHING_FOUND, near(null).heading(32_900))
+        assertEquals(Heading.MAYBE_DANGER, near(null).heading(33_100))
+        // Standing still: 1 x t x t. 990 m takes 31.5 s when speeding up, but never faster than 30 m/s.
+        assertEquals(Heading.NOTHING_FOUND, near(0.0).heading(32_900))
+        assertEquals(Heading.MAYBE_DANGER, near(0.0).heading(33_100))
+        // 10 m/s: 10 t + t x t. 990 m takes 26.9 s, but 33 s at 30 m/s.
+        assertEquals(Heading.MAYBE_DANGER, near(10.0).heading(33_100))
+        // A fast train: 60 m/s takes 16.5 s.
+        assertEquals(Heading.NOTHING_FOUND, near(60.0).heading(16_400))
+        assertEquals(Heading.MAYBE_DANGER, near(60.0).heading(16_600))
+        // A speed that can't be right counts as not known.
+        listOf(Double.NaN, -1.0, Double.POSITIVE_INFINITY).forEach {
+            assertEquals("$it", Heading.MAYBE_DANGER, near(it).heading(33_100))
+            assertEquals("$it", Heading.NOTHING_FOUND, near(it).heading(1000))
+        }
+    }
+
+    @Test
+    fun `how far the circle grows at first`() {
+        fun reach(
+            speed: Double?,
+            seconds: Int,
+        ) = Fix.of(23.0, 72.0, 5.0, start, speed = speed)!!.placeAt(start + seconds * 1000).reachMetres
+        assertEquals(10.0, reach(null, 0), 1e-9)
+        assertEquals(10.0 + 150, reach(null, 5), 1e-9)
+        assertEquals(10.0 + 25, reach(0.0, 5), 1e-9)
+        assertEquals(10.0 + 5 * 1.5 + 25, reach(1.5, 5), 1e-9)
+        assertEquals("stops growing when it is old", 10.0 + 1800, reach(null, 3600), 1e-9)
+        assertEquals("a clock that jumped back", 10.0, reach(null, -5), 1e-9)
+    }
+
+    @Test
+    fun `nothing found needs a location of the last minute`() {
+        assertEquals(Heading.NOTHING_FOUND, calm.heading(60_000))
+        assertEquals(Heading.CANT_CHECK, calm.heading(60_001))
+    }
+
+    @Test
+    fun `a zone that can't be read hides nothing, and nothing looks safe`() {
+        fun list(
+            vararg zones: Zone,
+            broken: List<String?> = listOf(),
+        ) = ZoneList(NOW, zones.toList(), broken)
+
+        fun known(list: ZoneList) = calm.copy(zones = Loading(Loaded(list, start)), where = inside)
+        assertEquals(Heading.DANGER, known(list(zone("a"), broken = listOf("b"))).heading())
+        assertEquals(Heading.CANT_CHECK, known(list(broken = listOf(null))).heading())
+        assertEquals(listOf(Gap.ZONES_UNREADABLE), known(list(broken = listOf(null))).gaps())
+
+        val before = list(zone("a"), zone("b"))
+        val kept = list(zone("a"), broken = listOf("b")).keeping(before)
+        assertEquals(listOf("a" to false, "b" to true), kept.zones.map { it.id to it.isKept })
+        assertEquals("only b", listOf("b"), list(broken = listOf("b")).keeping(before).zones.map { it.id })
+        assertEquals("any", listOf("a", "b"), list(broken = listOf(null)).keeping(before).zones.map { it.id })
+        assertEquals("another one", 0, list(broken = listOf("c")).keeping(before).zones.size)
+        assertEquals("ended", 0, list().keeping(before).zones.size)
+        assertEquals("the good twin counts", 1, list(zone("b"), broken = listOf("b")).keeping(before).zones.size)
+        val again = list(broken = listOf("b")).keeping(kept)
+        assertEquals(listOf("b" to true), again.zones.map { it.id to it.isKept })
+        assertEquals(Heading.DANGER, known(again).heading())
+        val later = known(again).copy(where = found(lon = 72.5625, at = start + 60 * minute))
+        assertEquals("it still ends", 0, later.report(start + 60 * minute).affecting.size)
+    }
+
+    @Test
+    fun `a warning that can't be read never looks safe`() {
+        val broken = CALM.copy(hasBrokenWarnings = true)
+        assertEquals(listOf(Gap.WARNINGS_UNREADABLE), calm.copy(lastConditions = conditions(broken)).gaps())
+        assertEquals(Heading.CANT_CHECK, calm.copy(lastConditions = conditions(broken)).heading())
+        val before = Loaded(CALM.copy(warnings = listOf(warning(Severity.DANGER))), start)
+        assertEquals("could be the broken one", 1, broken.keeping(before, start).warnings.size)
     }
 
     @Test

@@ -18,7 +18,8 @@ class BadAnswer(
 
 /**
  * Reads the server's answers and refuses what it doesn't fully understand.
- * One bad zone refuses the whole list, because it could be the one that matters.
+ * Each zone and warning is read alone: a bad one must not hide a good one, but it is counted, so that
+ * the app never says "no warnings" about it.
  */
 object AnswerReader {
     private const val MAX_TITLE = 200
@@ -44,10 +45,13 @@ object AnswerReader {
 
     fun zones(text: String): ZoneList {
         val root = parse(text)
-        return ZoneList(
-            root.need("now").asTime("now"),
-            root.need("features").asArray("features").map { zone(it.asObject("zone")) },
-        )
+        val zones = mutableListOf<Zone>()
+        val brokenIds = mutableListOf<String?>()
+        for (raw in root.need("features").asArray("features")) {
+            val zone = orNull { zone(raw.asObject("zone")) }
+            if (zone != null) zones += zone else brokenIds += (raw as? JsonObject)?.get("id").textOrNull()
+        }
+        return ZoneList(root.need("now").asTime("now"), zones, brokenIds)
     }
 
     /** Only an answer for the [area] that was asked for. */
@@ -61,13 +65,22 @@ object AnswerReader {
             throw BadAnswer("the weather is for another area")
         }
         val status = root.string("status")
+        val warnings = root.need("warnings").asArray("warnings").map { orNull { warning(it.asObject("warning")) } }
         return Conditions(
             nothingFound = status == "none",
-            weather = weather(root.need("weather").asObject("weather")),
-            air = air(root.need("air").asObject("air")),
-            warnings = root.need("warnings").asArray("warnings").map { warning(it.asObject("warning")) },
+            weather = orNull { weather(root.need("weather").asObject("weather")) } ?: Weather.UNREADABLE,
+            air = orNull { air(root.need("air").asObject("air")) } ?: Air.UNREADABLE,
+            warnings = warnings.filterNotNull(),
+            hasBrokenWarnings = null in warnings,
         )
     }
+
+    private fun <T> orNull(read: () -> T): T? =
+        try {
+            read()
+        } catch (_: BadAnswer) {
+            null
+        }
 
     private fun zone(raw: JsonObject): Zone {
         val shape = raw.need("geometry").asObject("geometry")
