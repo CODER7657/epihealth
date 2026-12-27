@@ -48,6 +48,8 @@ class DialState {
         val isNewDay = now < this.now
         this.now = now
         if (isNewDay) reset()
+        val hour = chosen ?: return
+        if (!isMoving && hour <= now) chosen = null
     }
 
     fun reset() {

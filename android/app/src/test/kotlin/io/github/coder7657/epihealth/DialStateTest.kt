@@ -139,11 +139,24 @@ class DialStateTest {
         dial.set(15.0)
         dial.follow(14.5)
         assertEquals(15.0, dial.hour, 0.0)
+        dial.follow(15.0)
+        assertNull("the button is about now again", dial.chosen)
+        dial.set(15.5)
         dial.follow(16.0)
+        assertNull(dial.chosen)
         assertEquals(16.0, dial.hour, 0.0)
         dial.set(LAST_HOUR)
         dial.follow(0.0)
         assertNull(dial.chosen)
+    }
+
+    @Test
+    fun `a finger that rests on a time that passes keeps the dial`() {
+        dial.turn(1.0)
+        dial.follow(15.5)
+        assertEquals(15.5, dial.hour, 0.0)
+        dial.turn(1.0)
+        assertEquals(16.5, dial.hour, 1e-9)
     }
 
     @Test
