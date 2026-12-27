@@ -203,7 +203,7 @@ private fun InsideBars(
 }
 
 /** As dark as the hour, and the same whether the phone is in dark mode or not. The hour of fog isn't known. */
-private fun DayView.paint(): Paint {
+fun DayView.paint(): Paint {
     val isFog = overlay == Overlay.FOG && !(canTurn && headline == Headline.CantCheck)
     return mood.paint(if (isFog) 0f else hour?.let(::nightness)?.toFloat() ?: 0f)
 }
