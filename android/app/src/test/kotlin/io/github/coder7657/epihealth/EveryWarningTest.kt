@@ -15,6 +15,8 @@ import io.github.coder7657.epihealth.core.AnswerReader
 import io.github.coder7657.epihealth.core.Area
 import io.github.coder7657.epihealth.core.Conditions
 import io.github.coder7657.epihealth.core.Fix
+import io.github.coder7657.epihealth.core.HeatHour
+import io.github.coder7657.epihealth.core.HeatLevel
 import io.github.coder7657.epihealth.core.Known
 import io.github.coder7657.epihealth.core.Loaded
 import io.github.coder7657.epihealth.core.Loading
@@ -28,6 +30,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+import java.time.temporal.ChronoUnit
 
 /** With more than one warning at the same time, none of them may get lost, and none may be about somewhere else. */
 @RunWith(AndroidJUnit4::class)
@@ -173,5 +178,39 @@ class EveryWarningTest {
         compose.onNodeWithText("For the air").assertExists()
         compose.onNodeWithText("For the heat").performScrollTo().performClick()
         compose.onNodeWithText("Drink water.").assertExists()
+    }
+
+    @Test
+    fun `a hazard that was gone for half an hour is said again`() {
+        val inside = state(zones = listOf(zone))
+        val away = state(zones = listOf(zone), where = Whereabouts.Found(Fix.of(23.2, 72.8, 5.0, 0)!!))
+        tools.choices.chooseReadAloud(true)
+        show(inside)
+
+        fun awayFor(minutes: Long): Int {
+            state = away
+            compose.waitForIdle()
+            ShadowSystemClock.advanceBy(Duration.ofMinutes(minutes))
+            state = inside
+            compose.waitForIdle()
+            return said.size
+        }
+        assertEquals(listOf(1, 1, 2, 2), listOf(29L, 29L, 31L, 1L).map(::awayFor))
+    }
+
+    @Test
+    fun `a hotter hour is a hazard of its own`() {
+        val hour =
+            calm.weather.observedAt!!
+                .truncatedTo(ChronoUnit.HOURS)
+                .plusSeconds(1800)
+
+        fun at(level: HeatLevel) =
+            state(heat, zones = listOf(zone)) {
+                val hours = List(24) { n -> HeatHour(hour.plusSeconds((n - 12) * 3600L), level) }
+                it.copy(weather = it.weather.copy(hours = hours))
+            }
+        val levels = listOf(HeatLevel.BELOW, HeatLevel.CAUTION, HeatLevel.DANGER, HeatLevel.CAUTION, HeatLevel.DANGER)
+        assertEquals(listOf(1, 2, 3, 3, 3), counts(*levels.map(::at).toTypedArray()))
     }
 }

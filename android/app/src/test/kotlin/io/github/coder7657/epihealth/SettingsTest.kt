@@ -269,6 +269,18 @@ class SettingsTest {
     }
 
     @Test
+    fun `a voice with a language or a country that has no code can't crash the app`() {
+        ShadowTextToSpeech.reset()
+        addVoice("zz-IN", quality = PhoneVoice.QUALITY_VERY_HIGH)
+        addVoice("en-419", "Latin America")
+        assertEquals("Latin America", start())
+        addVoice("en-IN", "Indian")
+        voice.close()
+        assertEquals("Indian", start())
+        assertEquals(0, missing)
+    }
+
+    @Test
     fun `with English only from the internet it stays silent, and says so`() {
         ShadowTextToSpeech.reset()
         ShadowTextToSpeech.addLanguageAvailability(Locale.forLanguageTag("en-IN"))

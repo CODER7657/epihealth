@@ -1,16 +1,23 @@
 package io.github.coder7657.epihealth
 
 import android.content.Context
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import io.github.coder7657.epihealth.core.Band
 import io.github.coder7657.epihealth.core.DayView
 import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.Position
 import io.github.coder7657.epihealth.core.Report
+import io.github.coder7657.epihealth.core.Severity
 import java.util.Locale
+import java.util.MissingResourceException
 import android.speech.tts.Voice as PhoneVoice
+
+/** After this long, a hazard that comes back is a new one. */
+private const val GONE_MS = 30 * 60_000L
 
 /** Decides what is said when the person opens the app. */
 class ReadAloud(
@@ -25,6 +32,9 @@ class ReadAloud(
 
     /** The worst of each hazard that was here since the app was opened. */
     private val known = mutableMapOf<String, Int>()
+
+    /** Since when each of [known] is not here any more, on the phone's steady clock. */
+    private val gone = mutableMapOf<String, Long>()
 
     fun onOpened() {
         if (isOnScreen) return
@@ -48,11 +58,12 @@ class ReadAloud(
         openings++
         last = null
         known.clear()
+        gone.clear()
     }
 
     /**
-     * Once for each opening. Again only when a new hazard came, when one got worse, or when it could not be checked
-     * before.
+     * Once for each opening. Again only when a new hazard came, when one got worse or was gone for long, or when it
+     * could not be checked before.
      */
     fun hear(
         now: DayView,
@@ -60,6 +71,7 @@ class ReadAloud(
         hazards: Map<String, Int> = emptyMap(),
     ) {
         if (!isOnScreen || now.headline == Headline.Checking || now.headline == Headline.AskLocation) return
+        forgetGone(hazards.keys)
         val isWorse = hazards.any { (name, level) -> level > (known[name] ?: -1) }
         val isKnownNow = last == Headline.CantCheck && now.headline != Headline.CantCheck
         // The highest stays, so that a place at the edge of a zone doesn't make it speak again and again.
@@ -67,6 +79,14 @@ class ReadAloud(
         if (last != null && !isWorse && !isKnownNow) return
         last = now.headline
         say(words)
+    }
+
+    private fun forgetGone(here: Set<String>) {
+        val time = SystemClock.elapsedRealtime()
+        val long = gone.filterValues { time - it >= GONE_MS }.keys
+        known -= long
+        gone -= here + long
+        for (name in known.keys - here - gone.keys) gone[name] = time
     }
 }
 
@@ -80,6 +100,11 @@ fun Report.hazards(now: DayView): Map<String, Int> =
             put(hazard, all.maxOf { it.severity.ordinal })
         }
         now.air?.let { put("the air", it.ordinal) }
+        when (now.heat) {
+            Band.DANGER -> put("the heat of this hour", Severity.DANGER.ordinal)
+            Band.CAUTION -> put("the heat of this hour", Severity.CAUTION.ordinal)
+            Band.BELOW, Band.UNKNOWN -> Unit
+        }
         now.severity?.let { put("the large words", it.ordinal) }
     }
 
@@ -141,12 +166,24 @@ class Voice(
             engine
                 ?.voices
                 .orEmpty()
-                .filter { it.locale.isO3Language == language.isO3Language && it.isOnPhone }
+                .filter { codeOf(it.locale::getISO3Language) == language.isO3Language && it.isOnPhone }
                 .maxWithOrNull(
-                    compareBy({ it.locale.isO3Country == language.isO3Country }, { it.quality }, { it.name }),
+                    compareBy(
+                        { codeOf(it.locale::getISO3Country) == language.isO3Country },
+                        { it.quality },
+                        { it.name },
+                    ),
                 )
         return voice != null && engine?.setVoice(voice) == TextToSpeech.SUCCESS
     }
+
+    /** Null for a language or a place without a code, such as "Latin America". */
+    private fun codeOf(code: () -> String) =
+        try {
+            code()
+        } catch (_: MissingResourceException) {
+            null
+        }
 
     private val PhoneVoice.isOnPhone
         get() = !isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features.orEmpty()
