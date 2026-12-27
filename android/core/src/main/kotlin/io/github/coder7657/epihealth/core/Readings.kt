@@ -32,6 +32,9 @@ fun airLevel(index: Int) =
         else -> AirLevel.SEVERE
     }
 
+/** "Very high" or more for the World Health Organization. */
+val SunLevel.isStrong get() = this >= SunLevel.VERY_HIGH
+
 /** A number with the word for it. Both are missing together, so that no word stands without its number. */
 data class Reading<N, W>(
     val value: N,

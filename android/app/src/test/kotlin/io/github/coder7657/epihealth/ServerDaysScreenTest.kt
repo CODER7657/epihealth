@@ -55,9 +55,12 @@ class ServerDaysScreenTest {
     private val days = JSONObject(File("../server-days.json").readText())
     private var name by mutableStateOf("air-100")
 
-    private fun state(name: String): ScreenState {
+    private fun state(
+        name: String,
+        text: String = days.getJSONObject(name).getJSONObject("conditions").toString(),
+    ): ScreenState {
         val day = days.getJSONObject(name)
-        val conditions = AnswerReader.conditions(day.getJSONObject("conditions").toString(), Area(230, 726))
+        val conditions = AnswerReader.conditions(text, Area(230, 726))
         val known =
             Known(
                 Loading(Loaded(AnswerReader.city(Answers.CITY), 0)),
@@ -74,13 +77,16 @@ class ServerDaysScreenTest {
     private fun said(next: String): String {
         name = next
         compose.waitForIdle()
-        return compose
+        return status()
+    }
+
+    private fun status() =
+        compose
             .onNodeWithTag("status")
             .fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription]
             .single()
             .replace('\u00A0', ' ')
-    }
 
     private fun check(expected: Map<String, String>) {
         for ((day, words) in expected) said(day).let { assertTrue("$day: $it", it.startsWith("Now. $words")) }
@@ -116,6 +122,8 @@ class ServerDaysScreenTest {
                 "heat-air-300" to "$heat The air is bad too. Drink sufficient water",
                 "heat-air-301" to "$heat The air is dangerous too. Drink sufficient water",
                 "warm-air-101" to "Take care, hot until 6 pm. Take care with the air too.",
+                "warm-air-200" to "Take care, hot until 6 pm. Take care with the air too.",
+                "night" to "Cooler tonight. Today still has a heat warning. Take care with the air too.",
                 "warm-air-201" to "Bad air right now. Today also has a heat warning.",
                 "warm-air-301" to "Dangerous air right now. Today also has a heat warning.",
             ),
@@ -126,7 +134,7 @@ class ServerDaysScreenTest {
     fun `a later hour says that this is the air of now`() {
         show()
         compose.runOnIdle { tools.dial.set(20.0) }
-        val noForecast = "This is the air now. We have no air forecast for later."
+        val noForecast = "We only know the air now, not later."
         val titles =
             mapOf(
                 "air-101" to "Take care with the air.",
@@ -134,29 +142,107 @@ class ServerDaysScreenTest {
                 "air-301" to "Dangerous air right now.",
             )
         for ((day, title) in titles) {
-            said(day).let { assertTrue(it, it.startsWith("Later today, 8:00 pm. $title $noForecast")) }
+            said(day).let { assertTrue(it, it == "Later today, 8:00 pm. $title $noForecast") }
         }
         compose.runOnIdle { tools.dial.set(15.5) }
-        val hot = said("heat-air-301")
-        assertTrue(hot, "Heat danger until 5 pm. The air is dangerous too. $noForecast" in hot)
-        assertTrue("forecast" !in said("heat-air-100"))
+        assertEquals("Later today, 3:30 pm. Heat danger until 5 pm. $noForecast", said("heat-air-301"))
+        assertEquals("Later today, 3:30 pm. Heat danger until 5 pm.", said("heat-air-100"))
+        assertEquals("Later today, 3:30 pm. Take care, hot until 6 pm. $noForecast", said("warm-air-201"))
+        compose.runOnIdle { tools.dial.set(20.0) }
+        val bad = "Later today, 8:00 pm. Bad air right now."
+        assertEquals("$bad $noForecast Today also has a heat warning.", said("warm-air-201"))
+        val cooler = "Later today, 8:00 pm. Cooler tonight."
+        assertEquals("$cooler Today still has a heat warning. $noForecast", said("warm-air-101"))
+        assertEquals("$cooler Today still has a heat warning.", said("warm-air-100"))
+    }
+
+    @Test
+    fun `a very strong sun is named on a day without a warning, from the word very high on`() {
+        show()
+        val strong = "No heat warning today. The sun is very strong now."
+        val normal = "No heat warning today. Checked with today’s forecast."
+        for (day in listOf("sun-below", "sun", "sun-high", "fine")) assertEquals("Now. $normal", said(day))
+        for (day in listOf("sun-very-high", "sun-strong", "sun-extreme")) {
+            assertEquals("Now. $strong", said(day))
+            compose.onNodeWithText("More").performClick()
+            compose.onNodeWithText(if (day == "sun-extreme") "Extreme" else "Very high").assertExists()
+            compose.runOnIdle { tools.home() }
+        }
+        assertTrue("another warning comes first", "sun" !in said("hot").lowercase())
+        compose.runOnIdle { tools.dial.set(16.0) }
+        assertEquals("only about now", "Later today, 4:00 pm. $normal", said("sun-extreme"))
+    }
+
+    @Test
+    fun `a very strong sun that is old or missing is never named`() {
+        val body = days.getJSONObject("sun-extreme").getJSONObject("conditions")
+        val weather = body.getJSONObject("weather")
+        val whole = weather.toString()
+        var text by mutableStateOf(body.toString())
+        compose.setContent {
+            EpiHealthTheme { EpiHealthScreen(state("sun-extreme", text), Actions(), tools) }
+        }
+        val changes =
+            listOf<(JSONObject) -> Unit>(
+                { it.put("stale", true) },
+                { it.put("complete", false).put("uv_index", JSONObject.NULL) },
+                { it.put("observed_at", "2026-05-10T01:00:00Z") },
+            )
+        assertTrue(status(), "sun is very strong" in status())
+        for (change in changes) {
+            body.put("weather", JSONObject(whole).also(change))
+            text = body.toString()
+            compose.waitForIdle()
+            assertTrue(status(), "sun" !in status() && "can’t check" in status())
+        }
+    }
+
+    @Test
+    fun `beside the main warning there is one row for the air and one for the sun`() {
+        show()
+        val air = "Limit outdoor activity"
+        val sun = "Seek shade"
+        val cases =
+            mapOf(
+                "both" to listOf("For the air" to air, "For the sun" to sun),
+                "warm-air-201" to listOf("For the heat" to "Drink sufficient water"),
+                "sun" to listOf("For the sun" to sun),
+            )
+        for ((day, rows) in cases) {
+            said(day)
+            compose.onNodeWithText(if (day == "sun") "More" else "What to do").performClick()
+            for ((row, words) in rows) {
+                compose.onAllNodesWithText(words, substring = true).assertCountEquals(0)
+                compose.onNodeWithText(row).performScrollTo().performClick()
+                compose.onNodeWithText(words, substring = true).assertExists()
+                compose.onNodeWithText("Checked 25 December 2026").assertExists()
+                compose.onNodeWithText(row, substring = true).performScrollTo().performClick()
+            }
+            val all = compose.onAllNodesWithText("For the ", substring = true).fetchSemanticsNodes()
+            assertEquals(day, rows.size, all.size)
+            compose.runOnIdle { tools.home() }
+        }
+        said("air-201")
+        compose.onNodeWithText("What to do").performClick()
+        compose.onNodeWithText(air, substring = true).assertExists()
+        compose.onAllNodesWithText("For the ", substring = true).assertCountEquals(0)
     }
 
     @Test
     fun `the advice for the sun stands behind the button, also on a normal day`() {
         show()
         for (day in listOf("sun", "sun-extreme", "fine", "hot")) {
-            val words = said(day)
-            assertTrue(words, "sun" !in words.lowercase())
+            said(day)
             compose.onNodeWithText(if (day == "hot") "What to do" else "More").performClick()
-            compose.onNodeWithText("Seek shade", substring = true).performScrollTo().performClick()
+            compose.onNodeWithText("For the sun").performScrollTo().performClick()
+            compose.onNodeWithText("Wear a broad brimmed hat", substring = true).assertExists()
             compose.onNodeWithText("World Health Organization: Ultraviolet radiation", substring = true).assertExists()
             compose.onNodeWithText("Checked 25 December 2026").assertExists()
             compose.runOnIdle { tools.home() }
         }
         said("sun-below")
         compose.onNodeWithText("More").performClick()
-        compose.onAllNodesWithText("Seek shade", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("For the sun").assertCountEquals(0)
     }
 
     @Test

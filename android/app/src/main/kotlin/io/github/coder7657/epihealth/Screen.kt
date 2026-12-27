@@ -217,7 +217,8 @@ private fun ScreenState.wordsOfDay(now: DayView): List<DayWords> {
             ((now.hour ?: 0.0).toInt() until now.bands.size)
                 .map { report.dayAt(report.timeOf(it + 0.9)) }
         }
-    return days.map { words(it) }.distinctBy { listOf(it.sentence, it.lead, it.source) }
+    // A later hour has fewer words, so the longest can be those of now.
+    return (listOf(now) + days).map { words(it) }.distinctBy { listOf(it.sentence, it.lead, it.source) }
 }
 
 @Composable

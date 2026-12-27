@@ -93,6 +93,7 @@ class EveryMomentTest {
             "care for the air" to Case(listOf(careAir)),
             "care for the air and danger" to Case(listOf(heat, careAir), ::hot),
             "dangerous air" to Case(listOf(badAir)),
+            "care for the air and care" to Case(listOf(warm, careAir), ::care),
             "smoke and danger" to Case(listOf(heat, air), ::hot),
             "holes" to Case(level = { if (it % 3 == 0) HeatLevel.UNKNOWN else HeatLevel.BELOW }),
             "danger with holes" to Case(listOf(heat), { if (it % 3 == 0) HeatLevel.UNKNOWN else hot(it) }),
@@ -200,15 +201,24 @@ class EveryMomentTest {
                     AirTrouble.DANGEROUS -> "dangerous"
                 }
             val said = it.title + " " + it.words.lead
-            word == null || ("air" in said.lowercase() && word in said.lowercase())
+            val isLater = it.step > it.nowStep
+            word == null || ("air" in said.lowercase() && (isLater || word in said.lowercase()))
         }
         check("the glass is dirty only when the air is bad") {
             (it.day.overlay == Overlay.SMOKE) == (it.day.air != null && it.day.air != AirTrouble.CARE)
         }
         check("the air of now is never a forecast") {
             val isLater = it.step > it.nowStep && it.day.air != null
-            isLater == ("no air forecast for later" in it.words.lead) &&
+            isLater == ("We only know the air now, not later." in it.words.lead) &&
                 (it.day.headline !is Headline.Warned || ("today" !in it.title && "until" !in it.title))
+        }
+        check("moderate air never hides what the heat does") {
+            it.name !in setOf("care for the air and danger", "care for the air and care") ||
+                (it.day.headline !is Headline.Warned && it.day.air == AirTrouble.CARE)
+        }
+        check("a later hour has no advice, and at most two short sentences") {
+            val isShort = it.words.source == null && it.words.lead.count { letter -> letter == '.' } <= 2
+            it.step <= it.nowStep || it.day.at == null || isShort
         }
         check("the picture is one that exists") {
             Pictures.positionAt(it.day.hour ?: 12.0) in 0.0..(Pictures.COUNT - 1).toDouble()

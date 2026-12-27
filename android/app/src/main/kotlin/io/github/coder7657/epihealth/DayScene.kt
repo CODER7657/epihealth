@@ -76,8 +76,8 @@ fun DayView.scene(): Scene {
         overlay = overlay,
         spot =
             when {
-                // In a heat danger the shade comes first, also when the air is bad too.
-                air != null && headline !is Headline.Heat -> Spot.HOME
+                // Beside heat, moderate air changes nothing in the picture, and in a heat danger the shade comes first.
+                air != null && headline !is Headline.Heat && headline !is Headline.Cooler -> Spot.HOME
 
                 severity != null -> Spot.SHADE
 

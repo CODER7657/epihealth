@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.Advice
 import io.github.coder7657.epihealth.core.Reading
 import io.github.coder7657.epihealth.core.Report
+import io.github.coder7657.epihealth.core.Severity
 import io.github.coder7657.epihealth.core.Source
 
 /** Longer lines are hard to read. */
@@ -65,9 +66,13 @@ fun DetailsPage(
         look,
         Modifier.semantics { heading() },
     )
-    val advice = shown.state.report.allAdvice()
-    advice.forEachIndexed { index, it -> AdviceRows(it, shown, look, if (index == 0) 8.dp else 20.dp) }
-    if (isWarning && advice.isEmpty()) Text(stringResource(R.string.advice_missing), style = look.lead)
+    val main = shown.day.advice
+    val others = shown.state.report.otherAdvice(main)
+    main?.let { AdviceRows(it, shown, look) }
+    if (isWarning && main == null) Text(stringResource(R.string.advice_missing), style = look.lead)
+    Column(Modifier.padding(top = if (main == null) 8.dp else 20.dp)) {
+        others.forEach { OtherAdvice(it, shown, look) }
+    }
     if (shown.state.access == Access.APPROXIMATE) PreciseLocation(shown, look)
     Numbers(shown, look)
     Column(Modifier.padding(top = 28.dp)) {
@@ -83,26 +88,68 @@ fun DetailsPage(
     }
 }
 
-/** The advice of everything that holds now, the worst first, and each only once. */
-private fun Report.allAdvice(): List<Advice> =
-    (
-        affecting.map { it.zone.severity to it.zone.advice } +
-            conditions
-                ?.warnings
-                .orEmpty()
-                .sortedBy { it.isQuiet }
-                .map { it.severity to it.advice }
-    ).sortedByDescending { it.first }
-        .mapNotNull { it.second }
-        .distinctBy { it.items to it.source.name }
+private class Other(
+    val severity: Severity,
+    val hazard: String,
+    /** The name of an official zone. Null for a warning. */
+    val zone: String?,
+    val advice: Advice,
+)
+
+/** The advice of everything else that holds now, the worst first and the sun last, and each only once. */
+private fun Report.otherAdvice(main: Advice?): List<Other> {
+    val zones =
+        affecting.map { it.zone }.mapNotNull { zone ->
+            zone.advice?.let { Other(zone.severity, zone.hazard, zone.title, it) }
+        }
+    val warnings =
+        conditions?.warnings.orEmpty().sortedBy { it.isQuiet }.mapNotNull { warning ->
+            warning.advice?.let { Other(warning.severity, warning.hazard, null, it) }
+        }
+    return (zones + warnings)
+        .sortedByDescending { it.severity }
+        .distinctBy { it.advice.words }
+        .filter { it.advice.words != main?.words }
+}
+
+private val Advice.words get() = items to source.name
+
+/** One row for a whole warning. A tap opens its advice exactly as its source wrote it. */
+@Composable
+private fun OtherAdvice(
+    other: Other,
+    shown: Shown,
+    look: Look,
+) {
+    val name = other.name()
+    var isOpen by rememberSaveable(name) { mutableStateOf(false) }
+    PageRow(shown.paint, { isOpen = !isOpen }) {
+        Text(name, style = look.row)
+        if (isOpen) {
+            for (words in listOfNotNull(other.advice.intro) + other.advice.items) {
+                Text(words, Modifier.padding(top = 6.dp), style = look.lead)
+            }
+        }
+    }
+    if (isOpen) AdviceSource(other.advice.source, shown, look)
+}
+
+@Composable
+private fun Other.name() =
+    when {
+        zone != null -> about(hazard, zone)
+        hazard == "heat" -> stringResource(R.string.for_heat)
+        hazard == "air" -> stringResource(R.string.for_air)
+        hazard == "uv" -> stringResource(R.string.for_sun)
+        else -> hazardName(hazard)
+    }
 
 @Composable
 private fun AdviceRows(
     advice: Advice,
     shown: Shown,
     look: Look,
-    space: Dp,
-) = Column(Modifier.padding(top = space)) {
+) = Column(Modifier.padding(top = 8.dp)) {
     advice.intro?.let { Text(it, Modifier.padding(bottom = 12.dp), style = look.lead) }
     advice.items.forEach { AdviceRow(it, advice.source, shown, look) }
     Text(
@@ -126,15 +173,22 @@ private fun AdviceRow(
         Text(title ?: words, style = if (title == null) look.row else look.step)
         if (isOpen && title != null) Text(words, Modifier.padding(top = 6.dp), style = look.lead)
     }
-    if (isOpen) {
-        SourceLink(stringResource(R.string.open_source, foreign(source.name)), source, shown.actions, look)
-        source.checkedOn?.let {
-            Text(
-                stringResource(R.string.advice_checked, date(it)),
-                Modifier.padding(bottom = 12.dp),
-                style = look.source,
-            )
-        }
+    if (isOpen) AdviceSource(source, shown, look)
+}
+
+@Composable
+private fun AdviceSource(
+    source: Source,
+    shown: Shown,
+    look: Look,
+) {
+    SourceLink(stringResource(R.string.open_source, foreign(source.name)), source, shown.actions, look)
+    source.checkedOn?.let {
+        Text(
+            stringResource(R.string.advice_checked, date(it)),
+            Modifier.padding(bottom = 12.dp),
+            style = look.source,
+        )
     }
 }
 

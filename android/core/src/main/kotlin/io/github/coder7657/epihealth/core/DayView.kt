@@ -141,7 +141,7 @@ private class DayMaker(
                 ).firstOrNull()
         val bands = List(HOURS, ::bandOf)
         val headline = worst?.headline ?: withoutWarning(bands)
-        val air = found.mapNotNull { it.air }.maxOrNull()
+        val air = (found.map { it.air } + warnings.map { it.airTrouble }).filterNotNull().maxOrNull()
         return DayView(
             at = at,
             isLater = isLater,
@@ -158,7 +158,7 @@ private class DayMaker(
             heatWarning = heatWarning,
             canTurn = isWorthTurning(bands),
             air = air,
-            isAirOfNow = isLater && found.any { it.air != null && it.headline is Headline.Warned },
+            isAirOfNow = isLater && warnings.any { it.airTrouble != null },
         )
     }
 
@@ -257,10 +257,14 @@ private class DayMaker(
             Band.UNKNOWN -> heatWarning?.severity
         }
 
-    /** The sun index is only about now. Bad air has no forecast here, so it counts for the rest of today. */
+    /**
+     * The sun index is only about now. Bad air has no forecast here, so it counts for the rest of today. Moderate air
+     * is common, so on a day with a heat warning it must not hide what the heat does.
+     */
     private fun otherWarnings(isAhead: Boolean = isLater) =
         warnings
             .filter { it.hazard != "heat" && !it.isQuiet && !(isAhead && it.hazard == "uv") }
+            .filterNot { heatWarning != null && it.airTrouble == AirTrouble.CARE }
             .map { Found(Headline.Warned(it), it.advice, it.airTrouble) }
 
     private fun withoutWarning(bands: List<Band>) =

@@ -12,6 +12,8 @@ import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.Position
 import io.github.coder7657.epihealth.core.Severity
 import io.github.coder7657.epihealth.core.Warning
+import io.github.coder7657.epihealth.core.isStrong
+import io.github.coder7657.epihealth.core.readings
 import java.time.Instant
 
 /** From this hour on, the rest of the day is called tonight. */
@@ -53,7 +55,7 @@ fun ScreenState.words(
 ): DayWords {
     val (title, end) = day.title(cityName.orEmpty(), report.gaps)
     val lead = lead(day, hasPicture)
-    val source = day.advice?.takeIf { day.severity != null }?.let { shortName(it.source) }
+    val source = day.advice?.takeIf { day.severity != null && !day.isLater }?.let { shortName(it.source) }
     val clock = day.at?.let { clock(it) }
     val time =
         when {
@@ -65,6 +67,7 @@ fun ScreenState.words(
     val first = if (day.isLater || day.headline == Headline.AskLocation) time else stringResource(R.string.now)
     val spoken =
         listOfNotNull(first, listOfNotNull(title, end).joinToString(" "), lead.replace('\n', ' '), source)
+            .filter { it.isNotEmpty() }
             .joinToString(" ") { if (it.last() in ".?") it else "$it." }
     return DayWords(time, title, end, lead, source, spoken)
 }
@@ -168,11 +171,18 @@ private fun ScreenState.lead(
         }
 
         is Headline.NoHeat -> {
-            stringResource(R.string.checked_with_forecast)
+            // The sun index is only about now.
+            val isStrong =
+                !day.isLater && report
+                    .readings(day)
+                    .sun
+                    ?.word
+                    ?.isStrong == true
+            stringResource(if (isStrong) R.string.strong_sun else R.string.checked_with_forecast)
         }
 
         is Headline.Cooler -> {
-            stringResource(R.string.still_heat_warning)
+            (listOf(stringResource(R.string.still_heat_warning)) + airToo(day)).joinToString(" ")
         }
 
         Headline.NotCovered -> {
@@ -207,7 +217,18 @@ private fun alsoAir(trouble: AirTrouble) =
         AirTrouble.DANGEROUS -> R.string.also_air_danger
     }
 
-/** What else is wrong, and then the first advice in the words of its source. */
+/** The air beside another warning. There is no forecast of it, and a later hour says only that. */
+@Composable
+private fun airToo(day: DayView): List<String> =
+    when {
+        day.isAirOfNow -> listOf(stringResource(R.string.air_of_now))
+        else -> listOfNotNull(day.air?.let { stringResource(alsoAir(it)) })
+    }
+
+/**
+ * What else is wrong, and then the first advice in the words of its source. A later hour has no advice, because its
+ * button leads back to now.
+ */
 @Composable
 private fun ScreenState.warningLead(day: DayView): String {
     val headline = day.headline
@@ -224,14 +245,13 @@ private fun ScreenState.warningLead(day: DayView): String {
             if (headline is Headline.Warned && hazard !in setOf("air", "uv")) {
                 add(about(hazard, headline.warning.title) + ".")
             }
-            if (hazard != "air") day.air?.let { add(stringResource(alsoAir(it))) }
-            if (day.isAirOfNow) add(stringResource(R.string.air_of_now))
+            if (hazard != "air" || day.isAirOfNow) addAll(airToo(day))
             if (day.heatWarning != null && hazard != "heat") add(stringResource(R.string.also_heat_warning))
             // Something worse could be missing then.
             if (day.severity != Severity.DANGER && report.gaps.isNotEmpty()) {
                 add(stringResource(R.string.cant_check_everything))
             }
-            add(day.advice?.first() ?: stringResource(R.string.advice_missing))
+            if (!day.isLater) add(day.advice?.first() ?: stringResource(R.string.advice_missing))
         }
     return parts.joinToString(" ")
 }

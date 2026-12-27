@@ -115,6 +115,45 @@ class ServerDaysTest {
     }
 
     @Test
+    fun `moderate air follows the heat in the title, the ring and the glass, and worse air does not`() {
+        val plain = report("warm-air-100").dayAt()
+        for ((index, trouble) in troubles) {
+            val report = report("warm-air-$index")
+            val later = report.later(6)
+            val isMild = index <= 200
+            assertEquals("$index", isMild, later.headline is Headline.Cooler)
+            assertEquals("$index", isMild, report.dayAt().bands == plain.bands)
+            assertEquals("$index", if (isMild) Overlay.NONE else Overlay.SMOKE, later.overlay)
+            assertEquals("$index", trouble, later.air)
+            assertEquals("$index", trouble != null, later.isAirOfNow)
+        }
+    }
+
+    @Test
+    fun `the sun is strong from very high on, for the rounded index`() {
+        val strong =
+            mapOf(
+                "sun-below" to false,
+                "sun-high" to false,
+                "sun-very-high" to true,
+                "sun-strong" to true,
+                "sun-extreme" to true,
+            )
+        for ((name, isStrong) in strong) {
+            val report = report(name)
+            assertEquals(
+                name,
+                isStrong,
+                report
+                    .readings(report.dayAt())
+                    .sun
+                    ?.word
+                    ?.isStrong,
+            )
+        }
+    }
+
+    @Test
     fun `missing or old air is never fine, and never smoke`() {
         for (name in listOf("air-missing", "air-old")) {
             val report = report(name)

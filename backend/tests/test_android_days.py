@@ -50,6 +50,9 @@ CASES = {
     "air-old": day(FINE, 32, 249, air_age=30),
     "sun-below": day(FINE, 32, uv=2.9),
     "sun": day(FINE, 32, uv=3),
+    "sun-high": day(FINE, 32, uv=7.4),
+    "sun-very-high": day(FINE, 32, uv=7.5),
+    "sun-strong": day(FINE, 32, uv=8),
     "sun-extreme": day(FINE, 32, uv=11),
     # The states of the design.
     "hot": day(HOT, 44.2, 142, uv=9),

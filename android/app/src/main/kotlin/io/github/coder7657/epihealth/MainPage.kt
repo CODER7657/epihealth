@@ -166,7 +166,7 @@ private fun Lines(
 ) = Column(Modifier.clearAndSetSemantics {}) {
     Text(words.time, style = look.time)
     BigTitle(listOfNotNull(words.title, words.titleEnd).joinToString("\n"), look)
-    Text(words.lead, style = look.lead)
+    if (words.lead.isNotEmpty()) Text(words.lead, style = look.lead)
     words.source?.let { Text(it, Modifier.padding(top = 4.dp), style = look.source) }
 }
 

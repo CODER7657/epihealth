@@ -44,7 +44,7 @@
     <string name="also_air_care">Take care with the air too.</string>
     <string name="also_bad_air">The air is bad too.</string>
     <string name="also_air_danger">The air is dangerous too.</string>
-    <string name="air_of_now">This is the air now. We have no air forecast for later.</string>
+    <string name="air_of_now">We only know the air now, not later.</string>
 
     <!-- The dial -->
     <string name="dial_name">Time of day</string>
@@ -139,6 +139,7 @@
     <string name="cant_check_all">everything</string>
     <string name="cant_check_everything">We can’t check everything.</string>
     <string name="wipe_glass">Wipe the glass to try again.</string>
+    <string name="strong_sun">The sun is very strong now.</string>
     <string name="no_data_for_hour">We have no heat data for this hour.</string>
     <string name="checked_with_forecast">Checked with today’s forecast.</string>
 
@@ -167,6 +168,10 @@
     <string name="do_go_out">Go out when it is cooler</string>
     <!-- %1$s is a source, for example Health Ministry, India -->
     <string name="tap_for_words">%1$s. Tap a line to read its full words.</string>
+    <!-- One row for each other warning. A tap opens its advice. -->
+    <string name="for_heat">For the heat</string>
+    <string name="for_air">For the air</string>
+    <string name="for_sun">For the sun</string>
     <!-- %1$s is the full name of a source -->
     <string name="open_source">Open the source: %1$s</string>
 

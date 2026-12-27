@@ -219,10 +219,10 @@ class DayScreenTest {
         state = state("09:00", listOf(warning("heat"), caution))
         assertSaid("Now. Bad air right now. Today also has a heat warning. Drink water.")
         compose.runOnIdle { tools.dial.set(20.0) }
-        assertSaid("Later today, 8:00 pm. Bad air right now. This is the air now. We have no air forecast for later.")
+        assertSaid("Later today, 8:00 pm. Bad air right now. We only know the air now, not later.")
         state = state("09:00", listOf(warning("air"), warning("uv", Severity.CAUTION)))
         assertSaid(
-            "Later today, 8:00 pm. Dangerous air right now. This is the air now. We have no air forecast for later.",
+            "Later today, 8:00 pm. Dangerous air right now. We only know the air now, not later.",
         )
     }
 
@@ -289,6 +289,13 @@ class DayScreenTest {
         assertEquals(Spot.HOME, spot(state("14:00", listOf(air)) { HeatLevel.BELOW }))
         assertEquals(Spot.OUTSIDE, spot(state("09:30", emptyList()) { HeatLevel.BELOW }))
         assertEquals(Spot.HOME, spot(state("22:00")))
+        val moderate = warning("air", Severity.CAUTION).copy(airIndex = 150)
+        assertEquals(
+            "beside heat it changes nothing",
+            Spot.OUTSIDE,
+            spot(state("19:00", listOf(warning("heat"), moderate))),
+        )
+        assertEquals(Spot.HOME, spot(state("14:00", listOf(moderate)) { HeatLevel.BELOW }))
     }
 
     @Test

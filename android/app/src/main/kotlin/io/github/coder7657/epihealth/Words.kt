@@ -57,7 +57,7 @@ fun about(
 
 /** A hazard this app doesn't know is shown with the server's own word. */
 @Composable
-private fun hazardName(hazard: String): String =
+fun hazardName(hazard: String): String =
     when (hazard) {
         "heat" -> stringResource(R.string.hazard_heat)
         "air" -> stringResource(R.string.hazard_air)
