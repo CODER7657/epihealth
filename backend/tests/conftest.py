@@ -14,6 +14,7 @@ from epihealth.auth import token_hash
 from epihealth.postgis import PostgisStore, make_table
 from epihealth.zones import MemoryStore
 
+CELSIUS = "\N{DEGREE SIGN}C"
 MARK = "made by the EpiHealth tests"
 NOW = datetime(2026, 5, 10, 8, 30, tzinfo=UTC)
 AIR_FIELDS = ("pm2_5", "pm10", "nitrogen_dioxide", "sulphur_dioxide", "carbon_monoxide", "ozone")

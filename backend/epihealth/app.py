@@ -22,6 +22,7 @@ from .auth import find_official, parse_officials
 from .city import AHMEDABAD, City
 from .conditions import assess, grade, read_air, read_weather, stamp
 from .feeds import Clock, air_feed, utc_now, weather_feed
+from .hours import heat_hours
 from .postgis import PostgisStore
 from .zones import MemoryStore, StoreDown, ZoneError, ZoneStore, new_zone
 
@@ -180,7 +181,11 @@ def create_app(
             raise HTTPException(422, f"This place is outside {city.name}.")
         weather_now, air_now = await asyncio.gather(weather.get(*near), air.get(*near))
         now = clock()
-        result = assess(city, read_weather(weather_now, now), read_air(air_now, now))
+        weather_today = read_weather(weather_now, now)
+        result = assess(city, weather_today, read_air(air_now, now))
+        result["weather"] = weather_today | {
+            "hours": heat_hours(city, weather_now, weather_today, now)
+        }
         return {"area": {"lat": near[0], "lon": near[1]}, **result}
 
     if web.is_dir():

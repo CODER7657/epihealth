@@ -50,17 +50,17 @@ def grade(result: dict[str, Any]) -> tuple[bool, bool]:
     return result["available"], result["complete"]
 
 
-def _part(body: dict[str, Any], name: str) -> dict[str, Any]:
+def part(body: dict[str, Any], name: str) -> dict[str, Any]:
     part = body.get(name)
     return part if isinstance(part, dict) else {}
 
 
-def _within(value: Any, limits: tuple[float, float]) -> float | None:
+def within(value: Any, limits: tuple[float, float]) -> float | None:
     found = number(value)
     return found if found is not None and limits[0] <= found <= limits[1] else None
 
 
-def _moment(value: Any) -> datetime | None:
+def moment(value: Any) -> datetime | None:
     seconds = number(value)
     try:
         return None if seconds is None else datetime.fromtimestamp(seconds, UTC)
@@ -69,16 +69,16 @@ def _moment(value: Any) -> datetime | None:
 
 
 def _highest_today(body: dict[str, Any], now: datetime) -> float | None:
-    daily = _part(body, "daily")
+    daily = part(body, "daily")
     starts, values = daily.get("time"), daily.get("temperature_2m_max")
-    if _part(body, "daily_units").get("temperature_2m_max") != CELSIUS:
+    if part(body, "daily_units").get("temperature_2m_max") != CELSIUS:
         return None
     if not isinstance(starts, list) or not isinstance(values, list) or len(starts) != len(values):
         return None
     for start, value in zip(starts, values, strict=True):
-        day = _moment(start)
+        day = moment(start)
         if day and timedelta(0) <= now - day < timedelta(days=1):
-            return _within(value, POSSIBLE_C)
+            return within(value, POSSIBLE_C)
     return None
 
 
@@ -87,13 +87,13 @@ Measured = tuple[datetime, float]
 
 def _measured(body: dict[str, Any], now: datetime) -> dict[str, Measured]:
     """The latest temperature and UV index, each with its time. Missing ones are left out."""
-    current = _part(body, "current")
-    observed = _moment(current.get("time"))
+    current = part(body, "current")
+    observed = moment(current.get("time"))
     if observed is None or observed > now + CLOCK_SLACK:
         return {}
-    found = {"uv_index": _within(current.get("uv_index"), POSSIBLE_UV)}
-    if _part(body, "current_units").get("temperature_2m") == CELSIUS:
-        found["temperature_2m"] = _within(current.get("temperature_2m"), POSSIBLE_C)
+    found = {"uv_index": within(current.get("uv_index"), POSSIBLE_UV)}
+    if part(body, "current_units").get("temperature_2m") == CELSIUS:
+        found["temperature_2m"] = within(current.get("temperature_2m"), POSSIBLE_C)
     return {name: (observed, value) for name, value in found.items() if value is not None}
 
 
@@ -150,7 +150,7 @@ Row = tuple[datetime, dict[str, Any]]  # the newest hour used, and what the page
 
 def _air_rows(reading: Reading, now: datetime) -> dict[str, Row]:
     """The index of every pollutant that has enough hours. Faulty ones are left out."""
-    hourly, units = _part(reading.body, "hourly"), _part(reading.body, "hourly_units")
+    hourly, units = part(reading.body, "hourly"), part(reading.body, "hourly_units")
     # Hours after the download are forecasts, so they never count as past data.
     cutoff = min(now, reading.fetched_at)
     try:
@@ -172,7 +172,7 @@ def _air_rows(reading: Reading, now: datetime) -> dict[str, Row]:
             moment: value
             for moment, raw in zip(times, values, strict=True)
             if latest - timedelta(hours=24) < moment <= latest
-            and (value := _within(raw, POSSIBLE_POLLUTION)) is not None
+            and (value := within(raw, POSSIBLE_POLLUTION)) is not None
         }
         used = [value for t, value in seen.items() if t > latest - timedelta(hours=hours)]
         if len(seen) < MIN_HOURS_IN_24 or (hours == 8 and len(used) < MIN_HOURS_IN_8):
@@ -242,12 +242,9 @@ def assess(city: City, weather: dict[str, Any], air: dict[str, Any]) -> dict[str
     if not weather["stale"]:
         heat.append((weather["temperature_c"], "{} C now"))
     hottest, words = max(heat, key=lambda pair: -math.inf if pair[0] is None else pair[0])
-    if hottest is not None:
-        for level in city.heat_levels:
-            if hottest > level.above_c:
-                title = f"{level.name}: {words.format(hottest)}"
-                warnings.append(warning("heat", level.severity, title))
-                break
+    if hottest is not None and (level := city.heat_level(hottest)):
+        title = f"{level.name}: {words.format(hottest)}"
+        warnings.append(warning("heat", level.severity, title))
     uv = weather["uv_index"]
     if uv is not None and not weather["stale"] and uv >= UV_ADVICE_FROM:
         warnings.append(

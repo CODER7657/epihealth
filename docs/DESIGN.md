@@ -52,11 +52,18 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 ```json
 {"status": "none|caution|danger|unknown",
  "area": {"lat": 23.0, "lon": 72.6},
- "weather": {"available": true, "complete": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."}},
+ "weather": {"available": true, "complete": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."},
+  "hours": [{"at": "...Z", "temperature_c": 38.4, "level": "danger|caution|below|unknown"}]},
  "air": {"available": true, "complete": true, "overall": {"index": 120, "category": "Moderate", "dominant": "PM2.5"}, "note": "...", "pollutants": [{"name": "PM2.5", "index": 120, "category": "Moderate", "average": 66.0, "unit": "ug/m3", "hours": 24}], "observed_at": "...Z", "stale": false, "source": {"name": "...", "url": "..."}},
  "warnings": [{"hazard": "air", "severity": "caution", "title": "...", "advice": {}}]}
 ```
 `complete` is true only when every value is there, fresh, and the last update worked. `overall` is null when there is not enough data, and `note` says why. When `available` is false the other fields are null, or `[]` for pollutants. 422 when the point is outside the city.
+
+`weather.hours` splits the city's own day, midnight to midnight, by the heat forecast. `[]` when today isn't known.
+- It never changes `status` or `warnings`: the heat plan judges the whole day by its maximum. So `below` means "under the limits in this hour", never "no warning".
+- An hour counts with the hotter of its start and its end. `temperature_c` is the forecast for its start.
+- The day's maximum is often a little above the hottest hour (up to 2.7 degrees in 310 real days). That difference is added to every hour before judging it. With more than 3 degrees the two contradict each other, and the hours that aren't dangerous by themselves are `unknown`.
+- A missing or impossible value, a wrong unit, or times in a wrong order give `unknown`. So does a forecast more than 3 hours old, but a danger in it stays.
 
 Advice object: `{"items": ["..."], "source": {"name": "...", "url": "...", "checked_on": "2026-12-25"}}`
 

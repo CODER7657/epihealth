@@ -20,6 +20,9 @@ class City:
     heat_levels: tuple[HeatLevel, ...]  # highest first
     heat_plan: str
 
+    def heat_level(self, celsius: float) -> HeatLevel | None:
+        return next((level for level in self.heat_levels if celsius > level.above_c), None)
+
     def contains(self, lat: float, lon: float) -> bool:
         west, south, east, north = self.bbox
         return south <= lat <= north and west <= lon <= east

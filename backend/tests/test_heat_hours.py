@@ -1,0 +1,248 @@
+"""The hours of the day may never look calmer than the day itself."""
+
+import json
+import math
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from conftest import CELSIUS, weather_body
+from test_conditions import ask
+
+DAY_START = datetime(2026, 5, 9, 18, 30, tzinfo=UTC)  # midnight in Ahmedabad
+HOT_DAY = [30] * 11 + [40, 42, 44, 44, 42] + [38] * 9  # 24 hours and the midnight after them
+
+
+def with_hours(temperatures, **day):
+    """`temperatures` starts at midnight today. The real answer also has yesterday and tomorrow."""
+    body = weather_body(**{"highest": max(30, *numbers(temperatures))} | day)
+    start = int(DAY_START.timestamp())
+    body["hourly"] = {
+        "time": [start + 3600 * n for n in range(len(temperatures))],
+        "temperature_2m": list(temperatures),
+    }
+    body["hourly_units"] = {"temperature_2m": CELSIUS}
+    return body
+
+
+def numbers(values):
+    return [v for v in values if isinstance(v, int | float) and math.isfinite(v)] or [0]
+
+
+def levels(client):
+    return [hour["level"] for hour in ask(client)["weather"]["hours"]]
+
+
+def test_hours_of_a_hot_day(client, world):
+    world.weather = with_hours(HOT_DAY)
+    hours = ask(client)["weather"]["hours"]
+    assert [h["level"] for h in hours] == (
+        ["below"] * 11 + ["caution"] + ["danger"] * 3 + ["caution"] + ["below"] * 8
+    )
+    assert hours[0] == {"at": "2026-05-09T18:30:00Z", "temperature_c": 30, "level": "below"}
+    assert hours[23]["at"] == "2026-05-10T17:30:00Z"
+
+
+def test_an_hour_counts_with_the_hotter_of_its_two_ends(client, world):
+    world.weather = with_hours([30] * 12 + [43.5] + [30] * 12)
+    found = levels(client)
+    assert (found[10], found[11], found[12], found[13]) == ("below", "danger", "danger", "below")
+
+
+@pytest.mark.parametrize(
+    ("highest", "level"),
+    [(41.0, "below"), (41.1, "caution"), (43.0, "caution"), (43.1, "danger"), (45.0, "danger")],
+)
+def test_hours_use_the_same_limits_as_the_day(client, world, highest, level):
+    world.weather = with_hours([highest] * 25)
+    body = ask(client)
+    assert {hour["level"] for hour in body["weather"]["hours"]} == {level}
+    assert body["status"] == {"below": "none"}.get(level, level)
+
+
+def test_a_day_maximum_above_every_hour_lifts_the_hours(client, world):
+    # In real data the day's maximum is often above the hottest hour, by up to 2.7 degrees.
+    world.weather = with_hours(HOT_DAY, highest=45.5)
+    found = levels(client)
+    assert found[11:16] == ["danger"] * 5
+    assert found[16] == "below"
+    hours = ask(client)["weather"]["hours"]
+    assert hours[13]["temperature_c"] == 44, "the forecast itself is shown as it came"
+
+
+@pytest.mark.parametrize("highest", [41.5, 43.5, 46, 59])
+@pytest.mark.parametrize("hottest_hour", [20, 38, 39, 40.9, 42, 43, 44])
+def test_hours_never_look_calmer_than_the_day(client, world, highest, hottest_hour):
+    world.weather = with_hours([20] * 13 + [hottest_hour] + [20] * 11, highest=highest)
+    body = ask(client)
+    found = {hour["level"] for hour in body["weather"]["hours"]}
+    enough = {"caution": {"caution", "danger"}, "danger": {"danger"}}[body["status"]]
+    assert found & enough or found == {"unknown"}
+
+
+def test_hours_that_contradict_the_day_are_unknown(client, world):
+    world.weather = with_hours([20] * 25, highest=44)
+    body = ask(client)
+    assert {hour["level"] for hour in body["weather"]["hours"]} == {"unknown"}
+    assert body["status"] == "danger"
+
+
+def test_an_hour_hotter_than_the_day_maximum_keeps_its_own_level(client, world):
+    world.weather = with_hours(HOT_DAY, highest=30)
+    body = ask(client)
+    assert body["weather"]["hours"][13]["level"] == "danger"
+    assert (body["status"], body["warnings"]) == ("none", []), "the day is judged as before"
+
+
+def test_a_measured_danger_counts_for_the_hour_now(client, world):
+    # NOW is 14:00 in Ahmedabad.
+    world.weather = with_hours([38] * 25, temp=43.4)
+    found = levels(client)
+    assert (found[13], found[14], found[15]) == ("below", "danger", "below")
+
+
+@pytest.mark.parametrize("bad", [None, "44", True, -200, 99, [], {}])
+def test_one_bad_value_is_unknown_and_so_is_the_hour_before_it(client, world, bad):
+    world.weather = with_hours([38] * 14 + [bad] + [38] * 10)
+    found = levels(client)
+    assert found[12:16] == ["below", "unknown", "unknown", "below"]
+
+
+def test_a_bad_value_cannot_hide_the_hot_end_of_an_hour(client, world):
+    world.weather = with_hours([38] * 13 + [44, None] + [38] * 10)
+    assert levels(client)[12:15] == ["danger", "danger", "unknown"]
+
+
+def test_nan_and_endless_values_are_unknown(client, world):
+    body = with_hours([38] * 25)
+    body["hourly"]["temperature_2m"][5:7] = [math.nan, math.inf]
+    text = json.dumps(body)
+    world.weather = lambda: httpx.Response(200, text=text)
+    assert levels(client)[4:7] == ["unknown"] * 3
+
+
+def spoil(name):
+    def change(body):
+        hourly = body["hourly"]
+        times = hourly["time"]
+        match name:
+            case "no part":
+                del body["hourly"]
+            case "part is a list":
+                body["hourly"] = [1, 2]
+            case "no times":
+                del hourly["time"]
+            case "no values":
+                del hourly["temperature_2m"]
+            case "wrong unit":
+                body["hourly_units"] = {"temperature_2m": "\N{DEGREE SIGN}F"}
+            case "no unit":
+                del body["hourly_units"]
+            case "short values":
+                hourly["temperature_2m"].pop()
+            case "duplicate":
+                times[7] = times[6]
+            case "unsorted":
+                times[6], times[7] = times[7], times[6]
+            case "text time":
+                times[3] = "2026-05-10T03:00"
+            case "endless time":
+                times[3] = 1e300
+            case "empty":
+                hourly["time"], hourly["temperature_2m"] = [], []
+            case "between the hours":
+                hourly["time"] = [t + 1800 for t in times]
+            case "another day":
+                hourly["time"] = [t - 7 * 86400 for t in times]
+
+    return change
+
+
+BROKEN = (
+    "no part,part is a list,no times,no values,wrong unit,no unit,short values,duplicate,unsorted,"
+    "text time,endless time,empty,between the hours,another day"
+).split(",")
+
+
+@pytest.mark.parametrize("name", BROKEN)
+@pytest.mark.parametrize("highest", [38, 44])
+def test_a_broken_hourly_part_changes_nothing_else(client, world, name, highest):
+    world.weather = with_hours([38] * 25, highest=highest)
+    good = ask(client)
+    world.now += timedelta(minutes=11)
+    spoil(name)(world.weather)
+    broken = ask(client)
+    hours = broken["weather"].pop("hours")
+    good["weather"].pop("hours")
+    assert broken == good
+    assert [hour["level"] for hour in hours] == ["unknown"] * 24
+
+
+def test_no_day_no_hours(client, world):
+    world.weather = with_hours([44] * 25)
+    del world.weather["daily"]
+    assert ask(client)["weather"]["hours"] == []
+
+
+def test_no_weather_no_hours(client, world):
+    world.weather = lambda: httpx.Response(500)
+    assert ask(client)["weather"]["hours"] == []
+
+
+def test_an_old_forecast_can_warn_but_not_calm(client, world):
+    world.weather = with_hours(HOT_DAY)
+    ask(client)
+    world.weather = lambda: httpx.Response(500)
+    world.now += timedelta(hours=2)
+    assert levels(client).count("below") == 19, "still fresh enough"
+    world.now += timedelta(hours=1, minutes=1)
+    found = levels(client)
+    assert found[11:16] == ["caution", "danger", "danger", "danger", "caution"]
+    assert "below" not in found
+
+
+def test_an_earlier_answer_fills_a_gap(client, world):
+    world.weather = with_hours(HOT_DAY)
+    ask(client)
+    world.now += timedelta(minutes=11)
+    world.weather = with_hours([None] * 25, highest=None)
+    assert levels(client)[13] == "danger"
+
+
+@pytest.mark.parametrize(("hours", "count"), [(23, 23), (24, 24), (25, 25), (40, 24)])
+def test_a_day_can_be_an_hour_shorter_or_longer(client, world, hours, count):
+    world.weather = with_hours([30] * 48)
+    days = world.weather["daily"]["time"]
+    days[2] = days[1] + hours * 3600
+    assert len(levels(client)) == count
+
+
+def test_the_hours_change_to_the_new_day_at_midnight(client, world):
+    world.weather = with_hours([30] * 24 + [44] * 25, tomorrow=44)
+    assert set(levels(client)) == {"below", "danger"}
+    world.now = DAY_START + timedelta(days=1, minutes=1)
+    hours = ask(client)["weather"]["hours"]
+    assert hours[0]["at"] == "2026-05-10T18:30:00Z"
+    assert {hour["level"] for hour in hours} <= {"danger", "unknown"}
+
+
+def test_the_hours_are_asked_for_in_the_same_request(client, world):
+    ask(client)
+    asked = [url for url in world.requests if "air-quality" not in url.host]
+    assert len(asked) == 1
+    assert asked[0].params["hourly"] == "temperature_2m"
+    assert asked[0].params["current"] == "temperature_2m,uv_index"
+
+
+def test_an_old_measurement_says_nothing_about_now(client, world):
+    world.weather = with_hours([38] * 25, temp=44)
+    world.weather["current"]["time"] -= 4 * 3600
+    assert levels(client)[14] == "below"
+
+
+def test_the_newest_forecast_wins(client, world):
+    world.weather = with_hours([38] * 25)
+    ask(client)
+    world.now += timedelta(minutes=11)
+    world.weather = with_hours([38] * 13 + [44] + [38] * 11, uv=None)
+    assert levels(client)[13] == "danger"

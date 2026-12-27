@@ -128,6 +128,7 @@ def weather_feed(client: httpx.AsyncClient, check: Check, clock: Clock = utc_now
         {
             "current": "temperature_2m,uv_index",
             "daily": "temperature_2m_max",
+            "hourly": "temperature_2m",
             # Yesterday to tomorrow: around midnight the provider can still answer with the old day.
             "past_days": "1",
             "forecast_days": "2",
