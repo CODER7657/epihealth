@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+/** This computer, seen from the emulator. */
+val localServer = "http://10.0.2.2:8010"
+
 /** Set with -PepihealthApiUrl=https://... There is no public server yet, so a release build has none by default. */
 val apiUrl: Provider<String> = providers.gradleProperty("epihealthApiUrl")
 val releaseUrl: String = apiUrl.orNull?.takeIf { it.startsWith("https://") } ?: "https://epihealth.invalid"
@@ -29,14 +32,28 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isPseudoLocalesEnabled = true
-            // 10.0.2.2 is this computer, seen from the emulator.
-            buildConfigField("String", "API_URL", "\"${apiUrl.getOrElse("http://10.0.2.2:8010")}\"")
+            buildConfigField("String", "API_URL", "\"${apiUrl.getOrElse(localServer)}\"")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             buildConfigField("String", "API_URL", "\"$releaseUrl\"")
+        }
+        // Only for measuring on this computer: as fast as a release, but it may use the local server.
+        create("benchmark") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".benchmark"
+            isDebuggable = false
+            isProfileable = true
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "API_URL", "\"${apiUrl.getOrElse(localServer)}\"")
+        }
+    }
+    sourceSets {
+        getByName("benchmark") {
+            manifest.srcFile("src/debug/AndroidManifest.xml")
+            res.directories.add("src/debug/res")
         }
     }
 
@@ -91,6 +108,7 @@ dependencies {
     implementation(libs.okhttp)
 
     debugImplementation(libs.compose.ui.test.manifest)
+    "benchmarkImplementation"(libs.profileinstaller)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)

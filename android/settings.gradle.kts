@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "epihealth-android"
-include(":core", ":app")
+include(":core", ":app", ":benchmark")
