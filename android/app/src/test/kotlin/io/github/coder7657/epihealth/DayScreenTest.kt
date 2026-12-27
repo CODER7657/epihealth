@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -447,5 +448,79 @@ class DayScreenTest {
                 assertTrue("$next at $hour: $button $dial", button.top >= dial.bottom || button.right <= dial.left)
             }
         }
+    }
+
+    private fun cantCheck(
+        where: Whereabouts,
+        access: Access,
+        isBlocked: Boolean = false,
+    ) = state("14:00", emptyList(), where = where, level = {
+        HeatLevel.BELOW
+    }).let { ScreenState(it.report, it.cityName, access, isBlocked) }
+
+    private val cantChecks =
+        mapOf(
+            "old" to state("14:00", emptyList(), at = 4 * 60_000, level = { HeatLevel.BELOW }),
+            "offline" to
+                ScreenState(
+                    Known(
+                        Loading(failed = true),
+                        Loading(failed = true),
+                        Loading(failed = true),
+                        where = here,
+                    ).reportAt(0),
+                    null,
+                    Access.PRECISE,
+                    isBlocked = false,
+                ),
+            "switched off" to cantCheck(Whereabouts.SwitchedOff, Access.PRECISE),
+            "not found" to cantCheck(Whereabouts.NotFound, Access.PRECISE),
+            "not allowed" to cantCheck(Whereabouts.NotAllowed, Access.NONE),
+            "blocked" to cantCheck(Whereabouts.NotAllowed, Access.NONE, isBlocked = true),
+        )
+
+    @Test
+    fun `when it can't check, the sun advice, the sources and the settings can still be reached`() {
+        var name by mutableStateOf("old")
+        compose.setContent {
+            EpiHealthTheme { EpiHealthScreen(cantChecks.getValue(name), Actions(tryAgain = { again++ }), tools) }
+        }
+        for (next in cantChecks.keys) {
+            name = next
+            assertSaid("Now. We can\u2019t check")
+            compose.onNodeWithText("More").performScrollTo().performClick()
+            compose.onNodeWithTag("details").assertExists()
+            compose.onNodeWithText("Settings").performScrollTo().performClick()
+            compose.onNodeWithTag("settings").assertExists()
+            compose.runOnIdle { tools.home() }
+        }
+        assertEquals("the first button is still the other one", 0, again)
+    }
+
+    /** Only with real letters are the measurements real. */
+    @Test
+    @Config(sdk = [35])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `both buttons fit on a small phone when it can't check`() {
+        val sizes = listOf(320 to 640, 360 to 800, 412 to 915, 800 to 1280, 1280 to 800, 800 to 352)
+        var size by mutableStateOf(sizes[0])
+        var name by mutableStateOf("old")
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(size.first.dp, size.second.dp))) {
+                EpiHealthTheme { EpiHealthScreen(cantChecks.getValue(name), Actions(), tools) }
+            }
+        }
+        val tooHigh = mutableListOf<String>()
+        for (next in sizes) {
+            for (case in cantChecks.keys) {
+                size = next
+                name = case
+                compose.waitForIdle()
+                val page = compose.onNodeWithTag("page").fetchSemanticsNode()
+                val hidden = page.config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+                if (hidden > 0) tooHigh += "$next $case ${hidden / compose.density.density}"
+            }
+        }
+        assertEquals(emptyList<String>(), tooHigh)
     }
 }

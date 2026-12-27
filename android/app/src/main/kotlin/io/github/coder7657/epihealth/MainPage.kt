@@ -41,9 +41,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.coder7657.epihealth.core.Headline
 import kotlin.math.roundToInt
 
 private val SMALLEST_DIAL = 170.dp
+
+/** No finger has to turn a fogged one, and its page has more buttons. */
+private val SMALLEST_FOG = 150.dp
 val WIDEST_BUTTON = 360.dp
 private val SIDE_ROOM = 24.dp
 
@@ -61,6 +65,7 @@ fun MainPage(
     words = { TopWords(shown.words, look, shown.tools.dial.isMoving) },
     under = { UnderDial(shown, look) },
     longest = { shown.allWords.map { { Lines(it, look) } } },
+    smallest = if (shown.day.canTurn) SMALLEST_DIAL else SMALLEST_FOG,
     dial = dial,
 )
 
@@ -71,6 +76,7 @@ fun OnePage(
     under: @Composable () -> Unit,
     /** Other words that this page can come to show. */
     longest: () -> List<@Composable () -> Unit> = { emptyList() },
+    smallest: Dp = SMALLEST_DIAL,
     dial: @Composable (Modifier) -> Unit,
 ) {
     if (look.isWide) {
@@ -97,6 +103,7 @@ fun OnePage(
                 val sides = Modifier.padding(horizontal = look.margin)
                 Stack(
                     height,
+                    smallest,
                     { Box(sides.padding(top = look.top)) { words() } },
                     { longest().forEach { Box(sides.padding(top = look.top)) { it() } } },
                     { Box(sides.padding(bottom = look.bottom)) { under() } },
@@ -122,6 +129,7 @@ private fun Modifier.wider(side: Dp) =
 @Composable
 private fun Stack(
     height: Dp,
+    smallest: Dp,
     words: @Composable () -> Unit,
     longest: @Composable () -> Unit,
     under: @Composable () -> Unit,
@@ -132,7 +140,7 @@ private fun Stack(
     val below = under.map { it.measure(natural) }
     val top = (above + longest.map { it.measure(natural) }).maxOf { it.height }
     val bottom = below.sumOf { it.height }
-    val size = maxOf(height.roundToPx() - top - bottom, SMALLEST_DIAL.roundToPx())
+    val size = maxOf(height.roundToPx() - top - bottom, smallest.roundToPx())
     val middle = dial.map { it.measure(Constraints.fixed(constraints.maxWidth, size)) }
     layout(constraints.maxWidth, top + size + bottom) {
         middle.forEach { it.place(0, top) }
@@ -263,7 +271,7 @@ private fun Buttons(
         }
     Column(
         if (look.isWide) Modifier.widthIn(max = WIDEST_BUTTON) else Modifier,
-        Arrangement.spacedBy(12.dp),
+        Arrangement.spacedBy(if (look.isLow) 4.dp else 12.dp),
     ) {
         BigButton(text, look, shown.paint, onClick, isEnabled = step != Step.TRY_AGAIN || !state.isAsking)
         if (step == Step.APP_SETTINGS) {
@@ -271,5 +279,8 @@ private fun Buttons(
             BigButton(R.string.ask_again, look, shown.paint, actions.askLocation, isSecond = true)
         }
         if (step == Step.USE_LOCATION) Text(stringResource(R.string.privacy_note), style = look.source)
+        if (shown.day.headline == Headline.CantCheck && step != Step.BACK_TO_NOW) {
+            BigButton(R.string.more, look, shown.paint, { tools.open(Page.DETAILS) }, isSecond = true)
+        }
     }
 }
