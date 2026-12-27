@@ -1,5 +1,6 @@
 package io.github.coder7657.epihealth
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
@@ -329,6 +330,49 @@ class ScreenTest {
         assertEquals(listOf("ask"), used)
     }
 
+    private fun showsPlainEnglish() {
+        compose.setContent {
+            assertEquals(LayoutDirection.Ltr, inTextDirection())
+            EpiHealthTheme {
+                EpiHealthScreen(
+                    ScreenState(known().reportAt(0), "Ahmedabad", Access.PRECISE, false),
+                    actions,
+                )
+            }
+        }
+        sees("Location accuracy: about 10 m")
+        sees("41.2 °C")
+    }
+
+    @Composable
+    private fun inTextDirection(): LayoutDirection {
+        var direction = LocalLayoutDirection.current
+        InTextDirection { direction = LocalLayoutDirection.current }
+        return direction
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-rEG-ldrtl")
+    fun `English text on an Arabic phone keeps its digits and direction`() = showsPlainEnglish()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "hi-rIN")
+    fun `English text on a Hindi phone`() = showsPlainEnglish()
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-rDE")
+    fun `English text on a German phone`() = showsPlainEnglish()
+
+    @Test
+    @Config(sdk = [26, 35], qualifiers = "w1000dp-h600dp")
+    fun `on a wide screen the answer and the details are both there`() {
+        show(known().reportAt(0))
+        compose.onNodeWithTag("status").assertIsDisplayed()
+        sees("Weather and air in your area")
+        compose.onNodeWithTag("status").assertIsDisplayed()
+        compose.onNodeWithTag("small status").assertDoesNotExist()
+    }
+
     /** WCAG asks for 4.5 to 1 for normal text. */
     @Test
     fun `colours are readable`() {
@@ -336,7 +380,13 @@ class ScreenTest {
             a: Color,
             b: Color,
         ) = (maxOf(a.luminance(), b.luminance()) + 0.05) / (minOf(a.luminance(), b.luminance()) + 0.05)
-        listOf(LIGHT, DARK).flatMap { listOf(it.danger, it.caution, it.calm, it.unknown) }.forEach {
+        val notes =
+            listOf(LIGHT_COLOURS, DARK_COLOURS).flatMap {
+                listOf(it.surface, it.background).flatMap { back ->
+                    listOf(it.onSurface, it.onSurfaceVariant, it.primary).map { text -> Paint(back, text) }
+                }
+            }
+        (notes + listOf(LIGHT, DARK).flatMap { listOf(it.danger, it.caution, it.calm, it.unknown) }).forEach {
             assertTrue("$it", contrast(it.back, it.text) >= 4.5)
         }
     }

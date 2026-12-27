@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            EpiHealthTheme { state?.let { EpiHealthScreen(it, actions) } }
+            EpiHealthTheme { InTextDirection { state?.let { EpiHealthScreen(it, actions) } } }
         }
     }
 

@@ -8,6 +8,8 @@ import io.github.coder7657.epihealth.core.Loading
 import io.github.coder7657.epihealth.core.Report
 import io.github.coder7657.epihealth.core.TRUST_FIX_MS
 import io.github.coder7657.epihealth.core.Whereabouts
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,6 +42,8 @@ class AppModel(
     private val server: Server,
     private val phone: PhoneLocation,
     private val clock: () -> Long,
+    /** Checking many large zones takes longer than one frame of the screen. */
+    private val background: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val known = MutableStateFlow(Known())
     private val permission = MutableStateFlow(Permission())
@@ -54,6 +59,7 @@ class AppModel(
     /** Changes with every answer and location, and every second because time itself changes the report. */
     val state: Flow<ScreenState> =
         combine(known, permission, asking, every(TICK_MS)) { known, permission, _, _ -> stateOf(known, permission) }
+            .flowOn(background)
 
     fun stateNow() = stateOf(known.value, permission.value)
 

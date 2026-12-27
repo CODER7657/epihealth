@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">EpiHealth</string>
+    <!-- The language of this file. A translation gives its own, for example hi. -->
+    <string name="language">en-IN</string>
     <string name="prototype_note">Student prototype. Health experts have not reviewed this advice yet. It is general information, not medical advice for you.</string>
 
     <!-- The main status -->

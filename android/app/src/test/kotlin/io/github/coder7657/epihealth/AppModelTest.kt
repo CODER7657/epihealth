@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -56,7 +57,10 @@ class AppModelTest {
     private val server = FakeServer()
     private val phone = FakePhone()
 
-    private val TestScope.model get() = AppModel(server, phone) { currentTime + BOOTED }
+    private val TestScope.model get() =
+        AppModel(server, phone, {
+            currentTime + BOOTED
+        }, StandardTestDispatcher(testScheduler))
 
     /** Runs [watch] in the background, and keeps the phone's location fresh. */
     private fun TestScope.open(model: AppModel): Job = backgroundScope.launch { model.watch() }.also { runCurrent() }

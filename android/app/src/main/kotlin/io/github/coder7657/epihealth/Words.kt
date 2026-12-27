@@ -1,11 +1,16 @@
 package io.github.coder7657.epihealth
 
 import android.icu.text.NumberFormat
+import android.view.View
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.text.BidiFormatter
+import androidx.core.text.layoutDirection
 import io.github.coder7657.epihealth.core.Gap
 import io.github.coder7657.epihealth.core.Heading
 import io.github.coder7657.epihealth.core.Severity
@@ -85,10 +90,24 @@ private fun hazardName(hazard: String): String =
     }
 
 /** Text from the server inside our own sentence, which may run in the other direction. */
-fun foreign(text: String): String = BidiFormatter.getInstance().unicodeWrap(text).orEmpty()
-
 @Composable
-private fun locale(): Locale = LocalConfiguration.current.locales[0]
+fun foreign(text: String): String = BidiFormatter.getInstance(locale()).unicodeWrap(text).orEmpty()
+
+/** The language of the texts, which is not the phone's when there is no translation. Numbers and dates follow it. */
+@Composable
+private fun locale(): Locale {
+    val phone = LocalConfiguration.current.locales[0]
+    val text = Locale.forLanguageTag(stringResource(R.string.language))
+    return if (phone.language == text.language) phone else text
+}
+
+/** Lays the screen out in the direction of its texts. */
+@Composable
+fun InTextDirection(content: @Composable () -> Unit) {
+    val isRtl = locale().layoutDirection == View.LAYOUT_DIRECTION_RTL
+    val direction = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
+}
 
 @Composable
 fun time(moment: Instant): String =
