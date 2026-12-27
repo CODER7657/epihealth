@@ -1,0 +1,260 @@
+package io.github.coder7657.epihealth
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.AnswerReader
+import io.github.coder7657.epihealth.core.Area
+import io.github.coder7657.epihealth.core.Fix
+import io.github.coder7657.epihealth.core.Gap
+import io.github.coder7657.epihealth.core.Heading
+import io.github.coder7657.epihealth.core.Known
+import io.github.coder7657.epihealth.core.Loading
+import io.github.coder7657.epihealth.core.Report
+import io.github.coder7657.epihealth.core.Whereabouts
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [26, 35], qualifiers = "w320dp-h480dp")
+class ScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val used = mutableListOf<String>()
+    private val actions = Actions({ used += "ask" }, { used += "app" }, { used += "location" }, { used += it })
+
+    private fun known(
+        zones: String = Answers.ZONES,
+        conditions: String = Answers.CONDITIONS,
+        lon: Double = 72.5625,
+        accuracy: Double = 5.0,
+        where: Whereabouts = Whereabouts.Found(Fix.of(23.0625, lon, accuracy, 0)!!),
+    ): Known {
+        val known =
+            Known(
+                Loading<io.github.coder7657.epihealth.core.City>().got(AnswerReader.city(Answers.CITY), 0),
+                Loading<io.github.coder7657.epihealth.core.ZoneList>().got(AnswerReader.zones(zones), 0),
+                Loading<io.github.coder7657.epihealth.core.Conditions>().got(AnswerReader.conditions(conditions), 0),
+                where = where,
+            )
+        return known.copy(conditionsArea = known.weatherPlace())
+    }
+
+    private fun show(
+        report: Report,
+        access: Access = Access.PRECISE,
+        isBlocked: Boolean = false,
+        fontScale: Float = 1f,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+    ) = compose.setContent {
+        CompositionLocalProvider(
+            LocalDensity provides Density(LocalDensity.current.density, fontScale),
+            LocalLayoutDirection provides direction,
+        ) {
+            EpiHealthTheme { EpiHealthScreen(ScreenState(report, "Ahmedabad", access, false, isBlocked), actions) }
+        }
+    }
+
+    private fun scrollTo(text: String) =
+        compose.onNodeWithTag("list").performScrollToNode(hasText(text, substring = true))
+
+    private fun sees(text: String) {
+        scrollTo(text)
+        compose.onAllNodesWithText(text, substring = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun `inside a danger zone`() {
+        show(known().reportAt(0))
+        compose.onNodeWithText("Danger here", substring = true).assertIsDisplayed()
+        sees("Your location is exact to about 10 m.")
+        sees("Hot market")
+        sees("Danger: Heat")
+        sees("Dr Test")
+        sees("Weather and air in your area")
+        sees("41.2 °C")
+        sees("120, ")
+        sees("not an official CPCB reading")
+        sees("Health experts have not reviewed this advice")
+    }
+
+    @Test
+    fun `the status is read aloud when it changes, and is one piece`() {
+        show(known().reportAt(0))
+        compose
+            .onNodeWithTag("status")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(hasText("Danger here"))
+            .assert(hasText("Your location is exact to about 10 m."))
+    }
+
+    @Test
+    fun `maybe inside`() {
+        show(known(lon = 72.6255, accuracy = 40.0).reportAt(0))
+        sees("You may be in a danger zone")
+        sees("because your location is not exact")
+    }
+
+    @Test
+    fun `outside shows the distance, rounded down`() {
+        show(known(conditions = Answers.CALM, lon = 72.6400).reportAt(0))
+        sees("No warnings right now")
+        sees("Other open zones")
+        sees("You are outside, about 1.5 km from its edge.") // 1536 m
+    }
+
+    @Test
+    fun `without permission it never looks safe`() {
+        show(
+            known(zones = Answers.NO_ZONES, conditions = Answers.CALM, where = Whereabouts.NotAllowed).reportAt(0),
+            Access.NONE,
+        )
+        sees("We can't check everything right now")
+        sees("The app is not allowed to use your location.")
+        sees("Weather and air in the middle of")
+        compose.onAllNodesWithText("No warnings", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `every gap and every heading has its own words`() {
+        assertEquals(
+            Gap.entries.size,
+            Gap.entries
+                .map { it.words() }
+                .toSet()
+                .size,
+        )
+        assertEquals(
+            Heading.entries.size,
+            Heading.entries
+                .map { it.words() }
+                .toSet()
+                .size,
+        )
+    }
+
+    @Test
+    fun `the right button for each kind of access`() {
+        listOf(
+            Triple(Access.NONE, false, "Use my location" to "ask"),
+            Triple(Access.NONE, true, "Open app settings" to "app"),
+            Triple(Access.APPROXIMATE, false, "Allow precise location" to "ask"),
+            Triple(Access.APPROXIMATE, true, "Open app settings" to "app"),
+        ).let { cases ->
+            val case = androidx.compose.runtime.mutableIntStateOf(0)
+            compose.setContent {
+                val (access, isBlocked) = cases[case.intValue]
+                EpiHealthTheme {
+                    EpiHealthScreen(
+                        ScreenState(known().reportAt(0), "Ahmedabad", access, false, isBlocked),
+                        actions,
+                    )
+                }
+            }
+            cases.forEachIndexed { index, (_, _, wanted) ->
+                case.intValue = index
+                compose.waitForIdle()
+                scrollTo(wanted.first)
+                compose.onNodeWithText(wanted.first).assertHeightIsAtLeast(48.dp).performClick()
+                assertEquals(wanted.second, used.last())
+            }
+            assertEquals(cases.size, used.size)
+        }
+    }
+
+    @Test
+    fun `location off opens the phone's settings`() {
+        show(known(where = Whereabouts.SwitchedOff).reportAt(0))
+        scrollTo("Open location settings")
+        compose.onNodeWithText("Open location settings").performClick()
+        assertEquals(listOf("location"), used)
+    }
+
+    @Test
+    fun `advice opens its official page only when tapped`() {
+        show(known(conditions = Answers.CALM).reportAt(0))
+        scrollTo("Advice from")
+        assertTrue(used.isEmpty())
+        compose.onNodeWithText("Advice from", substring = true).performClick()
+        assertEquals(listOf("https://example.org/a"), used)
+    }
+
+    @Test
+    fun `advice without a source is not shown`() {
+        val zones = Answers.ZONES.replace("https://example.org/a", "javascript:alert(1)")
+        show(known(zones = zones, conditions = Answers.CALM).reportAt(0))
+        sees("No advice is shown, because its official source is missing.")
+        compose.onAllNodesWithText("Drink water.").assertCountEquals(0)
+    }
+
+    @Test
+    fun `HTML and an unknown hazard are plain text`() {
+        val title = "<b>Hot</b><img src=x onerror=alert(1)>"
+        val zones = Answers.ZONES.replace("Hot market", title).replace("\"heat\"", "\"flood\"")
+        show(known(zones = zones).reportAt(0))
+        sees(title)
+        sees("flood")
+    }
+
+    @Test
+    fun `very large text, a small screen, right to left and long words still fit`() {
+        val long = "x".repeat(300)
+        val zones =
+            Answers.ZONES
+                .replace(
+                    "Hot market",
+                    long,
+                ).replace("Dr Test", "\u0627\u0644\u062F\u0643\u062A\u0648\u0631")
+        show(known(zones = zones).reportAt(0), Access.NONE, fontScale = 2f, direction = LayoutDirection.Rtl)
+        sees("Danger here")
+        scrollTo("Use my location")
+        compose.onNodeWithText("Use my location").performClick()
+        assertEquals(listOf("ask"), used)
+        sees("x".repeat(200) + "\u2026")
+        sees("Health experts have not reviewed")
+    }
+
+    @Test(timeout = 60_000)
+    fun `five hundred zones with the same id`() {
+        val many = List(500) { Answers.ZONE.replace("Hot market", "Zone number $it.") }.joinToString(",")
+        show(known(zones = Answers.ZONES.replace(Answers.ZONE, many)).reportAt(0))
+        sees("Zone number 499.")
+    }
+
+    /** WCAG asks for 4.5 to 1 for normal text. */
+    @Test
+    fun `colours are readable`() {
+        fun contrast(
+            a: Color,
+            b: Color,
+        ) = (maxOf(a.luminance(), b.luminance()) + 0.05) / (minOf(a.luminance(), b.luminance()) + 0.05)
+        listOf(LIGHT, DARK).flatMap { listOf(it.danger, it.caution, it.calm, it.unknown) }.forEach {
+            assertTrue("$it", contrast(it.back, it.text) >= 4.5)
+        }
+    }
+}

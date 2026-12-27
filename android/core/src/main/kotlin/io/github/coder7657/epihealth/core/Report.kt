@@ -21,6 +21,15 @@ class Fix private constructor(
     val takenAt: Long,
     val isTest: Boolean,
 ) {
+    /**
+     * A newer location wins, unless it is much rougher than the last one could have become since:
+     * a person can move about 30 metres a second.
+     */
+    fun replaces(last: Fix): Boolean {
+        val seconds = (takenAt - last.takenAt) / 1000.0
+        return seconds >= 0 && place.reachMetres <= last.place.reachMetres + 30 * seconds
+    }
+
     companion object {
         /** Null when the numbers can't be right, so that a broken location is never used. */
         fun of(
@@ -134,7 +143,9 @@ class Report(
 data class Known(
     val city: Loading<City> = Loading(),
     val zones: Loading<ZoneList> = Loading(),
-    val conditions: Loading<Conditions> = Loading(),
+    val lastConditions: Loading<Conditions> = Loading(),
+    /** The area that [lastConditions] was asked for. */
+    val conditionsArea: Area? = null,
     val where: Whereabouts = Whereabouts.NotAsked,
 ) {
     /** The place the weather is asked for: the person's own rounded area, or else the middle of the city. */
@@ -144,7 +155,11 @@ data class Known(
         return Area.of(own ?: city.center)
     }
 
-    fun report(now: Long): Report {
+    /** Weather of an area the person has left must never count, not even for a moment. */
+    private val conditions get() = if (conditionsArea == weatherPlace()) lastConditions else Loading()
+
+    fun reportAt(now: Long): Report {
+        val conditions = conditions
         val fix = (where as? Whereabouts.Found)?.fix
         val fixIsOld = fix != null && now - fix.takenAt !in 0..TRUST_FIX_MS
         val serverNow = zones.last?.let { it.value.serverNow.plusMillis(now - it.at) }

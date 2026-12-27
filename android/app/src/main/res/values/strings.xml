@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">EpiHealth</string>
+    <string name="prototype_note">Student prototype. Health experts have not reviewed this advice yet. It is general information, not medical advice for you.</string>
+
+    <!-- The main status -->
+    <string name="heading_danger">Danger here</string>
+    <string name="heading_caution">Take care here</string>
+    <string name="heading_maybe_danger">You may be in a danger zone</string>
+    <string name="heading_maybe_caution">You may be in a warning zone</string>
+    <string name="heading_nothing_found">No warnings right now</string>
+    <string name="heading_cant_check">We can\'t check everything right now</string>
+    <string name="heading_checking">Checking\u2026</string>
+    <string name="heading_ask_location">Check where you are</string>
+    <!-- %1$s is the name of a city -->
+    <string name="heading_not_covered">We don\'t cover this place yet, only %1$s</string>
+
+    <!-- Why the app can't say that there are no warnings -->
+    <string name="gap_location_not_allowed">The app is not allowed to use your location.</string>
+    <string name="gap_location_off">Location is switched off on this phone.</string>
+    <string name="gap_location_not_found">Your phone can\'t find its location.</string>
+    <string name="gap_location_old">Your location is old. You may have moved.</string>
+    <string name="gap_location_test">Your location comes from a test app and may not be real.</string>
+    <string name="gap_city_not_loaded">The covered area could not be loaded.</string>
+    <string name="gap_zones_not_loaded">Official danger zones could not be loaded.</string>
+    <string name="gap_zones_old">The danger zones may be out of date.</string>
+    <string name="gap_conditions_not_loaded">Weather and air data could not be loaded.</string>
+    <string name="gap_conditions_old">Weather and air data could not be updated.</string>
+    <string name="gap_weather_missing">Weather data is missing.</string>
+    <string name="gap_weather_old">Weather data is old.</string>
+    <string name="gap_weather_incomplete">Weather data is not complete or not up to date.</string>
+    <string name="gap_air_missing">Air data is missing.</string>
+    <string name="gap_air_old">Air data is old.</string>
+    <string name="gap_air_incomplete">Air data is not complete or not up to date.</string>
+    <string name="gap_server_unsure">The server could not check everything.</string>
+
+    <!-- Location -->
+    <string name="use_location">Use my location</string>
+    <string name="allow_precise">Allow precise location</string>
+    <string name="open_app_settings">Open app settings</string>
+    <string name="open_location_settings">Open location settings</string>
+    <string name="privacy_note">Your exact location stays on this phone. Only a rough area, about 11 km wide, is sent to get the weather.</string>
+    <string name="approximate_note">You allowed only an approximate location, so the app often can\'t tell if you are inside a zone.</string>
+    <!-- %1$s is a distance, like 20 m -->
+    <string name="accuracy">Your location is exact to about %1$s.</string>
+    <!-- %1$s is a number -->
+    <string name="metres">%1$s m</string>
+    <string name="kilometres">%1$s km</string>
+
+    <!-- Zones and warnings -->
+    <string name="severity_danger">Danger</string>
+    <string name="severity_caution">Take care</string>
+    <string name="hazard_heat">Heat</string>
+    <string name="hazard_air">Air pollution</string>
+    <string name="hazard_uv">Strong sun</string>
+    <string name="hazard_mosquito">Mosquito disease</string>
+    <!-- For example "Danger: Heat" -->
+    <string name="severity_and_hazard">%1$s: %2$s</string>
+    <string name="zone_maybe">You may be inside this zone, because your location is not exact.</string>
+    <string name="zone_maybe_moved">You were in or near this zone, but your location is old.</string>
+    <!-- %1$s is a person, %2$s a date and time -->
+    <string name="zone_set_by_until">Set by %1$s, until %2$s</string>
+    <string name="zone_until">Until %1$s</string>
+    <string name="zone_starts">Starts %1$s, until %2$s</string>
+    <!-- %1$s is a distance, like 1.2 km -->
+    <string name="zone_outside">You are outside, about %1$s from its edge.</string>
+    <string name="zone_not_checked">Not checked: your location is not known.</string>
+    <string name="other_zones">Other open zones</string>
+    <string name="later_zones">Zones that start later</string>
+    <!-- %1$s is the name of an official source -->
+    <string name="advice_from">Advice from %1$s</string>
+    <!-- %1$s is a date -->
+    <string name="advice_checked">Checked %1$s</string>
+    <string name="advice_missing">No advice is shown, because its official source is missing.</string>
+    <string name="cant_open_link">No app on this phone can open this link.</string>
+
+    <!-- Weather and air -->
+    <string name="conditions_here">Weather and air in your area</string>
+    <!-- %1$s is the name of a city -->
+    <string name="conditions_city">Weather and air in the middle of %1$s, not where you are</string>
+    <string name="temperature_now">Now</string>
+    <string name="temperature_highest">Highest today</string>
+    <string name="uv_index">UV index</string>
+    <!-- %1$s is a temperature -->
+    <string name="celsius">%1$s °C</string>
+    <string name="not_known">Not known</string>
+    <string name="air_index">Air index</string>
+    <!-- For example "120, Moderate" -->
+    <string name="air_index_value">%1$s, %2$s</string>
+    <string name="air_no_index">No overall index</string>
+    <string name="air_estimate">Model estimate, not an official CPCB reading.</string>
+    <!-- %1$s is a date and time, %2$s the name of a source -->
+    <string name="data_from">Data for %1$s, from %2$s</string>
+    <string name="data_source">From %1$s</string>
+    <string name="old_data">Old data.</string>
+</resources>

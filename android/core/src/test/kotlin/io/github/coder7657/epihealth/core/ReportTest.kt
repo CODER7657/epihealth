@@ -31,8 +31,11 @@ class ReportTest {
     private fun conditions(value: Conditions = CALM) = Loading(Loaded(value, start))
 
     /** All fresh, and the person is outside every zone. */
-    private val calm = Known(Loading(Loaded(CITY_READ, start)), zones(), conditions(), found())
+    private val calm = Known(Loading(Loaded(CITY_READ, start)), zones(), conditions(), where = found())
     private val inside = found(lon = 72.5625)
+
+    /** The weather was asked for the right area. */
+    private fun Known.report(now: Long) = copy(conditionsArea = weatherPlace()).reportAt(now)
 
     private fun Known.heading(after: Long = 0) = report(start + after).heading
 
@@ -91,7 +94,7 @@ class ReportTest {
             cities
                 .flatMap { city ->
                     zoneLists.flatMap { zones ->
-                        answers.flatMap { answer -> places.map { Known(city, zones, answer, it) } }
+                        answers.flatMap { answer -> places.map { Known(city, zones, answer, where = it) } }
                     }
                 }.filter { it.heading() == Heading.NOTHING_FOUND }
         assertEquals("only the mix of the first of each", 1, safe.size)
@@ -145,7 +148,7 @@ class ReportTest {
                 Loading<City>().failed(),
                 zones(zone()).failed(),
                 Loading<Conditions>().failed(),
-                found(lon = 72.5625, isTest = true),
+                where = found(lon = 72.5625, isTest = true),
             )
         val report = worst.report(start + 10 * minute)
         assertEquals("the location is old, so not sure", Heading.MAYBE_DANGER, report.heading)
@@ -170,7 +173,7 @@ class ReportTest {
                 weather = WEATHER.copy(complete = false),
                 warnings = listOf(warning(Severity.DANGER)),
             )
-        assertEquals(Heading.DANGER, calm.copy(conditions = conditions(partial).failed()).heading())
+        assertEquals(Heading.DANGER, calm.copy(lastConditions = conditions(partial).failed()).heading())
     }
 
     @Test
@@ -215,7 +218,7 @@ class ReportTest {
             Whereabouts.NotFound to Gap.LOCATION_NOT_FOUND,
         ).forEach { (where, gap) ->
             val hot = CALM.copy(nothingFound = false, warnings = listOf(warning(Severity.DANGER)))
-            val report = calm.copy(zones = zones(zone()), conditions = conditions(hot), where = where).report(start)
+            val report = calm.copy(zones = zones(zone()), lastConditions = conditions(hot), where = where).report(start)
             assertEquals(Heading.CANT_CHECK, report.heading)
             assertEquals(listOf(gap), report.gaps)
             assertNull(report.others.single().position)
@@ -235,9 +238,35 @@ class ReportTest {
 
     @Test
     fun `says so when the server is unsure without a reason`() {
-        val known = calm.copy(conditions = conditions(CALM.copy(nothingFound = false)))
+        val known = calm.copy(lastConditions = conditions(CALM.copy(nothingFound = false)))
         assertEquals(listOf(Gap.SERVER_UNSURE), known.gaps())
         assertEquals(Heading.CANT_CHECK, known.heading())
+    }
+
+    @Test
+    fun `weather of an area the person left never counts`() {
+        val hot = CALM.copy(nothingFound = false, warnings = listOf(warning(Severity.DANGER)))
+        val left = calm.copy(conditionsArea = Area(230, 727))
+        assertEquals(Heading.CHECKING, left.reportAt(start).heading)
+        assertNull(left.reportAt(start).conditions)
+        assertEquals(Heading.CHECKING, left.copy(lastConditions = conditions(hot)).reportAt(start).heading)
+        assertEquals(Heading.NOTHING_FOUND, left.copy(conditionsArea = Area(231, 727)).reportAt(start).heading)
+    }
+
+    @Test
+    fun `a rough location replaces an exact one only after a while`() {
+        val exact = found(accuracy = 5.0).fix
+
+        fun next(
+            accuracy: Double,
+            seconds: Int,
+        ) = found(accuracy = accuracy, at = start + seconds * 1000).fix.replaces(exact)
+        assertTrue(next(5.0, 0))
+        assertTrue(next(4.0, 1))
+        assertTrue("a little rougher in a moving car", next(20.0, 1))
+        assertFalse(next(1000.0, 5))
+        assertTrue(next(1000.0, 70))
+        assertFalse("older", next(1.0, -1))
     }
 
     @Test

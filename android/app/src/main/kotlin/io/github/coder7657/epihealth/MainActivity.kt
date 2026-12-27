@@ -1,0 +1,79 @@
+package io.github.coder7657.epihealth
+
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.viewModels
+import androidx.compose.runtime.remember
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val model: AppModel by viewModels {
+        viewModelFactory {
+            initializer {
+                AppModel(
+                    Api(BuildConfig.API_URL),
+                    AndroidLocation(applicationContext),
+                    SystemClock::elapsedRealtime,
+                )
+            }
+        }
+    }
+
+    private val askLocation =
+        registerForActivityResult(RequestMultiplePermissions()) { answers ->
+            // After a "no", Android says if it would show its question again.
+            model.onAnswered(
+                isBlocked =
+                    answers[ACCESS_FINE_LOCATION] != true &&
+                        !shouldShowRequestPermissionRationale(
+                            ACCESS_FINE_LOCATION,
+                        ),
+            )
+        }
+
+    private val actions =
+        Actions(
+            askLocation = { askLocation.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)) },
+            openAppSettings = {
+                open(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()),
+                )
+            },
+            openLocationSettings = { open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+            openLink = { open(Intent(Intent.ACTION_VIEW, it.toUri())) },
+        )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.watch() } }
+        setContent {
+            val state = model.state.collectAsStateWithLifecycle(remember { model.stateNow() }).value
+            EpiHealthTheme { EpiHealthScreen(state, actions) }
+        }
+    }
+
+    private fun open(intent: Intent) =
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.cant_open_link, Toast.LENGTH_LONG).show()
+        }
+}
