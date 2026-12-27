@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.Advice
+import io.github.coder7657.epihealth.core.GRAMS_IN_CUBE
 import io.github.coder7657.epihealth.core.LabelAnswer
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Pictures
@@ -102,11 +103,14 @@ private fun LabelAnswer.Sugar.words(hasPicture: Boolean): DayWords {
         }
     // Juice without added sugar still has sugar.
     val of = if (isAdded && grams == 0.0) R.string.of_added_sugar else R.string.of_sugar
+    val sum = number(Math.round(grams * 10) / 10.0)
+    // The amount in a pack is worked out from the numbers on the label. Only that of a serving is what was typed.
     val amount =
-        stringResource(
-            if (isAdded) R.string.grams_added else R.string.grams_total,
-            number(Math.round(grams * 10) / 10.0),
-        )
+        if (isWholePack) {
+            stringResource(if (isAdded) R.string.pack_added else R.string.pack_total, sum, number(GRAMS_IN_CUBE))
+        } else {
+            stringResource(if (isAdded) R.string.serving_added else R.string.serving_total, sum)
+        }
     val lead =
         listOfNotNull(
             amount,

@@ -136,7 +136,9 @@ class SugarTest {
         assertEquals(Page.SUGAR, tools.page)
         assertTrue(
             words(),
-            words().startsWith("This drink. 6½ cubes of sugar. 26.5 g of added sugar. You typed this."),
+            words().startsWith(
+                "This drink. 6½ cubes of sugar. 26.5 g of added sugar in the whole pack. One cube is 4 g.",
+            ),
         )
         compose.onNodeWithText("Back to my day").performClick()
         assertEquals(Page.MAIN, tools.page)
@@ -166,6 +168,19 @@ class SugarTest {
             "One serving. 3 cubes of sugar. 12 g of sugar in total. You typed this. Type the size of the pack to see all of it.",
             words(),
         )
+    }
+
+    @Test
+    fun `the sum for a pack is never called what was typed`() {
+        showResult(sample)
+        for (kind in SugarKind.entries) {
+            compose.runOnIdle {
+                tools.drink.change(sample.copy(kind = kind))
+                tools.drink.confirm()
+            }
+            compose.waitForIdle()
+            assertTrue(words(), "26.5 g of" in words() && "typed" !in words() && "One cube is 4 g." in words())
+        }
     }
 
     @Test

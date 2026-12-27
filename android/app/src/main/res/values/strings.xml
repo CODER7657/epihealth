@@ -270,9 +270,12 @@
     <string name="and_a_half">%1$s½</string>
     <string name="of_sugar">of sugar</string>
     <string name="of_added_sugar">of added sugar</string>
+    <!-- %1$s and %2$s are numbers -->
+    <string name="pack_added">%1$s g of added sugar in the whole pack. One cube is %2$s g.</string>
+    <string name="pack_total">%1$s g of sugar in total in the whole pack. One cube is %2$s g.</string>
     <!-- %1$s is a number -->
-    <string name="grams_added">%1$s g of added sugar. You typed this.</string>
-    <string name="grams_total">%1$s g of sugar in total. You typed this.</string>
+    <string name="serving_added">%1$s g of added sugar. You typed this.</string>
+    <string name="serving_total">%1$s g of sugar in total. You typed this.</string>
     <!-- %1$s is a whole number, for example 7 -->
     <string name="picture_shows">The picture shows %1$s of them.</string>
     <string name="only_serving">Type the size of the pack to see all of it.</string>
