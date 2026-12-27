@@ -2,7 +2,9 @@ package io.github.coder7657.epihealth
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -51,7 +54,11 @@ class ScreenTest {
     val compose = createComposeRule()
 
     private val used = mutableListOf<String>()
-    private val actions = Actions({ used += "ask" }, { used += "app" }, { used += "location" }, { used += it })
+    private val actions =
+        Actions({ used += "ask" }, { used += "app" }, { used += "location" }, { used += it }, {
+            used +=
+                "again"
+        })
 
     private fun known(
         zones: String = Answers.ZONES,
@@ -166,6 +173,35 @@ class ScreenTest {
                 .toSet()
                 .size,
         )
+    }
+
+    @Test
+    fun `says what happens to the location next to the button that asks for it`() {
+        show(known(where = Whereabouts.NotAllowed).reportAt(0), Access.NONE)
+        val order =
+            listOf("Use my location", "Your exact location stays on this phone").map {
+                compose
+                    .onAllNodesWithText(it, substring = true)
+                    .onFirst()
+                    .fetchSemanticsNode()
+                    .positionInRoot.y
+            }
+        assertTrue("$order", order[1] - order[0] in 1f..100f)
+    }
+
+    @Test
+    fun `try again asks once, and rests while it is trying`() {
+        val old = known().reportAt(4 * 60_000L)
+        var isAsking by mutableStateOf(false)
+        compose.setContent {
+            EpiHealthTheme { EpiHealthScreen(ScreenState(old, "Ahmedabad", Access.PRECISE, false, isAsking), actions) }
+        }
+        scrollTo("Try again")
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("again"), used)
+        isAsking = true
+        compose.onNodeWithText("Trying", substring = true).assertIsNotEnabled().performClick()
+        assertEquals(listOf("again"), used)
     }
 
     @Test

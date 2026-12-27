@@ -138,13 +138,7 @@ private fun PositionDrawing(position: Position) {
         val radius = size.width * 0.32f
         val middle = Offset(size.width * 0.38f, size.height * 0.5f)
         val dashes =
-            if (position ==
-                Position.MAYBE
-            ) {
-                PathEffect.dashPathEffect(floatArrayOf(line * 1.6f, line * 1.4f))
-            } else {
-                null
-            }
+            PathEffect.dashPathEffect(floatArrayOf(line * 1.6f, line * 1.4f)).takeIf { position == Position.MAYBE }
         val dot =
             when (position) {
                 Position.INSIDE -> middle

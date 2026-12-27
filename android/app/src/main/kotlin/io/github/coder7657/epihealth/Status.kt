@@ -184,6 +184,7 @@ private fun NextStep(
 
         else -> {
             BigButton(R.string.use_location, actions.askLocation)
+            Text(stringResource(R.string.privacy_note), style = MaterialTheme.typography.bodyMedium)
         }
     }
     if (gaps.any { it in CAN_TRY_AGAIN }) {
