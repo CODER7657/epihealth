@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.Area
 import io.github.coder7657.epihealth.core.Fix
 import io.github.coder7657.epihealth.core.Heading
 import kotlinx.coroutines.CoroutineScope
@@ -42,9 +43,29 @@ class PrivacyTest {
                     return MockResponse(
                         body =
                             when (path) {
-                                "/api/city" -> Answers.CITY
-                                "/api/zones" -> Answers.ZONES
-                                else -> Answers.CONDITIONS
+                                "/api/city" -> {
+                                    Answers.CITY
+                                }
+
+                                "/api/zones" -> {
+                                    Answers.ZONES
+                                }
+
+                                else -> {
+                                    Answers.about(
+                                        Area(
+                                            if ("lat=23.1" in
+                                                request.target
+                                            ) {
+                                                231
+                                            } else {
+                                                230
+                                            },
+                                            726,
+                                        ),
+                                        Answers.CONDITIONS,
+                                    )
+                                }
                             },
                     )
                 }

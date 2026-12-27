@@ -115,9 +115,10 @@ class AndroidLocationTest {
     }
 
     @Test
-    fun `a time in the future counts as now`() {
-        val fix = at(23.0, ageMs = -3_600_000).toFix()!!
-        assertTrue(fix.takenAt <= SystemClock.elapsedRealtime())
+    fun `refuses a time in the future, which would make an old place look new`() {
+        assertNull(at(23.0, ageMs = -3_600_000).toFix())
+        assertNull(at(23.0, ageMs = -1_100).toFix())
+        assertEquals(SystemClock.elapsedRealtime(), at(23.0, ageMs = -500).toFix()!!.takenAt)
     }
 
     @Test

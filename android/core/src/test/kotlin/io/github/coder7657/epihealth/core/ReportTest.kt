@@ -263,9 +263,12 @@ class ReportTest {
         ) = found(accuracy = accuracy, at = start + seconds * 1000).fix.replaces(exact)
         assertTrue(next(5.0, 0))
         assertTrue(next(4.0, 1))
-        assertTrue("a little rougher in a moving car", next(20.0, 1))
+        assertTrue("a little rougher, but it can't say less", next(19.0, 1))
         assertFalse(next(1000.0, 5))
         assertTrue(next(1000.0, 70))
+        // Only the circle of the newer one reaches a zone 25 m away, so it says more.
+        val moved = found(lon = 72.6875 + 0.00025, accuracy = 25.0, at = start + 1000).fix
+        assertTrue("may be somewhere the last one ruled out", moved.replaces(exact))
         assertFalse("older", next(1.0, -1))
     }
 
@@ -308,6 +311,82 @@ class ReportTest {
         assertEquals("23.1", round(23.05))
         assertEquals("-23.0", round(-23.05))
         repeat(100_000) { step -> assertTrue(Regex("-?\\d{1,2}\\.\\d").matches(round(-90 + step * 0.0018))) }
+    }
+
+    @Test
+    fun `an answer that took long still starts a zone in time, and ends it late`() {
+        // Asked at start - 20 s, and here at start. The server's time in it can be from anywhere in between.
+        fun slow(zone: Zone) =
+            calm.copy(
+                zones = Loading(Loaded(ZoneList(NOW, listOf(zone)), askedAt = start - 20_000, at = start)),
+                where = inside,
+            )
+        val soon = slow(zone(startsAt = NOW.plusSeconds(15)))
+        assertEquals("may have started", Heading.DANGER, soon.heading())
+        assertEquals(1, slow(zone(startsAt = NOW.plusSeconds(21))).report(start).later.size)
+        val ending = slow(zone(expiresAt = NOW.plusSeconds(10)))
+        assertEquals("may not have ended", Heading.DANGER, ending.heading(9_999))
+        assertEquals(Heading.NOTHING_FOUND, ending.heading(10_000))
+        assertFalse(Gap.ZONES_OLD in soon.gaps(TRUST_ZONES_MS - 20_000))
+        assertTrue(Gap.ZONES_OLD in soon.gaps(TRUST_ZONES_MS - 19_999))
+    }
+
+    @Test
+    fun `yesterday's forecast is old after midnight in the city`() {
+        val late = java.time.Instant.parse("2026-05-10T18:29:00Z") // 23:59 in Ahmedabad
+        val fresh = CALM.copy(weather = WEATHER.copy(observedAt = late), air = AIR.copy(observedAt = late))
+        val known =
+            calm.copy(
+                zones = Loading(Loaded(ZoneList(late, listOf()), start)),
+                lastConditions = conditions(fresh),
+            )
+        assertEquals(Heading.NOTHING_FOUND, known.heading(59_999))
+        assertEquals(listOf(Gap.CONDITIONS_OLD), known.gaps(60_000))
+        assertEquals(Heading.CANT_CHECK, known.heading(60_000))
+    }
+
+    @Test
+    fun `data from the future is not trusted`() {
+        fun heading(minutes: Long) =
+            NOW.plusSeconds(minutes * 60).let {
+                val ahead = CALM.copy(weather = WEATHER.copy(observedAt = it))
+                val airAhead = CALM.copy(air = AIR.copy(observedAt = it))
+                listOf(ahead, airAhead).map { data -> calm.copy(lastConditions = conditions(data)).heading() }
+            }
+        assertEquals(listOf(Heading.NOTHING_FOUND, Heading.NOTHING_FOUND), heading(20))
+        assertEquals(listOf(Heading.CANT_CHECK, Heading.CANT_CHECK), heading(31))
+    }
+
+    @Test
+    fun `a test location never says outside`() {
+        val report = calm.copy(zones = zones(zone()), where = found(isTest = true)).report(start)
+        assertNull(report.others.single().position)
+        assertEquals(Heading.CANT_CHECK, report.heading)
+    }
+
+    @Test
+    fun `a warning goes only when complete data doesn't have it`() {
+        val bad = CALM.copy(nothingFound = false, warnings = listOf(warning(Severity.DANGER, "air")))
+        val before = Loaded(bad, start)
+        val noAir = CALM.copy(nothingFound = false, air = AIR.copy(available = false, complete = false))
+        val kept = noAir.keeping(before, start + minute)
+        assertEquals(start, kept.warnings.single().keptFrom)
+        assertEquals(Heading.DANGER, calm.copy(lastConditions = conditions(kept)).heading())
+
+        val again = noAir.keeping(Loaded(kept, start + minute), start + 2 * minute)
+        assertEquals("keeps its first time", start, again.warnings.single().keptFrom)
+        assertEquals(1, noAir.keeping(Loaded(again, start), start + 180 * minute).warnings.size)
+        assertEquals(0, noAir.keeping(Loaded(again, start), start + 180 * minute + 1).warnings.size)
+
+        assertEquals("air is complete again", 0, CALM.keeping(before, start + minute).warnings.size)
+        val noWeather = CALM.copy(weather = WEATHER.copy(complete = false))
+        assertEquals("the weather says nothing about the air", 0, noWeather.keeping(before, start).warnings.size)
+        val milder = noAir.copy(warnings = listOf(warning(Severity.CAUTION, "air")))
+        assertEquals(listOf(Severity.CAUTION), milder.keeping(before, start).warnings.map { it.severity })
+        val heat = Loaded(CALM.copy(warnings = listOf(warning(Severity.CAUTION))), start)
+        assertEquals(1, noWeather.keeping(heat, start).warnings.size)
+        assertEquals(0, noAir.keeping(heat, start).warnings.size)
+        assertEquals(0, noAir.keeping(null, start).warnings.size)
     }
 
     @Test

@@ -76,12 +76,11 @@ class AndroidLocation(
     }
 }
 
-internal fun Location.toFix(): Fix? =
-    Fix.of(
-        lat = latitude,
-        lon = longitude,
-        accuracy = if (hasAccuracy()) accuracy.toDouble() else null,
-        // A time in the future can't be right, and would stay "new" for too long.
-        takenAt = minOf(elapsedRealtimeNanos / 1_000_000, SystemClock.elapsedRealtime()),
-        isTest = LocationCompat.isMock(this),
-    )
+internal fun Location.toFix(): Fix? {
+    val now = SystemClock.elapsedRealtime()
+    val takenAt = elapsedRealtimeNanos / 1_000_000
+    // A time in the future can't be right, and would make an old place look new.
+    if (takenAt > now + 1_000) return null
+    val accuracy = if (hasAccuracy()) accuracy.toDouble() else null
+    return Fix.of(latitude, longitude, accuracy, minOf(takenAt, now), LocationCompat.isMock(this))
+}

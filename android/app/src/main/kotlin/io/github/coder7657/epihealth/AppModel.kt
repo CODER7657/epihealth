@@ -3,6 +3,7 @@ package io.github.coder7657.epihealth
 import androidx.lifecycle.ViewModel
 import io.github.coder7657.epihealth.core.Area
 import io.github.coder7657.epihealth.core.Known
+import io.github.coder7657.epihealth.core.Loaded
 import io.github.coder7657.epihealth.core.Loading
 import io.github.coder7657.epihealth.core.Report
 import io.github.coder7657.epihealth.core.TRUST_FIX_MS
@@ -44,7 +45,7 @@ class AppModel(
         val isBlocked: Boolean = false,
     )
 
-    /** Changes with every answer and location, and every few seconds because time itself changes the report. */
+    /** Changes with every answer and location, and every second because time itself changes the report. */
     val state: Flow<ScreenState> =
         combine(known, permission, every(TICK_MS)) { known, permission, _ -> stateOf(known, permission) }
 
@@ -84,7 +85,7 @@ class AppModel(
 
     private suspend fun loadCity() {
         while (known.value.city.last == null) {
-            val answer = server.city()
+            val answer = ask { server.city() }
             known.update { it.copy(city = it.city.after(answer)) }
             if (answer == null) delay(ZONES_EVERY_MS)
         }
@@ -92,7 +93,7 @@ class AppModel(
 
     private suspend fun loadZones() {
         while (true) {
-            val answer = server.zones()
+            val answer = ask { server.zones() }
             known.update { it.copy(zones = it.zones.after(answer)) }
             delay(ZONES_EVERY_MS)
         }
@@ -109,9 +110,15 @@ class AppModel(
             }
         }
         while (true) {
-            val answer = server.conditions(area)
-            known.update { it.copy(lastConditions = it.lastConditions.after(answer)) }
-            val isComplete = answer != null && answer.weather.complete && answer.air.complete
+            val answer = ask { server.conditions(area) }
+            known.update {
+                val merged =
+                    answer?.let { new ->
+                        Loaded(new.value.keeping(it.lastConditions.last, clock()), new.askedAt, new.at)
+                    }
+                it.copy(lastConditions = it.lastConditions.after(merged))
+            }
+            val isComplete = answer != null && answer.value.weather.complete && answer.value.air.complete
             delay(if (isComplete) WEATHER_EVERY_MS else WEATHER_RETRY_MS)
         }
     }
@@ -148,7 +155,12 @@ class AppModel(
 
     private fun moveTo(where: Whereabouts) = known.update { it.copy(where = where) }
 
-    private fun <T : Any> Loading<T>.after(answer: T?) = if (answer == null) failed() else got(answer, clock())
+    private suspend fun <T : Any> ask(call: suspend () -> T?): Loaded<T>? {
+        val askedAt = clock()
+        return call()?.let { Loaded(it, askedAt, clock()) }
+    }
+
+    private fun <T : Any> Loading<T>.after(answer: Loaded<T>?) = if (answer == null) failed() else Loading(answer)
 
     private fun every(millis: Long) =
         flow {
@@ -159,7 +171,7 @@ class AppModel(
         }
 
     companion object {
-        const val TICK_MS = 5_000L
+        const val TICK_MS = 1_000L
         const val PHONE_MS = 2_000L
         const val ZONES_EVERY_MS = 60_000L
         const val WEATHER_EVERY_MS = 10 * 60_000L

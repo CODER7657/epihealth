@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
 }
@@ -20,5 +22,6 @@ dependencies {
 }
 
 tasks.test {
+    timeout = Duration.ofMinutes(5) // a test that hangs fails
     inputs.file("../../web/src/zone-check-cases.json")
 }

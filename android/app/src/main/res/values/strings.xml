@@ -15,6 +15,8 @@
     <!-- %1$s is the name of a city -->
     <string name="heading_not_covered">We don\'t cover this place yet, only %1$s</string>
 
+    <string name="show_status">Go to the top</string>
+
     <!-- Why the app can't say that there are no warnings -->
     <string name="gap_location_not_allowed">The app is not allowed to use your location.</string>
     <string name="gap_location_off">Location is switched off on this phone.</string>
@@ -36,6 +38,7 @@
 
     <!-- Location -->
     <string name="use_location">Use my location</string>
+    <string name="ask_again">Ask me again</string>
     <string name="allow_precise">Allow precise location</string>
     <string name="open_app_settings">Open app settings</string>
     <string name="open_location_settings">Open location settings</string>
@@ -57,14 +60,14 @@
     <!-- For example "Danger: Heat" -->
     <string name="severity_and_hazard">%1$s: %2$s</string>
     <string name="zone_maybe">You may be inside this zone, because your location is not exact.</string>
-    <string name="zone_maybe_moved">You were in or near this zone, but your location is old.</string>
+    <string name="zone_maybe_unsure">You may be inside this zone, but your location is old or may not be real.</string>
     <!-- %1$s is a person, %2$s a date and time -->
     <string name="zone_set_by_until">Set by %1$s, until %2$s</string>
     <string name="zone_until">Until %1$s</string>
     <string name="zone_starts">Starts %1$s, until %2$s</string>
     <!-- %1$s is a distance, like 1.2 km -->
     <string name="zone_outside">You are outside, about %1$s from its edge.</string>
-    <string name="zone_not_checked">Not checked: your location is not known.</string>
+    <string name="zone_not_checked">Not checked, because we don\'t know exactly where you are.</string>
     <string name="other_zones">Other open zones</string>
     <string name="later_zones">Zones that start later</string>
     <!-- %1$s is the name of an official source -->
@@ -73,6 +76,8 @@
     <string name="advice_checked">Checked %1$s</string>
     <string name="advice_missing">No advice is shown, because its official source is missing.</string>
     <string name="cant_open_link">No app on this phone can open this link.</string>
+
+    <string name="kept_warning">From earlier data. The newest data is not complete, so this may be over.</string>
 
     <!-- Weather and air -->
     <string name="conditions_here">Weather and air in your area</string>

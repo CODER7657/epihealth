@@ -24,6 +24,9 @@ object AnswerReader {
     private const val MAX_TITLE = 200
     private const val MAX_TEXT = 2_000
     private const val MAX_DEPTH = 50
+
+    /** The server's limit of 500 zones with 500 points each needs about 770,000. */
+    private const val MAX_PARTS = 1_000_000
     private val NUMBER = Regex("-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?")
     private val WEB_LINK = Regex("(https?)(://[^/\\s]\\S*)", RegexOption.IGNORE_CASE)
 
@@ -47,8 +50,16 @@ object AnswerReader {
         )
     }
 
-    fun conditions(text: String): Conditions {
+    /** Only an answer for the [area] that was asked for. */
+    fun conditions(
+        text: String,
+        area: Area,
+    ): Conditions {
         val root = parse(text)
+        val about = root.need("area").asObject("area")
+        if (about.need("lat").asNumber("lat") != area.lat || about.need("lon").asNumber("lon") != area.lon) {
+            throw BadAnswer("the weather is for another area")
+        }
         val status = root.string("status")
         return Conditions(
             nothingFound = status == "none",
@@ -63,6 +74,10 @@ object AnswerReader {
         if (shape.string("type") != "Polygon") throw BadAnswer("the shape is not a polygon")
         val rings = shape.need("coordinates").asArray("coordinates").map { ring(it.asArray("ring")) }
         if (rings.isEmpty()) throw BadAnswer("the shape has no outline")
+        // The same outline twice would cancel out, and turn the inside into "outside".
+        val outlines = rings.map { ring -> (0 until ring.size / 2).map { ring[it * 2] to ring[it * 2 + 1] }.toSet() }
+        if (outlines.toSet().size < rings.size) throw BadAnswer("the shape has the same outline twice")
+        if (outlines.any { it.size < 3 }) throw BadAnswer("an outline has no inside")
         val about = raw.need("properties").asObject("properties")
         val zone =
             Zone(
@@ -99,34 +114,45 @@ object AnswerReader {
         return points
     }
 
-    private fun weather(raw: JsonObject) =
-        Weather(
-            available = raw.flag("available"),
-            complete = raw.flag("complete"),
-            stale = raw.flag("stale"),
-            temperatureC = raw.numberOrNull("temperature_c"),
-            maxTodayC = raw.numberOrNull("max_today_c"),
-            uvIndex = raw.numberOrNull("uv_index"),
-            observedAt = raw.timeOrNull("observed_at"),
-            source = dataSource(raw),
-        )
+    private fun weather(raw: JsonObject): Weather {
+        val weather =
+            Weather(
+                available = raw.flag("available"),
+                complete = raw.flag("complete"),
+                stale = raw.flag("stale"),
+                temperatureC = raw.numberOrNull("temperature_c"),
+                maxTodayC = raw.numberOrNull("max_today_c"),
+                uvIndex = raw.numberOrNull("uv_index"),
+                observedAt = raw.timeOrNull("observed_at"),
+                source = dataSource(raw),
+            )
+        val values = listOf(weather.temperatureC, weather.maxTodayC, weather.uvIndex, weather.observedAt)
+        if (weather.complete && null in values) throw BadAnswer("the weather is not as complete as it says")
+        return weather
+    }
 
     private fun air(raw: JsonObject): Air {
         val overall = raw["overall"].takeUnless { it == null || it is JsonNull }?.asObject("overall")
-        return Air(
-            available = raw.flag("available"),
-            complete = raw.flag("complete"),
-            stale = raw.flag("stale"),
-            overall =
-                overall?.let {
-                    val index = it.need("index").asNumber("index")
-                    if (index !in 0.0..100_000.0) throw BadAnswer("the air index is not possible")
-                    AirIndex(index.toInt(), clean(it.string("category"), MAX_TITLE))
-                },
-            note = raw["note"].textOrNull()?.let { clean(it, MAX_TEXT) },
-            observedAt = raw.timeOrNull("observed_at"),
-            source = dataSource(raw),
-        )
+        val pollutants = raw.need("pollutants").asArray("pollutants")
+        val air =
+            Air(
+                available = raw.flag("available"),
+                complete = raw.flag("complete"),
+                stale = raw.flag("stale"),
+                overall =
+                    overall?.let {
+                        val index = it.need("index").asNumber("index")
+                        if (index !in 0.0..100_000.0) throw BadAnswer("the air index is not possible")
+                        AirIndex(index.toInt(), clean(it.string("category"), MAX_TITLE))
+                    },
+                note = raw["note"].textOrNull()?.let { clean(it, MAX_TEXT) },
+                observedAt = raw.timeOrNull("observed_at"),
+                source = dataSource(raw),
+            )
+        if (air.complete && (air.overall == null || air.observedAt == null || pollutants.isEmpty())) {
+            throw BadAnswer("the air data is not as complete as it says")
+        }
+        return air
     }
 
     private fun warning(raw: JsonObject) =
@@ -170,8 +196,8 @@ object AnswerReader {
     }
 
     private fun parse(text: String): JsonObject {
-        // Checked first, because very deep nesting could use up the parser's memory.
-        if (isTooDeep(text)) throw BadAnswer("the answer is nested too deep")
+        // Checked first, because these could use up the phone's memory in the parser.
+        if (isTooBig(text)) throw BadAnswer("the answer has too many parts")
         val root =
             try {
                 Json.parseToJsonElement(text)
@@ -181,17 +207,37 @@ object AnswerReader {
         return root.asObject("answer")
     }
 
-    private fun isTooDeep(text: String): Boolean {
+    private fun isTooBig(text: String): Boolean {
         var depth = 0
+        var parts = 0
         var quoted = false
         var index = 0
         while (index < text.length) {
             when (text[index]) {
-                '\\' -> if (quoted) index++
-                '"' -> quoted = !quoted
-                '[', '{' -> if (!quoted && ++depth > MAX_DEPTH) return true
-                ']', '}' -> if (!quoted) depth--
+                '\\' -> {
+                    if (quoted) index++
+                }
+
+                '"' -> {
+                    quoted = !quoted
+                }
+
+                ',' -> {
+                    if (!quoted) parts++
+                }
+
+                '[', '{' -> {
+                    if (!quoted) {
+                        parts++
+                        depth++
+                    }
+                }
+
+                ']', '}' -> {
+                    if (!quoted) depth--
+                }
             }
+            if (depth > MAX_DEPTH || parts > MAX_PARTS) return true
             index++
         }
         return false

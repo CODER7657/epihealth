@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -97,4 +99,8 @@ dependencies {
     testImplementation(libs.compose.ui.test)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.mockwebserver)
+}
+
+tasks.withType<Test>().configureEach {
+    timeout = Duration.ofMinutes(10) // a test that hangs fails
 }

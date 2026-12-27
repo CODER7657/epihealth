@@ -2,7 +2,6 @@ package io.github.coder7657.epihealth
 
 import io.github.coder7657.epihealth.core.AnswerReader
 import io.github.coder7657.epihealth.core.Area
-import io.github.coder7657.epihealth.core.BadAnswer
 import io.github.coder7657.epihealth.core.City
 import io.github.coder7657.epihealth.core.Conditions
 import io.github.coder7657.epihealth.core.ZoneList
@@ -46,7 +45,12 @@ class Api(
     override suspend fun zones(): ZoneList? = get("zones", AnswerReader::zones)
 
     override suspend fun conditions(area: Area): Conditions? =
-        get("conditions", AnswerReader::conditions, "lat" to area.lat.toString(), "lon" to area.lon.toString())
+        get(
+            "conditions",
+            { AnswerReader.conditions(it, area) },
+            "lat" to area.lat.toString(),
+            "lon" to area.lon.toString(),
+        )
 
     private suspend fun <T : Any> get(
         path: String,
@@ -92,10 +96,10 @@ class Api(
                 // Never reads an endless answer into memory.
                 if (it.code != 200 || source.request(MAX_BYTES + 1)) null else read(source.readUtf8())
             }
-        } catch (_: IOException) {
-            null
-        } catch (_: BadAnswer) {
-            null
+        } catch (_: Exception) {
+            null // whatever went wrong, there is no answer to trust
+        } catch (_: OutOfMemoryError) {
+            null // an old phone and a huge list: better "can't check" than a crash
         }
 
     companion object {

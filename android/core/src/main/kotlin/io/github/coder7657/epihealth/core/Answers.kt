@@ -41,10 +41,17 @@ class Zone(
     val expiresAt: Instant,
     val advice: Advice?,
 ) {
-    fun isActive(now: Instant) = startsAt <= now && now < expiresAt
+    /** Active for as long as the server's time, which is known only roughly, could be inside its start and end. */
+    fun isActive(time: ServerTime) = startsAt <= time.latest && time.earliest < expiresAt
 
-    fun isLater(now: Instant) = now < startsAt
+    fun isLater(time: ServerTime) = time.latest < startsAt
 }
+
+/** An answer is on its way for a while, so the server's time now lies between these two. */
+class ServerTime(
+    val earliest: Instant,
+    val latest: Instant,
+)
 
 class ZoneList(
     val serverNow: Instant,
@@ -82,6 +89,8 @@ data class Warning(
     val severity: Severity,
     val title: String,
     val advice: Advice?,
+    /** Set for a warning from an earlier answer: when it was asked for, on the phone's steady clock. */
+    val keptFrom: Long? = null,
 )
 
 data class Conditions(
@@ -90,4 +99,27 @@ data class Conditions(
     val weather: Weather,
     val air: Air,
     val warnings: List<Warning>,
-)
+) {
+    /**
+     * A warning goes only when newer, complete data doesn't have it any more. Data that is missing now
+     * can't show that a danger is over, so the [last] answer's warning stays, for three hours at most.
+     */
+    fun keeping(
+        last: Loaded<Conditions>?,
+        now: Long,
+    ): Conditions {
+        val kept =
+            last?.value?.warnings.orEmpty().mapNotNull { old ->
+                val from = old.keptFrom ?: last!!.askedAt
+                val isComplete = if (old.hazard == "air") air.complete else weather.complete
+                old.copy(keptFrom = from).takeUnless {
+                    isComplete || now - from > KEEP_WARNING_MS || warnings.any { it.hazard == old.hazard }
+                }
+            }
+        return copy(warnings = (warnings + kept).sortedByDescending { it.severity })
+    }
+
+    private companion object {
+        const val KEEP_WARNING_MS = 3 * 3_600_000L
+    }
+}

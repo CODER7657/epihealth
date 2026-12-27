@@ -1,5 +1,6 @@
 package io.github.coder7657.epihealth
 
+import io.github.coder7657.epihealth.core.Area
 import io.github.coder7657.epihealth.core.Fix
 import io.github.coder7657.epihealth.core.Report
 import kotlinx.coroutines.flow.Flow
@@ -26,10 +27,16 @@ object Answers {
         "temperature_c":41.2,"max_today_c":42.0,"uv_index":2.1,"observed_at":"2026-05-10T08:45:00Z","stale":false,
         "source":{"name":"Open-Meteo weather forecast","url":"https://open-meteo.com/"}},
         "air":{"available":true,"complete":true,"overall":{"index":120,"category":"Moderate","dominant":"PM2.5"},
-        "note":"Estimated.","pollutants":[],"observed_at":"2026-05-10T08:00:00Z","stale":false,
+        "note":"Estimated.","pollutants":[{"name":"PM2.5","index":120}],"observed_at":"2026-05-10T08:00:00Z","stale":false,
         "source":{"name":"CAMS model","url":"https://open-meteo.com/en"}},
         "warnings":[{"hazard":"heat","severity":"caution","title":"Hot day","advice":$ADVICE}]}"""
     val CALM = CONDITIONS.replace(Regex("\"warnings\":\\[.*]"), "\"warnings\":[]").replace("\"caution\"", "\"none\"")
+
+    /** The same answer about another area. */
+    fun about(
+        area: Area,
+        text: String = CALM,
+    ) = text.replace("\"lat\":23.0,\"lon\":72.6", "\"lat\":${area.lat},\"lon\":${area.lon}")
 }
 
 /** A phone that tests can move. */

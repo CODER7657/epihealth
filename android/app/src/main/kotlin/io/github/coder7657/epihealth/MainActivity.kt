@@ -13,10 +13,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.viewModels
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
@@ -35,6 +36,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private var state by mutableStateOf<ScreenState?>(null)
 
     private val askLocation =
         registerForActivityResult(RequestMultiplePermissions()) { answers ->
@@ -63,11 +66,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.watch() } }
-        setContent {
-            val state = model.state.collectAsStateWithLifecycle(remember { model.stateNow() }).value
-            EpiHealthTheme { EpiHealthScreen(state, actions) }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { model.state.collect { state = it } }
+                model.watch()
+            }
         }
+        setContent {
+            EpiHealthTheme { state?.let { EpiHealthScreen(it, actions) } }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Before anything is drawn, because the last state on the screen can be hours old.
+        state = model.stateNow()
     }
 
     private fun open(intent: Intent) =

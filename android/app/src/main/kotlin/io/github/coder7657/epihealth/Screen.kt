@@ -2,22 +2,23 @@ package io.github.coder7657.epihealth
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,9 +27,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -36,6 +40,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.Advice
@@ -48,6 +53,7 @@ import io.github.coder7657.epihealth.core.Report
 import io.github.coder7657.epihealth.core.Severity
 import io.github.coder7657.epihealth.core.Source
 import io.github.coder7657.epihealth.core.Zone
+import kotlinx.coroutines.launch
 import java.time.Instant
 
 /** What a button on the screen can start. */
@@ -64,45 +70,33 @@ fun EpiHealthScreen(
     actions: Actions,
 ) {
     val report = state.report
-    val edges = WindowInsets.safeDrawing.asPaddingValues()
-    val direction = LocalLayoutDirection.current
-    Surface(color = MaterialTheme.colorScheme.background) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().testTag("list"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding =
-                PaddingValues(
-                    start = edges.calculateLeftOrRight(direction, isStart = true) + 16.dp,
-                    top = edges.calculateTopPadding() + 16.dp,
-                    end = edges.calculateLeftOrRight(direction, isStart = false) + 16.dp,
-                    bottom = edges.calculateBottomPadding() + 24.dp,
-                ),
-        ) {
-            item(key = "status") { Status(report, state.cityName) }
-            item(key = "location") { LocationPart(state, actions) }
-            itemsIndexed(report.affecting, key = {
-                index,
-                it,
-                ->
-                "in-$index-${it.zone.id}"
-            }) { _, it -> AffectingZone(it, actions) }
-            report.conditions?.let { conditions(it, report.conditionsAreHere, state.cityName, actions) }
-            otherZones(report)
-            item(key = "note") {
-                Wide { Text(stringResource(R.string.prototype_note), style = MaterialTheme.typography.bodySmall) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val isStatusHidden by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Keeps a new danger on the screen, and read aloud, also far down a long list.
+            if (isStatusHidden) SmallStatus(report, state.cityName) { scope.launch { list.scrollToItem(0) } }
+            LazyColumn(
+                Modifier.weight(1f).testTag("list"),
+                list,
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                item(key = "status") { Status(report, state.cityName) }
+                item(key = "location") { LocationPart(state, actions) }
+                itemsIndexed(report.affecting, { index, it -> "in-$index-${it.zone.id}" }) { _, it ->
+                    AffectingZone(it, actions)
+                }
+                report.conditions?.let { conditions(it, report.conditionsAreHere, state.cityName, actions) }
+                otherZones(report)
+                item(key = "note") {
+                    Wide { Text(stringResource(R.string.prototype_note), style = MaterialTheme.typography.bodySmall) }
+                }
             }
         }
     }
-}
-
-private fun PaddingValues.calculateLeftOrRight(
-    direction: androidx.compose.ui.unit.LayoutDirection,
-    isStart: Boolean,
-) = if (isStart == (direction == androidx.compose.ui.unit.LayoutDirection.Ltr)) {
-    calculateLeftPadding(direction)
-} else {
-    calculateRightPadding(direction)
 }
 
 /** Keeps lines readable on wide screens. */
@@ -149,6 +143,23 @@ private fun Heading.face(): Face {
     }
 }
 
+/** The heading with its icon. Read aloud again whenever it changes. */
+@Composable
+private fun HeadingRow(
+    report: Report,
+    cityName: String?,
+    icon: Int,
+    style: TextStyle,
+) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(painterResource(icon), contentDescription = null, Modifier.size(28.dp))
+    Text(
+        stringResource(report.heading.words(), foreign(cityName.orEmpty())),
+        Modifier.semantics { heading() },
+        style = style,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
 @Composable
 private fun Status(
     report: Report,
@@ -161,29 +172,39 @@ private fun Status(
         color = face.paint.back,
         contentColor = face.paint.text,
     ) {
-        // Read aloud again whenever it changes.
-        Column(
-            Modifier
-                .padding(
-                    20.dp,
-                ).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                .testTag("status"),
-            Arrangement.spacedBy(8.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(face.icon), contentDescription = null, Modifier.size(32.dp))
-                Text(
-                    stringResource(report.heading.words(), foreign(cityName.orEmpty())),
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.testTag("status").semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                Arrangement.spacedBy(8.dp),
+            ) {
+                HeadingRow(report, cityName, face.icon, MaterialTheme.typography.headlineSmall)
+                report.gaps.forEach { Text(stringResource(it.words())) }
             }
-            report.gaps.forEach { Text(stringResource(it.words())) }
+            // Not in the part that is read aloud by itself, because it changes every few seconds.
             report.accuracyMetres?.takeUnless { Gap.LOCATION_OLD in report.gaps }?.let {
                 Text(stringResource(R.string.accuracy, distance(it, roundUp = true)))
             }
         }
+    }
+}
+
+@Composable
+private fun SmallStatus(
+    report: Report,
+    cityName: String?,
+    onClick: () -> Unit,
+) {
+    val face = report.heading.face()
+    Surface(Modifier.fillMaxWidth(), color = face.paint.back, contentColor = face.paint.text) {
+        Row(
+            Modifier
+                .testTag("small status")
+                .clickable(onClickLabel = stringResource(R.string.show_status), onClick = onClick)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .heightIn(min = 48.dp)
+                .padding(16.dp, 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { HeadingRow(report, cityName, face.icon, MaterialTheme.typography.titleMedium) }
     }
 }
 
@@ -195,11 +216,27 @@ private fun LocationPart(
     val isOff = Gap.LOCATION_OFF in state.report.gaps
     if (state.access == Access.APPROXIMATE) Text(stringResource(R.string.approximate_note))
     when {
-        isOff -> BigButton(R.string.open_location_settings, actions.openLocationSettings)
-        state.access == Access.PRECISE -> Unit
-        state.isBlocked -> BigButton(R.string.open_app_settings, actions.openAppSettings)
-        state.access == Access.APPROXIMATE -> BigButton(R.string.allow_precise, actions.askLocation)
-        else -> BigButton(R.string.use_location, actions.askLocation)
+        isOff -> {
+            BigButton(R.string.open_location_settings, actions.openLocationSettings)
+        }
+
+        state.access == Access.PRECISE -> {}
+
+        state.isBlocked -> {
+            BigButton(R.string.open_app_settings, actions.openAppSettings)
+            // Android can't tell "never ask again" from a question that was only closed.
+            TextButton(actions.askLocation, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.ask_again))
+            }
+        }
+
+        state.access == Access.APPROXIMATE -> {
+            BigButton(R.string.allow_precise, actions.askLocation)
+        }
+
+        else -> {
+            BigButton(R.string.use_location, actions.askLocation)
+        }
     }
     Text(stringResource(R.string.privacy_note), style = MaterialTheme.typography.bodySmall)
 }
@@ -218,7 +255,7 @@ private fun AffectingZone(
     val zone = checked.zone
     WarningCard(zone.severity, zone.hazard, zone.title, zone.advice, actions) {
         if (checked.position == Position.MAYBE) {
-            Text(stringResource(if (checked.metres == null) R.string.zone_maybe_moved else R.string.zone_maybe))
+            Text(stringResource(if (checked.metres == null) R.string.zone_maybe_unsure else R.string.zone_maybe))
         }
         Text(zone.byAndUntil(), style = MaterialTheme.typography.bodySmall)
     }
@@ -319,7 +356,9 @@ private fun LazyListScope.conditions(
         )
     }
     itemsIndexed(conditions.warnings, key = { index, _ -> "warning-$index" }) { _, it ->
-        WarningCard(it.severity, it.hazard, it.title, it.advice, actions)
+        WarningCard(it.severity, it.hazard, it.title, it.advice, actions) {
+            if (it.keptFrom != null) Text(stringResource(R.string.kept_warning))
+        }
     }
     item(key = "readings") { Readings(conditions, actions) }
 }

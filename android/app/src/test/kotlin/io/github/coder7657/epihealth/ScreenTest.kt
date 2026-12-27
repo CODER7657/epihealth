@@ -1,6 +1,7 @@
 package io.github.coder7657.epihealth
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -29,6 +30,7 @@ import io.github.coder7657.epihealth.core.Fix
 import io.github.coder7657.epihealth.core.Gap
 import io.github.coder7657.epihealth.core.Heading
 import io.github.coder7657.epihealth.core.Known
+import io.github.coder7657.epihealth.core.Loaded
 import io.github.coder7657.epihealth.core.Loading
 import io.github.coder7657.epihealth.core.Report
 import io.github.coder7657.epihealth.core.Whereabouts
@@ -57,9 +59,9 @@ class ScreenTest {
     ): Known {
         val known =
             Known(
-                Loading<io.github.coder7657.epihealth.core.City>().got(AnswerReader.city(Answers.CITY), 0),
-                Loading<io.github.coder7657.epihealth.core.ZoneList>().got(AnswerReader.zones(zones), 0),
-                Loading<io.github.coder7657.epihealth.core.Conditions>().got(AnswerReader.conditions(conditions), 0),
+                Loading(Loaded(AnswerReader.city(Answers.CITY), 0)),
+                Loading(Loaded(AnswerReader.zones(zones), 0)),
+                Loading(Loaded(AnswerReader.conditions(conditions, Area(230, 726)), 0)),
                 where = where,
             )
         return known.copy(conditionsArea = known.weatherPlace())
@@ -110,7 +112,7 @@ class ScreenTest {
             .onNodeWithTag("status")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             .assert(hasText("Danger here"))
-            .assert(hasText("Your location is exact to about 10 m."))
+            .assert(!hasText("Your location is exact", substring = true)) // it changes every few seconds
     }
 
     @Test
@@ -244,6 +246,63 @@ class ScreenTest {
         val many = List(500) { Answers.ZONE.replace("Hot market", "Zone number $it.") }.joinToString(",")
         show(known(zones = Answers.ZONES.replace(Answers.ZONE, many)).reportAt(0))
         sees("Zone number 499.")
+    }
+
+    @Test
+    fun `a danger that arrives while reading far down is still seen and read aloud`() {
+        val many =
+            List(
+                60,
+            ) {
+                Answers.ZONE
+                    .replace(
+                        "Hot market",
+                        "Zone number $it.",
+                    ).replace("72.5,", "72.4,")
+                    .replace("72.625", "72.41")
+            }
+        val zones = Answers.ZONES.replace(Answers.ZONE, many.joinToString(","))
+        val report = mutableStateOf(known(zones, Answers.CALM, lon = 72.6400).reportAt(0))
+        compose.setContent {
+            EpiHealthTheme {
+                EpiHealthScreen(
+                    ScreenState(report.value, "Ahmedabad", Access.PRECISE, false, false),
+                    actions,
+                )
+            }
+        }
+        compose.onNodeWithTag("small status").assertDoesNotExist()
+        scrollTo("Zone number 50.")
+        val small = compose.onNodeWithTag("small status")
+        small.assertIsDisplayed().assert(hasText("No warnings right now"))
+        report.value = known(zones, lon = 72.6400).reportAt(0)
+        scrollTo("Zone number 50.")
+        small
+            .assert(
+                hasText("Take care here"),
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        small.performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("status").assertIsDisplayed()
+        small.assertDoesNotExist()
+    }
+
+    @Test
+    fun `an older warning says that it is older`() {
+        val now = AnswerReader.conditions(Answers.CALM, Area(230, 726))
+        val before = Loaded(AnswerReader.conditions(Answers.CONDITIONS, Area(230, 726)), 0)
+        val kept = now.copy(nothingFound = false, weather = now.weather.copy(complete = false)).keeping(before, 1)
+        show(known(Answers.NO_ZONES).copy(lastConditions = Loading(Loaded(kept, 0))).reportAt(1))
+        sees("Hot day")
+        sees("this may be over")
+    }
+
+    @Test
+    fun `after a no that Android remembers, asking again is still possible`() {
+        show(known(where = Whereabouts.NotAllowed).reportAt(0), Access.NONE, isBlocked = true)
+        scrollTo("Ask me again")
+        compose.onNodeWithText("Ask me again").performClick()
+        assertEquals(listOf("ask"), used)
     }
 
     /** WCAG asks for 4.5 to 1 for normal text. */

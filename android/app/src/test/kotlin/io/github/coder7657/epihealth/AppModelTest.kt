@@ -11,6 +11,7 @@ import io.github.coder7657.epihealth.core.ZoneList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -28,13 +29,17 @@ class AppModelTest {
     private class FakeServer : Server {
         var city: City? = AnswerReader.city(Answers.CITY)
         var zones: ZoneList? = AnswerReader.zones(Answers.NO_ZONES)
-        var conditions: suspend (Area) -> Conditions? = { AnswerReader.conditions(Answers.CALM) }
+        var conditions: suspend (Area) -> Conditions? = { AnswerReader.conditions(Answers.about(it), it) }
         val asked = mutableListOf<Area>()
         var zoneCalls = 0
+        var zonesTakeMs = 0L
 
         override suspend fun city() = city
 
-        override suspend fun zones() = zones.also { zoneCalls++ }
+        override suspend fun zones(): ZoneList? {
+            delay(zonesTakeMs)
+            return zones.also { zoneCalls++ }
+        }
 
         override suspend fun conditions(area: Area): Conditions? {
             asked += area
@@ -128,7 +133,7 @@ class AppModelTest {
             assertEquals(listOf(Gap.CITY_NOT_LOADED, Gap.ZONES_NOT_LOADED), model.gaps())
             server.city = AnswerReader.city(Answers.CITY)
             server.zones = AnswerReader.zones(Answers.NO_ZONES)
-            server.conditions = { AnswerReader.conditions(Answers.CALM) }
+            server.conditions = { AnswerReader.conditions(Answers.about(it), it) }
             advanceTimeBy(60_001)
             stand()
             assertEquals(Heading.NOTHING_FOUND, model.heading())
@@ -148,7 +153,7 @@ class AppModelTest {
             assertNull(model.stateNow().report.conditions)
             server.conditions = { null }
             stand(lat = 22.9375)
-            late.complete(AnswerReader.conditions(Answers.CALM))
+            late.complete(AnswerReader.conditions(Answers.about(Area(232, 727)), Area(232, 727)))
             runCurrent()
             assertEquals(listOf(Gap.CONDITIONS_NOT_LOADED), model.gaps())
         }
@@ -241,13 +246,13 @@ class AppModelTest {
     fun `incomplete weather is asked again soon, complete weather later`() =
         runTest {
             val incomplete = Answers.CALM.replaceFirst("\"complete\":true", "\"complete\":false")
-            server.conditions = { AnswerReader.conditions(incomplete) }
+            server.conditions = { AnswerReader.conditions(Answers.about(it, incomplete), it) }
             open(model)
             stand()
             val before = server.asked.size
             advanceTimeBy(AppModel.WEATHER_RETRY_MS + 1)
             assertEquals(before + 1, server.asked.size)
-            server.conditions = { AnswerReader.conditions(Answers.CALM) }
+            server.conditions = { AnswerReader.conditions(Answers.about(it), it) }
             advanceTimeBy(AppModel.WEATHER_RETRY_MS + 1)
             assertEquals(before + 2, server.asked.size)
             advanceTimeBy(AppModel.WEATHER_EVERY_MS - 1000)
@@ -266,6 +271,48 @@ class AppModelTest {
             job.cancel()
             advanceTimeBy(4 * 60_000)
             assertEquals(Heading.CANT_CHECK, seen.last())
+        }
+
+    @Test
+    fun `an air danger stays when the next answer has no air data`() =
+        runTest {
+            val bad =
+                Answers.CONDITIONS
+                    .replace(
+                        "\"hazard\":\"heat\"",
+                        "\"hazard\":\"air\"",
+                    ).replace("\"severity\":\"caution\"", "\"severity\":\"danger\"")
+            server.conditions = { AnswerReader.conditions(Answers.about(it, bad), it) }
+            val model = model
+            open(model)
+            stand()
+            assertEquals(Heading.DANGER, model.heading())
+            server.conditions = {
+                AnswerReader.conditions(Answers.about(it), it).let { calm ->
+                    calm.copy(nothingFound = false, air = calm.air.copy(available = false, complete = false))
+                }
+            }
+            advanceTimeBy(AppModel.WEATHER_EVERY_MS + 1)
+            stand()
+            assertEquals(Heading.DANGER, model.heading())
+            assertTrue(Gap.AIR_MISSING in model.gaps())
+            server.conditions = { AnswerReader.conditions(Answers.about(it), it) }
+            advanceTimeBy(AppModel.WEATHER_RETRY_MS + 1)
+            stand()
+            assertEquals("the air is known again", Heading.NOTHING_FOUND, model.heading())
+        }
+
+    @Test
+    fun `counts the age of an answer from when it was asked`() =
+        runTest {
+            server.zonesTakeMs = 100_000
+            val model = model
+            open(model)
+            advanceTimeBy(100_001)
+            server.zones = null
+            advanceTimeBy(80_001)
+            stand()
+            assertEquals(listOf(Gap.ZONES_OLD), model.gaps())
         }
 
     private companion object {

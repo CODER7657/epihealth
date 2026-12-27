@@ -12,7 +12,10 @@ object Samples {
         """{"type":"Feature","id":"z1","geometry":{"type":"Polygon","coordinates":[[[72.5,23.0],[72.75,23.0],[72.75,23.25],[72.5,23.25],[72.5,23.0]]]},"properties":{"title":"Hot market","hazard":"heat","severity":"danger","created_by":"Dr Test","created_at":"2026-05-10T08:00:00Z","starts_at":"2026-05-10T08:00:00Z","expires_at":"2026-05-10T12:00:00Z","advice":$ADVICE}}"""
     const val ZONES = """{"type":"FeatureCollection","now":"2026-05-10T09:00:00Z","features":[$ZONE]}"""
     const val CONDITIONS =
-        """{"area":{"lat":23.0,"lon":72.6},"status":"caution","weather":{"available":true,"complete":true,"temperature_c":41.2,"max_today_c":42.0,"uv_index":5.1,"observed_at":"2026-05-10T08:45:00Z","stale":false,"source":{"name":"Open-Meteo weather forecast","url":"https://open-meteo.com/"}},"air":{"available":true,"complete":true,"overall":{"index":120,"category":"Moderate","dominant":"PM2.5"},"note":"Estimated.","pollutants":[],"observed_at":"2026-05-10T08:00:00Z","stale":false,"source":{"name":"CAMS model","url":"https://open-meteo.com/en"}},"warnings":[{"hazard":"heat","severity":"caution","title":"Hot day","advice":$ADVICE}]}"""
+        """{"area":{"lat":23.0,"lon":72.6},"status":"caution","weather":{"available":true,"complete":true,"temperature_c":41.2,"max_today_c":42.0,"uv_index":5.1,"observed_at":"2026-05-10T08:45:00Z","stale":false,"source":{"name":"Open-Meteo weather forecast","url":"https://open-meteo.com/"}},"air":{"available":true,"complete":true,"overall":{"index":120,"category":"Moderate","dominant":"PM2.5"},"note":"Estimated.","pollutants":[{"name":"PM2.5","index":120}],"observed_at":"2026-05-10T08:00:00Z","stale":false,"source":{"name":"CAMS model","url":"https://open-meteo.com/en"}},"warnings":[{"hazard":"heat","severity":"caution","title":"Hot day","advice":$ADVICE}]}"""
+
+    /** The area that [CONDITIONS] is about. */
+    val AREA = Area(230, 726)
 
     val NOW: Instant = Instant.parse("2026-05-10T09:00:00Z")
     val SOURCE = Source("Test source", "https://example.org/")
@@ -46,5 +49,8 @@ object Samples {
     val AIR = Air(true, true, false, AirIndex(40, "Good"), "Estimated.", NOW.minusSeconds(3600), SOURCE)
     val CALM = Conditions(true, WEATHER, AIR, emptyList())
 
-    fun warning(severity: Severity) = Warning("heat", severity, "Hot", null)
+    fun warning(
+        severity: Severity,
+        hazard: String = "heat",
+    ) = Warning(hazard, severity, "Hot", null)
 }

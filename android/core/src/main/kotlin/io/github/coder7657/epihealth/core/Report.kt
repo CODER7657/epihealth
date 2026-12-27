@@ -2,12 +2,19 @@ package io.github.coder7657.epihealth.core
 
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 
 /** All times called "steady" are milliseconds since the phone started. Nobody can change that clock by hand. */
 const val TRUST_ZONES_MS = 3 * 60_000L
 const val TRUST_CONDITIONS_MS = 15 * 60_000L
 const val TRUST_FIX_MS = 2 * 60_000L
 private val DATA_IS_OLD_AFTER = Duration.ofHours(3)
+
+/** The server allows its data to be 20 minutes ahead of its own clock. */
+private val DATA_MAY_BE_AHEAD = Duration.ofMinutes(30)
+
+/** "Highest today" ends at midnight there. The server doesn't send a time zone; its cities are all in India. */
+private val CITY_TIME = ZoneId.of("Asia/Kolkata")
 
 /**
  * Android says there is a 68% chance that the real place is inside its accuracy circle. That is too little
@@ -22,12 +29,13 @@ class Fix private constructor(
     val isTest: Boolean,
 ) {
     /**
-     * A newer location wins, unless it is much rougher than the last one could have become since:
-     * a person can move about 30 metres a second.
+     * A newer location wins, unless it only says less: its circle holds every place that the person
+     * can have reached from the [last] one, at 30 metres a second.
      */
     fun replaces(last: Fix): Boolean {
         val seconds = (takenAt - last.takenAt) / 1000.0
-        return seconds >= 0 && place.reachMetres <= last.place.reachMetres + 30 * seconds
+        val apart = place.metresTo(last.place)
+        return seconds >= 0 && apart + last.place.reachMetres + 30 * seconds >= place.reachMetres
     }
 
     companion object {
@@ -61,29 +69,26 @@ sealed interface Whereabouts {
     ) : Whereabouts
 }
 
-/** The last answer that could be read, when it came, and if a newer try failed. */
+/** An answer that could be read, when it was asked for, and when it came. */
 class Loaded<T>(
     val value: T,
-    val at: Long,
+    val askedAt: Long,
+    val at: Long = askedAt,
 )
 
+/** The last good answer, and if a newer try failed. */
 data class Loading<T>(
     val last: Loaded<T>? = null,
     val failed: Boolean = false,
 ) {
     val isWaiting get() = last == null && !failed
 
-    fun got(
-        value: T,
-        at: Long,
-    ) = Loading(Loaded(value, at))
-
     fun failed() = copy(failed = true)
 
     fun isFresh(
         now: Long,
         trust: Long,
-    ) = last != null && !failed && now - last.at in 0..trust
+    ) = last != null && !failed && now - last.askedAt in 0..trust
 }
 
 enum class Heading {
@@ -119,7 +124,7 @@ enum class Gap {
     SERVER_UNSURE,
 }
 
-/** [position] is null when there is no location, or it is too old to say "outside". */
+/** [position] is null when there is no location, or it is not good enough to say "outside". */
 class CheckedZone(
     val zone: Zone,
     val position: Position?,
@@ -162,13 +167,21 @@ data class Known(
         val conditions = conditions
         val fix = (where as? Whereabouts.Found)?.fix
         val fixIsOld = fix != null && now - fix.takenAt !in 0..TRUST_FIX_MS
-        val serverNow = zones.last?.let { it.value.serverNow.plusMillis(now - it.at) }
+        val time = zones.last?.serverTime(now)
         val all =
             zones.last
                 ?.value
                 ?.zones
                 .orEmpty()
-        val active = all.filter { serverNow != null && it.isActive(serverNow) }.map { checked(it, fix, fixIsOld) }
+        val active =
+            all.filter { time != null && it.isActive(time) }.map {
+                checked(
+                    it,
+                    fix,
+                    isSure =
+                        !fixIsOld && fix?.isTest == false,
+                )
+            }
         val affecting = active.filter { it.position == Position.INSIDE || it.position == Position.MAYBE }
         val isCovered = fix != null && city.last?.value?.covers(fix.place) == true
         val warnings =
@@ -180,7 +193,7 @@ data class Known(
             } else {
                 emptyList()
             }
-        val gaps = gaps(now, serverNow, fix, fixIsOld)
+        val gaps = gaps(now, time?.latest, fix, fixIsOld)
 
         val sure =
             affecting.filter { it.position == Position.INSIDE }.map { it.zone.severity } + warnings.map { it.severity }
@@ -213,12 +226,15 @@ data class Known(
             gaps = gaps,
             affecting = affecting.sortedWith(WORST_FIRST),
             others = (active - affecting.toSet()).sortedWith(compareBy({ it.metres }, { it.zone.expiresAt })),
-            later = all.filter { serverNow != null && it.isLater(serverNow) }.sortedBy { it.startsAt },
+            later = all.filter { time != null && it.isLater(time) }.sortedBy { it.startsAt },
             conditions = conditions.last?.value,
             conditionsAreHere = isCovered,
             accuracyMetres = fix?.place?.reachMetres,
         )
     }
+
+    private fun Loaded<ZoneList>.serverTime(now: Long) =
+        ServerTime(value.serverNow.plusMillis(now - at), value.serverNow.plusMillis(now - askedAt))
 
     private fun isWaiting(isCovered: Boolean) =
         where == Whereabouts.Finding || city.isWaiting || zones.isWaiting || (isCovered && conditions.isWaiting)
@@ -226,16 +242,16 @@ data class Known(
     private fun checked(
         zone: Zone,
         fix: Fix?,
-        fixIsOld: Boolean,
+        isSure: Boolean,
     ): CheckedZone {
         if (fix == null) return CheckedZone(zone, null, null)
         val position = zone.shape.position(fix.place)
         return when {
-            !fixIsOld -> CheckedZone(zone, position, zone.shape.metresToBorder(fix.place))
+            isSure -> CheckedZone(zone, position, zone.shape.metresToBorder(fix.place))
 
             position == Position.OUTSIDE -> CheckedZone(zone, null, null)
 
-            // the person may have walked in since
+            // the person may be somewhere else
             else -> CheckedZone(zone, Position.MAYBE, null)
         }
     }
@@ -260,10 +276,11 @@ data class Known(
         } else if (zones.last != null && !zones.isFresh(now, TRUST_ZONES_MS)) {
             add(Gap.ZONES_OLD)
         }
-        addAll(conditionGaps(now, serverNow))
+        addAll(conditionGaps(conditions, now, serverNow))
     }
 
     private fun conditionGaps(
+        conditions: Loading<Conditions>,
         now: Long,
         serverNow: Instant?,
     ): List<Gap> {
@@ -272,7 +289,10 @@ data class Known(
         val (weather, air) = found.weather to found.air
         val gaps =
             listOfNotNull(
-                Gap.CONDITIONS_OLD.takeUnless { conditions.isFresh(now, TRUST_CONDITIONS_MS) },
+                Gap.CONDITIONS_OLD.takeUnless {
+                    conditions.isFresh(now, TRUST_CONDITIONS_MS) &&
+                        isFromToday(now - conditions.last.askedAt, serverNow)
+                },
                 when {
                     !weather.available -> Gap.WEATHER_MISSING
                     weather.stale || isOld(weather.observedAt, serverNow) -> Gap.WEATHER_OLD
@@ -293,7 +313,20 @@ data class Known(
     private fun isOld(
         observed: Instant?,
         serverNow: Instant?,
-    ) = observed == null || (serverNow != null && Duration.between(observed, serverNow) > DATA_IS_OLD_AFTER)
+    ): Boolean {
+        if (observed == null) return true
+        val age = Duration.between(observed, serverNow ?: return false)
+        return age > DATA_IS_OLD_AFTER || age < DATA_MAY_BE_AHEAD.negated()
+    }
+
+    /** Without the server's time this can't be checked, but then the zones are missing too. */
+    private fun isFromToday(
+        age: Long,
+        serverNow: Instant?,
+    ): Boolean {
+        if (serverNow == null) return true
+        return serverNow.minusMillis(age).atZone(CITY_TIME).toLocalDate() == serverNow.atZone(CITY_TIME).toLocalDate()
+    }
 
     private companion object {
         val WORST_FIRST =

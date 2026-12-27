@@ -132,17 +132,33 @@ class AnswerReaderTest {
         ).forEach { text ->
             refuses("zones: $text") { AnswerReader.zones(text) }
             refuses("city: $text") { AnswerReader.city(text) }
-            refuses("conditions: $text") { AnswerReader.conditions(text) }
+            refuses("conditions: $text") { AnswerReader.conditions(text, Samples.AREA) }
         }
     }
 
     @Test(timeout = 5_000)
     fun `refuses very deep nesting without crashing`() {
         val nested = assertThrows(BadAnswer::class.java) { AnswerReader.zones("[".repeat(51) + "]".repeat(51)) }
-        assertEquals("stopped before the parser", "the answer is nested too deep", nested.message)
+        assertEquals("stopped before the parser", "the answer has too many parts", nested.message)
         refuses("lists") { AnswerReader.zones("[".repeat(3_000_000)) }
         refuses("objects") { AnswerReader.zones("{\"a\":".repeat(1_000_000)) }
         refuses("hidden after a quote") { AnswerReader.zones("""{"a":"\"","b":""" + "[".repeat(3_000_000)) }
+    }
+
+    @Test
+    fun `refuses shapes whose inside would disappear`() {
+        val ring = "[[72.5,23.0],[72.75,23.0],[72.75,23.25],[72.5,23.25],[72.5,23.0]]"
+        val turned = "[[72.75,23.25],[72.75,23.0],[72.5,23.0],[72.5,23.25],[72.75,23.25]]"
+        listOf("$ring,$ring", "$ring,$turned", "[[72.5,23.0],[72.75,23.0],[72.5,23.0],[72.5,23.0]]").forEach {
+            refuses(it) { AnswerReader.zones(Samples.ZONES.with(ring, it)) }
+        }
+    }
+
+    @Test(timeout = 5_000)
+    fun `refuses millions of tiny parts before the parser sees them`() {
+        val many = "{\"features\":[" + "[],".repeat(3_000_000) + "[]]}"
+        val error = assertThrows(BadAnswer::class.java) { AnswerReader.zones(many) }
+        assertEquals("the answer has too many parts", error.message)
     }
 
     @Test
@@ -200,7 +216,7 @@ class AnswerReaderTest {
 
     @Test
     fun `reads the conditions`() {
-        val read = AnswerReader.conditions(Samples.CONDITIONS)
+        val read = AnswerReader.conditions(Samples.CONDITIONS, Samples.AREA)
         assertFalse(read.nothingFound)
         assertEquals(41.2, read.weather.temperatureC!!, 0.0)
         assertEquals(AirIndex(120, "Moderate"), read.air.overall)
@@ -215,7 +231,9 @@ class AnswerReaderTest {
                 Samples.CONDITIONS
                     .with("\"temperature_c\":41.2", "\"temperature_c\":null")
                     .with("{\"index\":120,\"category\":\"Moderate\",\"dominant\":\"PM2.5\"}", "null")
-                    .with("\"observed_at\":\"2026-05-10T08:00:00Z\"", "\"observed_at\":null"),
+                    .with("\"observed_at\":\"2026-05-10T08:00:00Z\"", "\"observed_at\":null")
+                    .replace("\"complete\":true", "\"complete\":false"),
+                Samples.AREA,
             )
         assertNull(read.weather.temperatureC)
         assertNull(read.air.overall)
@@ -228,6 +246,7 @@ class AnswerReaderTest {
             AnswerReader
                 .conditions(
                     Samples.CONDITIONS.with("\"status\":\"caution\"", "\"status\":\"$status\""),
+                    Samples.AREA,
                 ).nothingFound
         assertTrue(nothingFound("none"))
         listOf("unknown", "None", "", "safe", "danger").forEach { assertFalse(it, nothingFound(it)) }
@@ -249,8 +268,21 @@ class AnswerReaderTest {
             "\"warnings\":[" to "\"alerts\":[",
             "\"severity\":\"caution\"" to "\"severity\":\"minor\"",
             "\"title\":\"Hot day\"," to "",
+            // Another area
+            "\"lat\":23.0" to "\"lat\":23.1",
+            "\"lon\":72.6" to "\"lon\":72.7",
+            "\"area\":{\"lat\":23.0,\"lon\":72.6}," to "",
+            // It says that it's complete, but it isn't
+            "\"temperature_c\":41.2" to "\"temperature_c\":null",
+            "\"max_today_c\":42.0" to "\"max_today_c\":null",
+            "\"uv_index\":5.1" to "\"uv_index\":null",
+            "\"2026-05-10T08:45:00Z\"" to "null",
+            "\"2026-05-10T08:00:00Z\"" to "null",
+            "{\"index\":120,\"category\":\"Moderate\",\"dominant\":\"PM2.5\"}" to "null",
+            "[{\"name\":\"PM2.5\",\"index\":120}]" to "[]",
+            "\"pollutants\":[{\"name\":\"PM2.5\",\"index\":120}]," to "",
         ).forEach { (old, new) ->
-            refuses("$old -> $new") { AnswerReader.conditions(Samples.CONDITIONS.with(old, new)) }
+            refuses("$old -> $new") { AnswerReader.conditions(Samples.CONDITIONS.with(old, new), Samples.AREA) }
         }
     }
 
