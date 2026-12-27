@@ -82,10 +82,14 @@ The routes use a small zone store with two versions: PostGIS, and memory for tes
 - **The phone still does the matching,** so exact locations never reach the server or the database.
 
 ## Android app
-Code in `android/`. It uses the three public routes above and changes nothing on the server.
+Code in `android/`. It uses the three public routes above. The dial needs `weather.hours`, which was added for it. With a server that sends no hours, the app speaks only about now.
 
 - **Two modules.** `core` is plain Kotlin: it reads the answers, checks the shapes and decides what may be said. `app` has the network, the location and the screen.
-- **"No warnings" needs everything:** the zones, the weather, the air and the location, all fresh and understood. Anything else is "We can't check everything right now", with the reason.
+- **"No heat warning" needs everything:** the zones, the weather, the air and the location, all fresh and understood. Anything else is "We can't check the heat", with the reason.
+- **One result for one moment.** `DayView` decides the words, the colour, the ring and the picture together, so they can't disagree. A test checks this for every 5 minutes of the day in 14 states.
+- **The worst comes first,** a sure danger before a possible one. Heat danger comes before bad air. A mild hour on a day with a heat warning is "Cooler", never "No heat warning".
+- **Bad air counts for the rest of today,** because there is no air forecast. The sun index is only about now.
+- **The words never wait for a picture.** Only a few pictures are in memory. A phone that can't keep up gets the drawing without them, and one that is missing is left out.
 - **The same shape check as the web page,** including borders and holes.
 - **The location circle is doubled.** Android's accuracy means a 68% chance that you are inside the circle. Browsers are asked for 95%. With Android's number the app would say "outside" too often.
 - **Time** is the server's `now` plus the phone's uptime. The phone's own clock is not used.
@@ -94,7 +98,8 @@ Code in `android/`. It uses the three public routes above and changes nothing on
 - **Answers are trusted for a short time:** zones 3 minutes, weather and air 15 minutes, a location 1 minute. Locations come about every 5 seconds.
 - **Without a location,** the app shows the weather for the middle of the city, and says so.
 - **No map.** A list works with a screen reader, and tells no map server where you look.
-- **Nothing is stored** on the phone. So after a restart without internet, a zone that was seen before is not shown. The app says so.
+- **Sugar is never guessed.** Added and total sugar, ml and g, and 100 ml and one serving are kept apart. The app asks about anything missing or unclear, such as "1,000". One cube is 4 g. It gives no verdict and no daily limit, because the official limits differ. During a heat warning, the Health Ministry's line about drinks stands next to it.
+- **Only the choices in Settings are stored** on the phone. So after a restart without internet, a zone that was seen before is not shown. The app says so.
 
 ## Not in this prototype
 Push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.
