@@ -106,7 +106,7 @@ class Api(
         }
 
     companion object {
-        /** 500 zones with 500 points each are about 12 MB. */
+        /** The largest list that the server can make, 500 zones with 500 points each, has 10.2 MB. */
         const val MAX_BYTES = 16L * 1024 * 1024
     }
 }
