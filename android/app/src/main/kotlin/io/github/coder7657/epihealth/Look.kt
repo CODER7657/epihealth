@@ -193,6 +193,8 @@ class Look(
     val step = text(22f, 28f, 640, (-0.01).em)
     val row = text(17f, 23.8f, 640)
     val body = text(15f, 21f)
+    val note = text(14f, 19f, 500)
+    val value = text(17f, 23.8f, 560)
     val section = text(24f, 28f, 680, (-0.02).em)
     val numberName = text(13f, 16f, 560)
     val number =

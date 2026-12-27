@@ -98,7 +98,7 @@ class ScreenTest {
     private fun says(text: String) = hasText(text, substring = true) or hasContentDescription(text, substring = true)
 
     private fun open(page: Page) {
-        compose.runOnIdle { tools.page = page }
+        compose.runOnIdle { tools.open(page) }
         compose.waitForIdle()
     }
 

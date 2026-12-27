@@ -38,7 +38,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private val today: TodayModel by viewModels {
-        viewModelFactory { initializer { TodayModel(applicationContext) } }
+        viewModelFactory {
+            initializer {
+                val app = applicationContext
+                TodayModel(app) { Toast.makeText(app, R.string.no_voice, Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private var state by mutableStateOf<ScreenState?>(null)
@@ -92,7 +97,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Who comes back wants to know about now.
-        if (!isChangingConfigurations) today.tools.dial.reset()
+        if (!isChangingConfigurations) {
+            today.tools.dial.reset()
+            today.tools.reader.onClosed()
+        }
     }
 
     override fun onTrimMemory(level: Int) {

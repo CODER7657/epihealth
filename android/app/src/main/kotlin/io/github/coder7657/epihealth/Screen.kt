@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,15 +45,27 @@ class Actions(
     val tryAgain: () -> Unit = {},
 )
 
-enum class Page { MAIN, DETAILS, SOURCES }
+enum class Page { MAIN, DETAILS, SOURCES, SETTINGS }
 
 /** What the person did on the screen, and the pictures that are ready. It outlives a turn of the phone. */
 class DayTools(
     val dial: DialState = DialState(),
     val pictures: DayPictures? = null,
     val pace: Pace = Pace(),
+    val choices: Choices = Choices(),
+    val reader: ReadAloud = ReadAloud(),
 ) {
-    var page by mutableStateOf(Page.MAIN)
+    private var pages by mutableStateOf(listOf(Page.MAIN))
+    val page get() = pages.last()
+
+    fun open(page: Page) {
+        pages += page
+    }
+
+    /** To the page that this one was opened from. */
+    fun back() {
+        if (pages.size > 1) pages = pages.dropLast(1)
+    }
 }
 
 /** The answer for one moment of the day, in every form that a page needs. */
@@ -90,9 +103,23 @@ fun EpiHealthScreen(
             }
         }
     val readings = remember(day) { report.readings(day) }
-    val shown = Shown(state, actions, tools, day, state.words(day), day.paint(), readings, state.wordsOfDay(now))
+    val shown =
+        Shown(
+            state,
+            actions,
+            tools,
+            day,
+            state.words(day, tools.choices.showPicture),
+            day.paint(),
+            readings,
+            state.wordsOfDay(now),
+        )
+    if (tools.choices.readAloud) {
+        val words = state.words(now, tools.choices.showPicture).spoken
+        LaunchedEffect(words, now.severity, tools.reader.openings) { tools.reader.hear(now, words) }
+    }
     BackHandler(tools.page != Page.MAIN) {
-        tools.page = if (tools.page == Page.SOURCES) Page.DETAILS else Page.MAIN
+        tools.back()
     }
     BoxWithConstraints(
         // The benchmarks find things by their tags.
@@ -104,6 +131,7 @@ fun EpiHealthScreen(
                 Page.MAIN -> InsideBars(look) { MainPage(shown, look) { Dial(shown, it) } }
                 Page.DETAILS -> InsideBars(look) { DetailsPage(shown, look) }
                 Page.SOURCES -> InsideBars(look) { SourcesPage(shown, look) }
+                Page.SETTINGS -> InsideBars(look) { SettingsPage(shown, look) }
             }
         }
     }
@@ -168,7 +196,7 @@ private fun Dial(
     modifier: Modifier,
 ) {
     // While the first answer is on its way there is nothing to show.
-    if (shown.day.headline == Headline.Checking) return Spacer(modifier)
+    if (shown.day.headline == Headline.Checking || !shown.tools.choices.showPicture) return Spacer(modifier)
     DayScene(
         shown.day.scene(),
         shown.words.time,

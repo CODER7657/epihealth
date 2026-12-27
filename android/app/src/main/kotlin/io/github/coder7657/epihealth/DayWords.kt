@@ -46,9 +46,12 @@ data class DayWords(
 }
 
 @Composable
-fun ScreenState.words(day: DayView): DayWords {
+fun ScreenState.words(
+    day: DayView,
+    hasPicture: Boolean = true,
+): DayWords {
     val (title, end) = day.title(cityName.orEmpty(), report.gaps)
-    val lead = lead(day)
+    val lead = lead(day, hasPicture)
     val source = day.advice?.takeIf { day.severity != null }?.let { shortName(it.source) }
     val clock = day.at?.let { clock(it) }
     val time =
@@ -143,7 +146,10 @@ private fun DayView.restOfDay(until: Instant?): String =
     }
 
 @Composable
-private fun ScreenState.lead(day: DayView): String =
+private fun ScreenState.lead(
+    day: DayView,
+    hasPicture: Boolean,
+): String =
     when (day.headline) {
         Headline.AskLocation -> {
             stringResource(R.string.ask_lead)
@@ -166,7 +172,7 @@ private fun ScreenState.lead(day: DayView): String =
         }
 
         Headline.CantCheck -> {
-            stringResource(R.string.could_be_dangerous) + "\n" + stringResource(whyNot(day))
+            stringResource(R.string.could_be_dangerous) + "\n" + stringResource(whyNot(day, hasPicture))
         }
 
         is Headline.InZone, is Headline.Heat, is Headline.Warned -> {
@@ -175,9 +181,12 @@ private fun ScreenState.lead(day: DayView): String =
     }
 
 /** What the person can do about it, or else the first reason. */
-private fun ScreenState.whyNot(day: DayView): Int =
+private fun ScreenState.whyNot(
+    day: DayView,
+    hasPicture: Boolean,
+): Int =
     when {
-        day.canWipe(report) -> R.string.wipe_glass
+        hasPicture && day.canWipe(report) -> R.string.wipe_glass
         day.isLater || report.gaps.isEmpty() -> R.string.no_data_for_hour
         else -> report.gaps.first().words()
     }

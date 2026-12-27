@@ -331,8 +331,8 @@ class DayScreenTest {
             EpiHealthTheme { EpiHealthScreen(state("14:00"), Actions(), tools) }
         }
         compose.runOnIdle { tools.dial.set(19.0) }
-        for ((from, to) in listOf(Page.SOURCES to Page.DETAILS, Page.DETAILS to Page.MAIN)) {
-            compose.runOnIdle { tools.page = from }
+        compose.runOnIdle { listOf(Page.DETAILS, Page.SETTINGS, Page.SOURCES).forEach(tools::open) }
+        for (to in listOf(Page.SETTINGS, Page.DETAILS, Page.MAIN)) {
             compose.waitForIdle()
             compose.runOnIdle { phone.onBackPressed() }
             compose.waitForIdle()
@@ -378,7 +378,7 @@ class DayScreenTest {
         compose.onNodeWithText("What to do").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("details").assertExists()
-        compose.runOnIdle { tools.page = Page.MAIN }
+        compose.runOnIdle { tools.open(Page.MAIN) }
         compose.runOnIdle { tools.dial.set(18.0) }
         compose.onNodeWithText("Back to now").assertIsDisplayed()
         compose.onAllNodesWithText("What to do").assertCountEquals(0)

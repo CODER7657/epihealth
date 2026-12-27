@@ -71,10 +71,9 @@ fun DetailsPage(
     if (shown.state.access == Access.APPROXIMATE) PreciseLocation(shown, look)
     Numbers(shown, look)
     Column(Modifier.padding(top = 28.dp)) {
-        PageRow(
-            shown.paint,
-            { shown.tools.page = Page.SOURCES },
-        ) { Text(stringResource(R.string.sources), style = look.row) }
+        for ((page, name) in listOf(Page.SOURCES to R.string.sources, Page.SETTINGS to R.string.settings)) {
+            PageRow(shown.paint, { shown.tools.open(page) }) { Text(stringResource(name), style = look.row) }
+        }
     }
 }
 

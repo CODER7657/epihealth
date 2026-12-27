@@ -216,7 +216,7 @@ private fun NowLine(
         }
     }
     if (look.isLow) return@Column
-    val isNew = shown.day.canTurn && !shown.tools.dial.wasTurned
+    val isNew = shown.tools.choices.showPicture && shown.day.canTurn && !shown.tools.dial.wasTurned
     Text(
         stringResource(R.string.turn_dial),
         Modifier
@@ -244,8 +244,8 @@ private fun Buttons(
             Step.LOCATION_SETTINGS -> R.string.open_location_settings to actions.openLocationSettings
             Step.APP_SETTINGS -> R.string.open_app_settings to actions.openAppSettings
             Step.TRY_AGAIN -> (if (state.isAsking) R.string.trying else R.string.try_again) to actions.tryAgain
-            Step.WHAT_TO_DO -> R.string.what_to_do to { tools.page = Page.DETAILS }
-            Step.MORE -> R.string.more to { tools.page = Page.DETAILS }
+            Step.WHAT_TO_DO -> R.string.what_to_do to { tools.open(Page.DETAILS) }
+            Step.MORE -> R.string.more to { tools.open(Page.DETAILS) }
         }
     Column(
         if (look.isWide) Modifier.widthIn(max = WIDEST_BUTTON) else Modifier,

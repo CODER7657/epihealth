@@ -194,4 +194,21 @@
     <string name="where_numbers_from">Where the numbers come from</string>
     <string name="uv_note">The sun number is the UV index, with the words of the World Health Organization.</string>
     <string name="approximate_note">You allowed only an approximate location, so the app often can’t tell if you are inside a zone.</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="read_aloud">Read aloud</string>
+    <string name="read_aloud_note">Speaks the warning when you open the app</string>
+    <string name="no_voice">This phone has no English voice for reading aloud.</string>
+    <string name="picture">3D picture</string>
+    <string name="picture_note">Turn off for words and colour only</string>
+    <string name="sources_and_privacy">Sources and privacy</string>
+    <string name="sources_and_privacy_note">Who wrote the advice, and what is sent</string>
+    <string name="open">Open</string>
+    <string name="delete_choices">Delete my choices</string>
+    <string name="delete_choices_note">Clears everything saved on this phone</string>
+    <string name="nothing_saved">Nothing is saved on this phone</string>
+    <string name="delete">Delete</string>
+    <string name="delete_question">Delete all your choices? This can’t be undone.</string>
+    <string name="keep">Keep them</string>
 </resources>
