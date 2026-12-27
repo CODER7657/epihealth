@@ -16,26 +16,24 @@ enum class Position {
 }
 
 /** A border counts as inside, also the border of a hole. The same steps as the web page's library. */
-fun Shape.holds(place: Place): Boolean {
-    checkGeometry(place)
-    return containsPoint(place)
-}
+fun Shape.holds(place: Place): Boolean = bordersFrom(place).isInside
 
 /** Distance to the nearest border, holes included. */
-fun Shape.metresToBorder(place: Place): Double {
-    checkGeometry(place)
-    return borderDistance(place)
-}
+fun Shape.metresToBorder(place: Place): Double = bordersFrom(place).metres
 
 fun Shape.position(place: Place): Position {
-    checkGeometry(place)
     require(place.reachMetres.isFinite() && place.reachMetres >= 0.0) { "Invalid location accuracy" }
-    val distance = borderDistance(place)
+    val borders = bordersFrom(place)
     return when {
-        containsPoint(place) -> Position.INSIDE
-        distance <= place.reachMetres -> Position.MAYBE
+        borders.isInside -> Position.INSIDE
+        borders.metres <= place.reachMetres -> Position.MAYBE
         else -> Position.OUTSIDE
     }
+}
+
+internal fun Shape.findBorders(place: Place): Borders {
+    checkGeometry(place)
+    return Borders(place.lat, place.lon, containsPoint(place), borderDistance(place))
 }
 
 /** Like the zone distances: the flat-earth error is tiny inside one city. */

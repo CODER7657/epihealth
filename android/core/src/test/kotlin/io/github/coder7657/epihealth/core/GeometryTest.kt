@@ -148,4 +148,27 @@ class GeometryTest {
         val east = west + 0.125
         return Shape(listOf(doubleArrayOf(west, 23.0, east, 23.0, east, 23.125, west, 23.125, west, 23.0)))
     }
+
+    @Test
+    fun `an outline remembers only the last place, and asks again about any other`() {
+        val shape = Shape(listOf(Samples.square(72.5, 23.0, 0.125)))
+        val inside = Place(23.0625, 72.5625)
+        val near = Place(23.0625, 72.626)
+        val far = Place(23.0625, 72.9)
+        repeat(2) {
+            assertEquals(Position.INSIDE, shape.position(inside))
+            assertEquals(Position.OUTSIDE, shape.position(near))
+            assertEquals(
+                "another accuracy at the same place",
+                Position.MAYBE,
+                shape.position(near.copy(reachMetres = 200.0)),
+            )
+            assertEquals(Position.OUTSIDE, shape.position(far.copy(reachMetres = 200.0)))
+            assertTrue(shape.metresToBorder(near) < 200 && shape.metresToBorder(far) > 20_000)
+        }
+        val before = shape.metresToBorder(far)
+        shape.rings[0].fill(0.0)
+        assertEquals("nothing is worked out again for the same place", before, shape.metresToBorder(far), 0.0)
+        assertTrue(shape.metresToBorder(near) > 1_000_000)
+    }
 }
