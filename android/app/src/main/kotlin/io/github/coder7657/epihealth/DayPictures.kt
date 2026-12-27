@@ -31,6 +31,9 @@ class DayPictures(
     private val worlds = HashMap<Int, Bitmap>()
     private val others = HashMap<String, Bitmap>()
     private val failed = HashSet<String>()
+
+    /** Those of [failed] that may work later. */
+    private val hadNoRoom = HashSet<String>()
     private var wanted = emptyList<Int>()
     private var center = 0
     private var small = OTHERS
@@ -78,6 +81,8 @@ class DayPictures(
     }
 
     fun wake() {
+        failed -= hadNoRoom
+        hadNoRoom.clear()
         if (wanted.isNotEmpty()) load()
     }
 
@@ -137,6 +142,7 @@ class DayPictures(
                 } catch (_: RuntimeException) {
                     null
                 } catch (_: OutOfMemoryError) {
+                    hadNoRoom += name
                     null
                 }
             }

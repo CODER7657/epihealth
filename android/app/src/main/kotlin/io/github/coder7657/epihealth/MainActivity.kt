@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Before anything is drawn, because the last state on the screen can be hours old.
         state = model.stateNow()
-        today.pictures.wake()
+        if (today.tools.choices.showPicture) today.pictures.wake()
         today.tools.reader.onOpened()
     }
 

@@ -134,8 +134,7 @@ fun DayScene(
     LaunchedEffect(Unit) {
         // Only while it moves: a finger that rests on the dial costs no time.
         snapshotFlow { dial.hour }.collect {
-            repeat(2) { withFrameNanos(pace::add) }
-            pace.rest()
+            pace.measure()
         }
     }
     LaunchedEffect(wipes) {

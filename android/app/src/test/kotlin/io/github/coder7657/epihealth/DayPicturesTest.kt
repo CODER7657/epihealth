@@ -102,6 +102,29 @@ class DayPicturesTest {
     }
 
     @Test
+    fun `a picture that had no room is tried again after the next return, and a damaged one is not`() {
+        var hasRoom = false
+        val pictures =
+            pictures {
+                if (it == "w28") throw IOException("damaged")
+                if (!hasRoom) throw OutOfMemoryError()
+                Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            }
+        pictures.aim(27.0)
+        test.runCurrent()
+        hasRoom = true
+        pictures.aim(27.0)
+        test.runCurrent()
+        assertNull("not again and again while it is open", pictures.world(27))
+        pictures.sleep()
+        pictures.wake()
+        test.runCurrent()
+        assertNotNull(pictures.world(27))
+        assertNotNull(pictures.person)
+        assertEquals(1, asked.count { it == "w28" })
+    }
+
+    @Test
     fun `gives its memory back and wakes up again`() {
         val pictures = pictures()
         pictures.wake() // nothing was wanted yet

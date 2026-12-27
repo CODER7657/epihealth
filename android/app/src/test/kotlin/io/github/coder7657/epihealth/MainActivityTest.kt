@@ -64,6 +64,29 @@ class MainActivityTest {
     }
 
     @Test
+    fun `pictures that are switched off are not loaded again on return`() {
+        val (tools, pictures) = today().run { tools to pictures }
+        for (isOn in listOf(false, true)) {
+            compose.runOnIdle {
+                pictures.aim(27.0)
+                tools.choices.choosePicture(isOn)
+            }
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            compose.runOnIdle { pictures.sleep() }
+            val before = pictures.version
+            compose.activityRule.scenario.onActivity { }
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            if (isOn) {
+                compose.waitUntil(10_000) { pictures.nearest(27) != null }
+            } else {
+                Thread.sleep(300)
+                compose.waitForIdle()
+                assertEquals(before, pictures.version)
+            }
+        }
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "night")
     fun `starts in dark mode`() {
         compose.onNodeWithContentDescription("Is it safe outside?", substring = true).assertIsDisplayed()
