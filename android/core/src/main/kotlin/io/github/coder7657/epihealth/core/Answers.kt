@@ -73,6 +73,14 @@ class ZoneList(
     }
 }
 
+/** [BELOW] means under the heat limits in this hour. It never means "no warning": the whole day decides that. */
+enum class HeatLevel { DANGER, CAUTION, BELOW, UNKNOWN }
+
+data class HeatHour(
+    val at: Instant,
+    val level: HeatLevel,
+)
+
 data class Weather(
     val available: Boolean,
     val complete: Boolean,
@@ -82,6 +90,8 @@ data class Weather(
     val uvIndex: Double?,
     val observedAt: Instant?,
     val source: Source,
+    /** The hours of the city's day. Empty from an older server, or when they can't be read. */
+    val hours: List<HeatHour> = emptyList(),
 ) {
     companion object {
         val UNREADABLE = Weather(false, false, false, null, null, null, null, Source("", null))

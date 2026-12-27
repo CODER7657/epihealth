@@ -151,7 +151,7 @@ private fun LazyListScope.details(
     if (report.others.isNotEmpty()) title("others") { stringResource(R.string.other_zones) }
     itemsIndexed(report.others, { index, it -> "out-$index-${it.zone.id}" }) { _, it -> Wide { OtherZone(it) } }
     if (report.later.isNotEmpty()) title("later") { stringResource(R.string.later_zones) }
-    itemsIndexed(report.later, { index, it -> "later-$index-${it.id}" }) { _, it -> Wide { LaterZone(it) } }
+    itemsIndexed(report.later, { index, it -> "later-$index-${it.zone.id}" }) { _, it -> Wide { LaterZone(it.zone) } }
     item(key = "note") {
         Wide(Modifier.padding(top = 12.dp, bottom = 24.dp)) {
             Small(stringResource(R.string.prototype_note))

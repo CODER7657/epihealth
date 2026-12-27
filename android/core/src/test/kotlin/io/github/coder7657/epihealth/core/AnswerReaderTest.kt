@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class AnswerReaderTest {
     private fun refuses(
@@ -352,5 +353,49 @@ class AnswerReaderTest {
                 .shape.rings[0]
                 .size,
         )
+    }
+
+    private fun hoursOf(raw: String) =
+        AnswerReader
+            .conditions(
+                Samples.CONDITIONS.replace("\"uv_index\":5.1,", "\"uv_index\":5.1,\"hours\":$raw,"),
+                Samples.AREA,
+            ).weather
+
+    private fun hour(
+        at: String,
+        level: String = "\"below\"",
+    ) = """{"at":"2026-05-10T$at:00Z","temperature_c":30.1,"level":$level}"""
+
+    @Test
+    fun `reads the hours of the day`() {
+        val names = listOf("\"danger\"", "\"caution\"", "\"below\"", "\"unknown\"", "\"none\"", "null", "3")
+        val raw = names.mapIndexed { index, it -> hour("0$index:30", it) }
+        val hours = hoursOf("[${raw.joinToString()}]").hours
+        val rest = List(4) { HeatLevel.UNKNOWN }
+        assertEquals(listOf(HeatLevel.DANGER, HeatLevel.CAUTION, HeatLevel.BELOW) + rest, hours.map { it.level })
+        assertEquals(Instant.parse("2026-05-10T00:30:00Z"), hours[0].at)
+    }
+
+    @Test
+    fun `hours that can't be read are none, and the day stays`() {
+        val broken =
+            listOf(
+                "null",
+                "{}",
+                "3",
+                "[3]",
+                "[{}]",
+                "[${hour("08:00")},${hour("08:00")}]",
+                "[${hour("09:00")},${hour("08:00")}]",
+                "[${hour("99:00")}]",
+            )
+        broken.forEach {
+            val weather = hoursOf(it)
+            assertEquals(it, emptyList<HeatHour>(), weather.hours)
+            assertEquals(it, 42.0, weather.maxTodayC)
+            assertTrue(it, weather.complete)
+        }
+        assertEquals(emptyList<HeatHour>(), AnswerReader.conditions(Samples.CONDITIONS, Samples.AREA).weather.hours)
     }
 }

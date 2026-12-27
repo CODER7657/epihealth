@@ -138,11 +138,31 @@ object AnswerReader {
                 uvIndex = raw.numberOrNull("uv_index"),
                 observedAt = raw.timeOrNull("observed_at"),
                 source = dataSource(raw),
+                hours = orNull { hours(raw["hours"]) }.orEmpty(),
             )
         val values = listOf(weather.temperatureC, weather.maxTodayC, weather.uvIndex, weather.observedAt)
         if (weather.complete && null in values) throw BadAnswer("the weather is not as complete as it says")
         return weather
     }
+
+    /** Read apart from the day's own values, which must not get lost with a bad hour. */
+    private fun hours(raw: JsonElement?): List<HeatHour> {
+        val hours =
+            raw?.asArray("hours").orEmpty().map {
+                val hour = it.asObject("hour")
+                HeatHour(hour.need("at").asTime("at"), heatLevel(hour["level"].textOrNull()))
+            }
+        if (hours.zipWithNext().any { (a, b) -> a.at >= b.at }) throw BadAnswer("the hours are not in order")
+        return hours
+    }
+
+    private fun heatLevel(name: String?) =
+        when (name) {
+            "danger" -> HeatLevel.DANGER
+            "caution" -> HeatLevel.CAUTION
+            "below" -> HeatLevel.BELOW
+            else -> HeatLevel.UNKNOWN
+        }
 
     private fun air(raw: JsonObject): Air {
         val overall = raw["overall"].takeUnless { it == null || it is JsonNull }?.asObject("overall")

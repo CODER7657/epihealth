@@ -22,7 +22,7 @@ private val DATA_IS_OLD_AFTER = Duration.ofHours(3)
 private val DATA_MAY_BE_AHEAD = Duration.ofMinutes(30)
 
 /** "Highest today" ends at midnight there. The server doesn't send a time zone; its cities are all in India. */
-private val CITY_TIME = ZoneId.of("Asia/Kolkata")
+internal val CITY_TIME = ZoneId.of("Asia/Kolkata")
 
 /**
  * Android says there is a 68% chance that the real place is inside its accuracy circle. That is too little
@@ -176,11 +176,14 @@ class Report(
     /** Zones that hold the person, or could. Worst first. */
     val affecting: List<CheckedZone>,
     val others: List<CheckedZone>,
-    val later: List<Zone>,
+    /** The person's position in these is the one now. */
+    val later: List<CheckedZone>,
     val conditions: Conditions?,
     /** The conditions are for the person's own area, and not for the middle of the city. */
     val conditionsAreHere: Boolean,
     val accuracyMetres: Double?,
+    /** The server's time now, never the phone's own clock. Null before the first zones came. */
+    val serverNow: Instant? = null,
 )
 
 /** Everything the app knows at one moment. */
@@ -213,10 +216,8 @@ data class Known(
                 ?.value
                 ?.zones
                 .orEmpty()
-        val active =
-            all.filter { time != null && it.isActive(time) }.map {
-                checked(it, place, isSure = !fixIsOld && fix?.isTest == false)
-            }
+        val isSure = !fixIsOld && fix?.isTest == false
+        val active = all.filter { time != null && it.isActive(time) }.map { checked(it, place, isSure) }
         val affecting = active.filter { it.position == Position.INSIDE || it.position == Position.MAYBE }
         val isCovered = fix != null && city.last?.value?.covers(fix.place) == true
         val warnings =
@@ -261,10 +262,15 @@ data class Known(
             gaps = gaps,
             affecting = affecting.sortedWith(WORST_FIRST),
             others = (active - affecting.toSet()).sortedWith(compareBy({ it.metres }, { it.zone.expiresAt })),
-            later = all.filter { time != null && it.isLater(time) }.sortedBy { it.startsAt },
+            later =
+                all
+                    .filter { time != null && it.isLater(time) }
+                    .sortedBy { it.startsAt }
+                    .map { checked(it, place, isSure) },
             conditions = conditions.last?.value,
             conditionsAreHere = isCovered,
             accuracyMetres = fix?.place?.reachMetres,
+            serverNow = time?.latest,
         )
     }
 
