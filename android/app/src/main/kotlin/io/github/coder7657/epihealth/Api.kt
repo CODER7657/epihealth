@@ -8,6 +8,7 @@ import io.github.coder7657.epihealth.core.ZoneList
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -37,6 +38,8 @@ class Api(
             .callTimeout(maxSeconds, TimeUnit.SECONDS)
             // The server never redirects. Following one could take the area to another site.
             .followRedirects(false)
+            // A new connection each time: a kept one is dead after airplane mode, and waiting for it takes 20 seconds.
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .followSslRedirects(false)
             .build()
 

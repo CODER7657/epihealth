@@ -323,6 +323,21 @@ class AppModelTest {
         }
 
     @Test
+    fun `asks again soon after a failure`() =
+        runTest {
+            server.allFail()
+            open(model)
+            assertEquals(1, server.zoneCalls)
+            advanceTimeBy(AppModel.AFTER_FAILURE_MS + 1)
+            assertEquals(2, server.zoneCalls)
+            server.zones = AnswerReader.zones(Answers.NO_ZONES)
+            advanceTimeBy(AppModel.AFTER_FAILURE_MS)
+            assertEquals(3, server.zoneCalls)
+            advanceTimeBy(AppModel.ZONES_EVERY_MS - 1000)
+            assertEquals("no hurry any more", 3, server.zoneCalls)
+        }
+
+    @Test
     fun `try again asks at once, and many taps ask only once`() =
         runTest {
             server.allFail()

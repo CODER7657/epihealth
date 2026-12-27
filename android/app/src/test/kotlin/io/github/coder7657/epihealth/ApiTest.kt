@@ -72,6 +72,16 @@ class ApiTest {
             assertEquals("EpiHealth-Android", sent.headers["User-Agent"])
         }
 
+    @Test
+    fun `uses a new connection each time, because an old one can be dead`() =
+        runBlocking {
+            repeat(2) {
+                answer()
+                assertNotNull(api.zones())
+            }
+            assertNotEquals(web.takeRequest().connectionIndex, web.takeRequest().connectionIndex)
+        }
+
     /** Some languages write 23,1 or use other digits. The server must always get the same. */
     @Test
     fun `sends the same numbers in every phone language`() =

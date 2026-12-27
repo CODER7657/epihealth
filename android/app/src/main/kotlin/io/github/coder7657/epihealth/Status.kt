@@ -27,7 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +93,8 @@ fun StatusField(
             .paint
     val back by animateColorAsState(paint.back) // Android's "remove animations" makes it instant
     val window = LocalActivity.current?.window
-    LaunchedEffect(window, paint) {
+    // Again with every new state, because Android resets it after a rotation.
+    SideEffect {
         if (window != null) {
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
                 paint.back.luminance() > 0.3f
@@ -110,7 +111,7 @@ fun Status(
     modifier: Modifier = Modifier,
 ) {
     val report = state.report
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
         // Read aloud again whenever it changes.
         Column(
@@ -143,21 +144,21 @@ fun Status(
     }
 }
 
-/** The danger that the large words are about. */
+/** What the large words are about, for example "Heat. Hot market". */
 @Composable
 private fun Report.about(): String? {
     val severity = heading.severity ?: return null
     val zone = affecting.map { it.zone }.firstOrNull { it.severity == severity }
-    if (zone != null) return tag(zone.severity, zone.hazard, zone.title)
+    if (zone != null) return about(zone.hazard, zone.title)
     val warning = conditions?.warnings?.firstOrNull { it.severity == severity } ?: return null
-    return tag(warning.severity, warning.hazard, warning.title)
+    return about(warning.hazard, warning.title)
 }
 
 @Composable
 private fun NextStep(
     state: ScreenState,
     actions: Actions,
-) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+) {
     val gaps = state.report.gaps
     if (state.access == Access.APPROXIMATE) Text(stringResource(R.string.approximate_note))
     when {

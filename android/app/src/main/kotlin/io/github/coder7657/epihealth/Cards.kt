@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -186,8 +187,11 @@ fun Link(
     if (url == null) {
         Small(text)
     } else {
-        TextButton({ actions.openLink(url) }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) {
-            Text(text)
-        }
+        TextButton(
+            { actions.openLink(url) },
+            Modifier.heightIn(min = 48.dp),
+            shape = RectangleShape, // the usual round one cuts into the first letter
+            contentPadding = PaddingValues(0.dp),
+        ) { Text(text) }
     }
 }

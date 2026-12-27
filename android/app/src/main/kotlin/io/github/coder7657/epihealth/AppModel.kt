@@ -102,7 +102,7 @@ class AppModel(
         while (known.value.city.last == null) {
             val answer = ask { server.city() }
             known.update { it.copy(city = it.city.after(answer)) }
-            if (answer == null) waitAtMost(ZONES_EVERY_MS)
+            if (answer == null) waitAtMost(AFTER_FAILURE_MS)
         }
     }
 
@@ -112,7 +112,7 @@ class AppModel(
             known.update {
                 it.copy(zones = it.zones.after(answer?.map { new -> new.keeping(it.zones.last?.value) }))
             }
-            waitAtMost(ZONES_EVERY_MS)
+            waitAtMost(if (answer == null) AFTER_FAILURE_MS else ZONES_EVERY_MS)
         }
     }
 
@@ -133,7 +133,13 @@ class AppModel(
                     answer?.map { new -> new.keeping(it.lastConditions.last, clock()) }
                 it.copy(lastConditions = it.lastConditions.after(merged))
             }
-            waitAtMost(if (answer?.value?.isComplete == true) WEATHER_EVERY_MS else WEATHER_RETRY_MS)
+            waitAtMost(
+                when {
+                    answer == null -> AFTER_FAILURE_MS
+                    answer.value.isComplete -> WEATHER_EVERY_MS
+                    else -> WEATHER_RETRY_MS
+                },
+            )
         }
     }
 
@@ -195,6 +201,9 @@ class AppModel(
         const val TICK_MS = 1_000L
         const val PHONE_MS = 2_000L
         const val ZONES_EVERY_MS = 60_000L
+
+        /** Short, because the connection can come back at any moment. */
+        const val AFTER_FAILURE_MS = 15_000L
         const val WEATHER_EVERY_MS = 10 * 60_000L
         const val WEATHER_RETRY_MS = 65_000L
         const val GIVE_UP_MS = 30_000L

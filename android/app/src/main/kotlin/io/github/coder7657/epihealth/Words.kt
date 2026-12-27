@@ -56,31 +56,33 @@ fun Gap.words() =
         Gap.SERVER_UNSURE -> R.string.gap_server_unsure
     }
 
-/** For example "Danger: Heat". A hazard this app doesn't know is shown with the server's own word. */
+/** For example "Danger: Heat". */
 @Composable
 fun tag(
     severity: Severity,
     hazard: String,
 ): String {
     val level = if (severity == Severity.DANGER) R.string.severity_danger else R.string.severity_caution
-    val name =
-        when (hazard) {
-            "heat" -> stringResource(R.string.hazard_heat)
-            "air" -> stringResource(R.string.hazard_air)
-            "uv" -> stringResource(R.string.hazard_uv)
-            "mosquito" -> stringResource(R.string.hazard_mosquito)
-            else -> foreign(hazard)
-        }
-    return stringResource(R.string.severity_and_hazard, stringResource(level), name)
+    return stringResource(R.string.severity_and_hazard, stringResource(level), hazardName(hazard))
 }
 
-/** The same with the title of the zone or warning. */
+/** For example "Heat. Hot market". */
 @Composable
-fun tag(
-    severity: Severity,
+fun about(
     hazard: String,
     title: String,
-): String = stringResource(R.string.severity_hazard_and_title, tag(severity, hazard), foreign(title))
+): String = stringResource(R.string.hazard_and_title, hazardName(hazard), foreign(title))
+
+/** A hazard this app doesn't know is shown with the server's own word. */
+@Composable
+private fun hazardName(hazard: String): String =
+    when (hazard) {
+        "heat" -> stringResource(R.string.hazard_heat)
+        "air" -> stringResource(R.string.hazard_air)
+        "uv" -> stringResource(R.string.hazard_uv)
+        "mosquito" -> stringResource(R.string.hazard_mosquito)
+        else -> foreign(hazard)
+    }
 
 /** Text from the server inside our own sentence, which may run in the other direction. */
 fun foreign(text: String): String = BidiFormatter.getInstance().unicodeWrap(text).orEmpty()

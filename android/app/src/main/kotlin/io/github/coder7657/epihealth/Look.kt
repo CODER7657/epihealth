@@ -77,7 +77,9 @@ private val TYPE =
             displaySmall = displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
             headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Bold),
             titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold),
-            titleMedium = titleMedium.copy(fontWeight = FontWeight.Bold),
+            titleMedium = titleMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.sp),
+            bodyLarge = bodyLarge.copy(letterSpacing = 0.1.sp),
+            bodySmall = bodySmall.copy(letterSpacing = 0.1.sp),
         )
     }
 

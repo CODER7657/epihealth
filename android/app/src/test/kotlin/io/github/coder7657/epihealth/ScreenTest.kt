@@ -101,7 +101,7 @@ class ScreenTest {
     fun `inside a danger zone`() {
         show(known().reportAt(0))
         compose.onNodeWithText("Danger here", substring = true).assertIsDisplayed()
-        sees("Your location is exact to about 10 m.")
+        sees("Location accuracy: about 10 m")
         sees("Hot market")
         sees("Danger: Heat")
         sees("Dr Test")
@@ -119,7 +119,7 @@ class ScreenTest {
             .onNodeWithTag("status")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             .assert(hasText("Danger here"))
-            .assert(!hasText("Your location is exact", substring = true)) // it changes every few seconds
+            .assert(!hasText("Location accuracy", substring = true)) // it changes every few seconds
     }
 
     @Test

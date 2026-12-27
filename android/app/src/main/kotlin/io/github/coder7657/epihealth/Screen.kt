@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,6 +55,7 @@ class Actions(
 
 private val TWO_PANES_FROM = 720.dp
 private val READABLE = 640.dp
+private val DETAILS_SHAPE = RoundedCornerShape(topStart = 32.dp)
 
 /** On a wide screen the answer stays on the left, next to the details. */
 @Composable
@@ -69,25 +72,28 @@ fun EpiHealthScreen(
 private fun TwoPanes(
     state: ScreenState,
     actions: Actions,
-) = Row {
-    StatusField(state, Modifier.weight(2f).fillMaxHeight()) {
+) = StatusField(state, Modifier.fillMaxSize()) {
+    Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
         Column(
             Modifier
+                .weight(2f)
                 .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
-                ).padding(24.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom))
+                .padding(24.dp, 8.dp, 24.dp, 24.dp),
         ) { Status(state, actions) }
+        Surface(Modifier.weight(3f).fillMaxHeight(), DETAILS_SHAPE, MaterialTheme.colorScheme.background) {
+            LazyColumn(
+                Modifier.testTag("list"),
+                contentPadding =
+                    WindowInsets.safeDrawing
+                        .only(WindowInsetsSides.Bottom)
+                        .add(WindowInsets(top = 16.dp))
+                        .asPaddingValues(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { details(state.report, state.cityName, actions) }
+        }
     }
-    LazyColumn(
-        Modifier
-            .weight(3f)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-            .testTag("list"),
-        contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) { details(state.report, state.cityName, actions) }
 }
 
 @Composable

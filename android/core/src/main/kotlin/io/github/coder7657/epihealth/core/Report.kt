@@ -264,7 +264,7 @@ data class Known(
             later = all.filter { time != null && it.isLater(time) }.sortedBy { it.startsAt },
             conditions = conditions.last?.value,
             conditionsAreHere = isCovered,
-            accuracyMetres = place?.reachMetres,
+            accuracyMetres = fix?.place?.reachMetres,
         )
     }
 
