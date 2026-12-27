@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,8 +42,7 @@ import io.github.coder7657.epihealth.core.Source
 /** Longer lines are hard to read. */
 val READABLE = 512.dp
 
-/** The narrowest column that holds "Very high" and "Satisfactory" at the usual text size. */
-private val NUMBER_ROOM = 63.dp
+private val NUMBER_GAP = 12.dp
 
 /** The page behind the button: the official advice, the four numbers, and the way to the sources. */
 @Composable
@@ -210,13 +210,21 @@ private fun Numbers(
             number(R.string.air_now, readings.air, { number(it.toDouble(), 0) }) { it.word() },
         )
     PageLine(shown.paint, 2.dp)
-    val fontScale = LocalDensity.current.fontScale
+    val needs = numbers.map { it.width(look) }
     BoxWithConstraints(Modifier.padding(top = 16.dp).testTag("numbers")) {
-        val columns = listOf(4, 2, 1).first { it == 1 || (maxWidth - 12.dp * (it - 1)) / it >= NUMBER_ROOM * fontScale }
+        // As many in a row as fit without breaking a word.
+        val columns =
+            listOf(4, 2, 1).first { count ->
+                val room = maxWidth - NUMBER_GAP * (count - 1)
+                count == 1 || needs.chunked(count).all { row -> row.fold(0.dp, Dp::plus) <= room }
+            }
+        val isEven = needs.all { it <= (maxWidth - NUMBER_GAP * (columns - 1)) / columns }
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            numbers.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { NumberColumn(it, look, Modifier.weight(1f)) }
+            numbers.zip(needs).chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(NUMBER_GAP)) {
+                    for ((number, need) in row) {
+                        NumberColumn(number, look, Modifier.weight(if (isEven || columns == 1) 1f else need.value))
+                    }
                 }
             }
         }
@@ -230,6 +238,18 @@ private fun <N, W> number(
     value: @Composable (N) -> String,
     word: @Composable (W) -> String,
 ) = Number(name, reading?.let { value(it.value) }, reading?.let { word(it.word) })
+
+/** Of its widest word, because a line can only break between two words. */
+@Composable
+private fun Number.width(look: Look): Dp {
+    val measurer = rememberTextMeasurer()
+    val words =
+        stringResource(name).split(' ').map { it to look.numberName } +
+            ((value ?: "\u2013") to look.number) +
+            (word ?: stringResource(R.string.not_known)).split(' ').map { it to look.numberWord }
+    val widest = words.maxOf { (text, style) -> measurer.measure(text, style, softWrap = false).size.width }
+    return with(LocalDensity.current) { (widest + 1).toDp() }
+}
 
 @Composable
 private fun NumberColumn(

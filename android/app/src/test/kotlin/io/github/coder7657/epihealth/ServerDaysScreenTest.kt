@@ -3,18 +3,25 @@ package io.github.coder7657.epihealth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.then
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -182,6 +189,42 @@ class ServerDaysScreenTest {
         compose.waitForIdle()
         assertEquals("5 December 2026", said["2026-12-05"])
         for (odd in listOf("2026-13-41", "May 2026", "")) assertTrue("$said", odd in said.getValue(odd))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `no word of the four numbers is ever broken`() {
+        var width by mutableStateOf(320)
+        var scale by mutableStateOf(1f)
+        tools.open(Page.DETAILS)
+        compose.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(width.dp, 800.dp)) then
+                    DeviceConfigurationOverride.FontScale(scale),
+            ) { EpiHealthTheme { EpiHealthScreen(state(name), Actions(), tools) } }
+        }
+        val broken = mutableListOf<String>()
+        for (day in listOf("fine", "sun-extreme", "hot", "both", "air-missing")) {
+            for (size in listOf(320, 360, 390, 412, 800)) {
+                for (letters in listOf(1f, 1.3f, 2f)) {
+                    compose.runOnIdle {
+                        name = day
+                        width = size
+                        scale = letters
+                    }
+                    val inNumbers = hasAnyAncestor(hasTestTag("numbers")) and hasText("", substring = true)
+                    for (node in compose.onAllNodes(inNumbers, useUnmergedTree = true).fetchSemanticsNodes()) {
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts))
+                        val text = layouts.single()
+                        val said = text.layoutInput.text.text
+                        val ends = (0 until text.lineCount - 1).map { text.getLineEnd(it) }
+                        if (ends.any { said[it - 1] != ' ' }) broken += "$day $size $letters: $said"
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), broken)
     }
 
     /** Only with real letters are the measurements real. */
