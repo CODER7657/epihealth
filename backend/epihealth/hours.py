@@ -18,11 +18,18 @@ MAX_GAP_C = 3.0
 def add_hours(
     city: City, reading: Reading | None, weather: dict[str, Any], now: datetime
 ) -> dict[str, Any]:
-    """The same weather with `hours`, and never with a day that is cooler than one of its hours.
+    """The same weather with `hours` and `measured_level`, and never a day cooler than its hours.
 
     Each hour of the city's day is "danger", "caution", "below" the limits, or "unknown".
     "below" is not "no warning": the day is judged by its maximum, and only `status` can say "none".
     """
+    measured = None if weather["stale"] else weather["temperature_c"]
+    if measured is None:
+        measured_level = None
+    else:
+        reached = city.heat_level(measured)
+        measured_level = reached.severity if reached else "none"
+    weather = weather | {"measured_level": measured_level}
     readings = (reading, *reading.earlier) if reading else ()
     day = next((found for r in readings if (found := _today(r.body, now))), None)
     if day is None:
@@ -45,7 +52,6 @@ def add_hours(
         weather = weather | {"available": True, "max_today_c": highest}
     gap = highest - max(known) if known else 0.0
     is_contradiction = gap > MAX_GAP_C
-    measured = None if weather["stale"] else weather["temperature_c"]
 
     def level(at: datetime) -> str:
         ends = [t for t in (at, at + HOUR) if t in temperatures]

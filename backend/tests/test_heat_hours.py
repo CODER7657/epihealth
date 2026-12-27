@@ -131,6 +131,25 @@ def test_a_measured_danger_stays_while_nothing_newer_comes(client, world):
     assert levels(client)[15:17] == ["danger", "danger"]
 
 
+@pytest.mark.parametrize(
+    ("temp", "level"), [(30, "none"), (41.5, "caution"), (43.4, "danger"), (None, None)]
+)
+def test_the_measurement_has_its_own_level(client, world, temp, level):
+    # The forecast is dangerous all day, so only this field tells what was measured.
+    world.weather = with_hours([44] * 25, temp=temp)
+    assert ask(client)["weather"]["measured_level"] == level
+
+
+def test_an_old_or_missing_measurement_has_no_level(client, world):
+    world.weather = with_hours([38] * 25, temp=44)
+    world.weather["current"]["time"] -= 4 * 3600
+    assert ask(client)["weather"]["measured_level"] is None
+    world.now += timedelta(minutes=11)
+    world.weather = lambda: httpx.Response(500)
+    world.now += timedelta(days=2)
+    assert ask(client)["weather"]["measured_level"] is None
+
+
 @pytest.mark.parametrize("ends", [(42, None), (None, 42)])
 @pytest.mark.parametrize(("highest", "level"), [(42, "unknown"), (43, "unknown"), (45, "danger")])
 def test_a_missing_end_can_be_the_danger(client, world, ends, highest, level):
