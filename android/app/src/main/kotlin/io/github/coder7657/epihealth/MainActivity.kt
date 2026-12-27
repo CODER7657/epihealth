@@ -37,6 +37,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val today: TodayModel by viewModels {
+        viewModelFactory { initializer { TodayModel(applicationContext) } }
+    }
+
     private var state by mutableStateOf<ScreenState?>(null)
 
     private val askLocation =
@@ -74,7 +78,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            EpiHealthTheme { InTextDirection { state?.let { EpiHealthScreen(it, actions) } } }
+            EpiHealthTheme { InTextDirection { state?.let { EpiHealthScreen(it, actions, today.tools) } } }
         }
     }
 
@@ -82,6 +86,18 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Before anything is drawn, because the last state on the screen can be hours old.
         state = model.stateNow()
+        today.pictures.wake()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Who comes back wants to know about now.
+        if (!isChangingConfigurations) today.tools.dial.reset()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) today.pictures.sleep() else today.pictures.shrink()
     }
 
     private fun open(intent: Intent) =

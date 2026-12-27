@@ -22,7 +22,7 @@ private val DATA_IS_OLD_AFTER = Duration.ofHours(3)
 private val DATA_MAY_BE_AHEAD = Duration.ofMinutes(30)
 
 /** "Highest today" ends at midnight there. The server doesn't send a time zone; its cities are all in India. */
-internal val CITY_TIME = ZoneId.of("Asia/Kolkata")
+val CITY_TIME = ZoneId.of("Asia/Kolkata")
 
 /**
  * Android says there is a 68% chance that the real place is inside its accuracy circle. That is too little

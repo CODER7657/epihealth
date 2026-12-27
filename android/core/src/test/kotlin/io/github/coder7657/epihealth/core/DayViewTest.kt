@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.OffsetDateTime
+import kotlin.random.Random
 
 class DayViewTest {
     private val start = 1_000_000L
@@ -97,6 +98,103 @@ class DayViewTest {
                     else -> null
                 }
             assertEquals("$minute", expected, day.severity)
+        }
+    }
+
+    /** Every mix of zones, warnings and unknown hours: the ring may look worse than the words, but never better. */
+    @Test
+    fun `the ring never looks calmer than the words`() {
+        val random = Random(7)
+        repeat(300) { round ->
+            val zones =
+                List(random.nextInt(3)) {
+                    val from = random.nextInt(0, 23)
+                    zoneAt("%02d:20".format(from), "%02d:40".format(random.nextInt(from, 24)))
+                        .copy(severity = Severity.entries.random(random))
+                }
+            val warnings =
+                listOf("heat", "air", "uv")
+                    .filter { random.nextInt(3) == 0 }
+                    .map { Warning(it, Severity.entries.random(random), it, drink) }
+            val now = "%02d:%02d".format(random.nextInt(24), random.nextInt(60))
+            val report = known(now, hours { HeatLevel.entries.random(random) }, warnings, zones).reportAt(start)
+            for (step in 0 until 288) {
+                val day = report.dayAt(clock("00:00").plusSeconds(step * 300L))
+                val band = day.bands[day.hour!!.toInt()]
+                val isAsBad =
+                    when (day.severity) {
+                        Severity.DANGER -> band == Band.DANGER
+                        Severity.CAUTION -> band == Band.DANGER || band == Band.CAUTION
+                        null -> day.overlay != Overlay.FOG || band != Band.BELOW
+                    }
+                assertTrue("round $round at ${day.at}: ${day.headline} on $band", isAsBad)
+            }
+        }
+    }
+
+    @Test
+    fun `an official zone and bad air are on the ring too`() {
+        val calm = hours { HeatLevel.BELOW }
+        val zone = known("08:10", calm, emptyList(), listOf(zoneAt("10:30", "12:30"))).day()
+        assertEquals(listOf(10, 11, 12), zone.bands.indices.filter { zone.bands[it] == Band.DANGER })
+        val air = Warning("air", Severity.CAUTION, "Bad air", drink)
+        assertEquals(
+            setOf(Band.CAUTION),
+            known("08:10", calm, listOf(air))
+                .day()
+                .bands
+                .drop(8)
+                .toSet(),
+        )
+        val sun = known("08:10", calm, listOf(air.copy(hazard = "uv"))).day()
+        assertEquals(listOf(8), sun.bands.indices.filter { sun.bands[it] == Band.CAUTION })
+    }
+
+    @Test
+    fun `a zone that starts later is worth turning to, also without hours`() {
+        val day = known("08:00", emptyList(), emptyList(), listOf(zoneAt("10:00", "12:00")))
+        assertTrue(day.day().canTurn)
+        assertEquals("10:00-12:00", day.day("11:00").zone())
+    }
+
+    @Test
+    fun `an hour of the dial is a time of today`() {
+        val report = known("14:03").reportAt(start)
+        assertEquals(clock("17:25"), report.timeOf(17.42))
+        assertEquals(clock("17:00"), report.timeOf(16 + 58 / 60.0))
+        assertEquals(clock("16:55"), report.timeOf(16 + 57 / 60.0))
+        listOf(24.0, 40.0).forEach { assertEquals(clock("23:55"), report.dayAt(report.timeOf(it)).at) }
+        listOf(
+            -5.0,
+            Double.NaN,
+            Double.POSITIVE_INFINITY,
+        ).forEach { assertFalse(report.dayAt(report.timeOf(it)).isLater) }
+        assertEquals(17 + 25 / 60.0, report.dayAt(clock("17:25")).hour!!, 1e-9)
+        assertNull(Known().reportAt(start).timeOf(9.0))
+        assertNull(Known().reportAt(start).dayAt().hour)
+    }
+
+    @Test
+    fun `danger can start and end at any hour`() {
+        for (from in 0 until 24) {
+            for (to in from + 1..24) {
+                val report =
+                    known(
+                        "00:00",
+                        hours {
+                            if (it in
+                                from until to
+                            ) {
+                                HeatLevel.DANGER
+                            } else {
+                                HeatLevel.BELOW
+                            }
+                        },
+                    ).reportAt(start)
+                val end = if (to == 24) null else clock("00:00").plusSeconds(to * 3600L)
+                assertEquals(Headline.Heat(Severity.DANGER, end), report.dayAt(report.timeOf(from.toDouble())).headline)
+                if (end != null) assertEquals(Headline.Cooler(null), report.dayAt(end).headline)
+            }
         }
     }
 

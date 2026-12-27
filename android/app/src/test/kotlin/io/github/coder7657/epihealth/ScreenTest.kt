@@ -5,8 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -17,6 +15,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -34,7 +35,6 @@ import io.github.coder7657.epihealth.core.AnswerReader
 import io.github.coder7657.epihealth.core.Area
 import io.github.coder7657.epihealth.core.Fix
 import io.github.coder7657.epihealth.core.Gap
-import io.github.coder7657.epihealth.core.Heading
 import io.github.coder7657.epihealth.core.Known
 import io.github.coder7657.epihealth.core.Loaded
 import io.github.coder7657.epihealth.core.Loading
@@ -92,23 +92,25 @@ class ScreenTest {
         }
     }
 
-    private fun scrollTo(text: String) =
-        compose.onNodeWithTag("list").performScrollToNode(hasText(text, substring = true))
+    /** The large words are one piece for a screen reader, with one description. */
+    private fun says(text: String) = hasText(text, substring = true) or hasContentDescription(text, substring = true)
+
+    private fun scrollTo(text: String) = compose.onNodeWithTag("list").performScrollToNode(says(text))
 
     /** The large words at the top can hold the same text once more. */
     private fun sees(text: String) {
         val list = compose.onNodeWithTag("list")
-        val isBelow = hasText(text, substring = true) and !hasTestTag("status") and !hasTestTag("small status")
+        val isBelow = says(text) and !hasTestTag("status") and !hasTestTag("small status")
         if (compose.onAllNodes(isBelow).fetchSemanticsNodes().isEmpty()) {
             runCatching { list.performScrollToNode(isBelow) }.onFailure { scrollTo(text) }
         }
-        compose.onAllNodes(hasText(text, substring = true)).onFirst().assertExists()
+        compose.onAllNodes(says(text)).onFirst().assertExists()
     }
 
     @Test
     fun `inside a danger zone`() {
         show(known().reportAt(0))
-        compose.onNodeWithText("Danger here", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("status").assertIsDisplayed().assert(says("Danger here"))
         sees("Location accuracy: about 10 m")
         sees("Hot market")
         sees("Danger: Heat")
@@ -126,8 +128,8 @@ class ScreenTest {
         compose
             .onNodeWithTag("status")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-            .assert(hasText("Danger here"))
-            .assert(!hasText("Location accuracy", substring = true)) // it changes every few seconds
+            .assert(says("Now. Danger here. Heat. Hot market. Drink water. Advice from Health Ministry."))
+            .assert(!says("Location accuracy")) // it changes every few seconds
     }
 
     @Test
@@ -154,21 +156,14 @@ class ScreenTest {
         sees("We can't check everything right now")
         sees("The app is not allowed to use your location.")
         sees("Weather and air in the middle of")
-        compose.onAllNodesWithText("No warnings", substring = true).assertCountEquals(0)
+        compose.onAllNodes(says("No warnings")).assertCountEquals(0)
     }
 
     @Test
-    fun `every gap and every heading has its own words`() {
+    fun `every gap has its own words`() {
         assertEquals(
             Gap.entries.size,
             Gap.entries
-                .map { it.words() }
-                .toSet()
-                .size,
-        )
-        assertEquals(
-            Heading.entries.size,
-            Heading.entries
                 .map { it.words() }
                 .toSet()
                 .size,
@@ -244,7 +239,7 @@ class ScreenTest {
     @Test
     fun `advice opens its official page only when tapped`() {
         show(known(conditions = Answers.CALM).reportAt(0))
-        scrollTo("Advice from")
+        compose.onNodeWithTag("list").performScrollToNode(hasText("Advice from", substring = true) and hasClickAction())
         assertTrue(used.isEmpty())
         compose.onNodeWithText("Advice from", substring = true).performClick()
         assertEquals(listOf("https://example.org/a"), used)
@@ -323,7 +318,7 @@ class ScreenTest {
         scrollTo("Zone number 50.")
         small
             .assert(
-                hasText("Take care here"),
+                hasText("Take care, hot today"),
             ).assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         small.performClick()
         compose.waitForIdle()
@@ -401,29 +396,38 @@ class ScreenTest {
 
     @Test
     @Config(sdk = [26, 35], qualifiers = "w1000dp-h600dp")
-    fun `on a wide screen the answer and the details are both there`() {
+    fun `on a wide screen the drawing stays next to the words and the details`() {
         show(known().reportAt(0))
         compose.onNodeWithTag("status").assertIsDisplayed()
-        sees("Weather and air in your area")
+        sees("Health experts have not reviewed")
+        compose.onNodeWithTag("small status").assertIsDisplayed().assert(hasText("Danger here"))
+        compose.onNodeWithTag("dial").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h480dp")
+    fun `the words and the button always fit, and the drawing goes below them when it must`() {
+        show(known(where = Whereabouts.SwitchedOff).reportAt(0), fontScale = 1.3f)
         compose.onNodeWithTag("status").assertIsDisplayed()
-        compose.onNodeWithTag("small status").assertDoesNotExist()
+        val button = compose.onNodeWithText("Open location settings").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(compose.onNodeWithTag("dial").getBoundsInRoot().top >= button.bottom)
     }
 
     /** WCAG asks for 4.5 to 1 for normal text. */
     @Test
-    fun `colours are readable`() {
-        fun contrast(
-            a: Color,
-            b: Color,
-        ) = (maxOf(a.luminance(), b.luminance()) + 0.05) / (minOf(a.luminance(), b.luminance()) + 0.05)
-        val notes =
-            listOf(LIGHT_COLOURS, DARK_COLOURS).flatMap {
-                listOf(it.surface, it.background).flatMap { back ->
-                    listOf(it.onSurface, it.onSurfaceVariant, it.primary).map { text -> Paint(back, text) }
+    fun `colours are readable at every hour`() {
+        listOf(LIGHT_COLOURS, DARK_COLOURS).forEach {
+            listOf(it.surface, it.background).forEach { back ->
+                listOf(it.onSurface, it.onSurfaceVariant, it.primary).forEach { text ->
+                    assertTrue("$text on $back", contrast(back, text) >= 4.5)
                 }
             }
-        (notes + listOf(LIGHT, DARK).flatMap { listOf(it.danger, it.caution, it.calm, it.unknown) }).forEach {
-            assertTrue("$it", contrast(it.back, it.text) >= 4.5)
+        }
+        for (mood in Mood.entries) {
+            for (step in 0..20) {
+                val paint = mood.paint(step / 20f)
+                assertTrue("$mood $step", contrast(paint.back, paint.text) >= 6)
+            }
         }
     }
 }

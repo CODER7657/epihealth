@@ -6,6 +6,8 @@ import java.time.LocalDate
 
 private const val HOURS = 24
 private const val STEP_SECONDS = 5 * 60L
+private const val STEPS_AN_HOUR = 12
+private val HOUR = Duration.ofHours(1)
 private val STEP = Duration.ofSeconds(STEP_SECONDS)
 
 enum class Band { PAST, DANGER, CAUTION, BELOW, UNKNOWN }
@@ -56,7 +58,7 @@ class DayView(
     /** In steps of 5 minutes. Null when the server's time isn't known. */
     val at: Instant?,
     val isLater: Boolean,
-    /** One for each hour of the city's day, from midnight. */
+    /** One for each hour of the city's day, from midnight. It never looks calmer than the words of any time in it. */
     val bands: List<Band>,
     val headline: Headline,
     /** In the server's own words, with its source. Null when the server sent none. */
@@ -64,11 +66,13 @@ class DayView(
     val overlay: Overlay,
     /** The heat warning of the whole day. It must be said too when [headline] is about something else. */
     val heatWarning: Warning?,
+    /** False when every hour ahead would say the same, so that turning the dial would tell nothing. */
+    val canTurn: Boolean,
 ) {
-    /** Without a single known hour ahead, turning the dial would tell nothing. */
-    val canTurn get() = bands.any { it != Band.PAST && it != Band.UNKNOWN }
-
     val severity get() = headline.severity
+
+    /** Hours since midnight in the city. */
+    val hour: Double? = at?.atZone(CITY_TIME)?.run { hour + minute / 60.0 }
 }
 
 val Headline.severity
@@ -79,6 +83,18 @@ val Headline.severity
             is Headline.Warned -> warning.severity
             else -> null
         }
+
+/** The time of today that is nearest to this [hour] of the dial. Null when the server's time isn't known. */
+fun Report.timeOf(hour: Double): Instant? {
+    val midnight =
+        serverNow
+            ?.atZone(CITY_TIME)
+            ?.toLocalDate()
+            ?.atStartOfDay(CITY_TIME)
+            ?.toInstant() ?: return null
+    if (!hour.isFinite()) return null
+    return midnight.plusSeconds(Math.round(hour.coerceIn(0.0, HOURS.toDouble()) * STEPS_AN_HOUR) * STEP_SECONDS)
+}
 
 /** A [chosen] time before now counts as now. One after today counts as the end of today. */
 fun Report.dayAt(chosen: Instant? = null): DayView = DayMaker(this, chosen).make()
@@ -97,11 +113,11 @@ private class DayMaker(
             .orEmpty()
             .filter { report.conditionsAreHere }
     private val heatWarning = warnings.filter { it.hazard == "heat" }.maxByOrNull { it.severity }
-    private val bands = List(HOURS, ::bandOf)
+    private val heatBands = List(HOURS, ::heatBandOf)
 
     /** The hour of [at]. Without the time, no hour is known. */
     private val hour = at?.atZone(CITY_TIME)?.hour
-    private val band = hour?.let(bands::get) ?: Band.UNKNOWN
+    private val band = hour?.let(heatBands::get) ?: Band.UNKNOWN
 
     fun make(): DayView {
         val found = zones() + listOfNotNull(heat()) + otherWarnings()
@@ -112,6 +128,7 @@ private class DayMaker(
                     compareByDescending<Found> { it.headline.severity }.thenBy { !it.isSure },
                 ).firstOrNull()
         val headline = worst?.headline ?: withoutWarning()
+        val bands = List(HOURS, ::bandOf)
         return DayView(
             at = at,
             isLater = isLater,
@@ -125,6 +142,7 @@ private class DayMaker(
                     else -> Overlay.NONE
                 },
             heatWarning = heatWarning,
+            canTurn = heatBands.any { it != Band.PAST && it != Band.UNKNOWN } || (bands.toSet() - Band.PAST).size > 1,
         )
     }
 
@@ -135,9 +153,29 @@ private class DayMaker(
         val isSure: Boolean = true,
     )
 
+    /** The worst that the words say at any time of this hour. */
     private fun bandOf(hour: Int): Band {
-        val start = today?.atTime(hour, 0)?.atZone(CITY_TIME)?.toInstant() ?: return Band.UNKNOWN
-        if (start.plus(Duration.ofHours(1)) <= now) return Band.PAST
+        val heat = heatBands[hour]
+        val start = startOf(hour)
+        if (heat == Band.PAST || start == null || now == null) return heat
+        val end = start.plus(HOUR)
+        val severities =
+            zonesHere().filter { it.zone.startsAt < end && it.zone.expiresAt > maxOf(start, now) }.map {
+                it.zone.severity
+            } + listOfNotNull(heatSeverity(heat)) +
+                otherWarnings(isAhead = start > now).mapNotNull { it.headline.severity }
+        return when (severities.maxOrNull()) {
+            Severity.DANGER -> Band.DANGER
+            Severity.CAUTION -> Band.CAUTION
+            null -> heat
+        }
+    }
+
+    private fun startOf(hour: Int) = today?.atTime(hour, 0)?.atZone(CITY_TIME)?.toInstant()
+
+    private fun heatBandOf(hour: Int): Band {
+        val start = startOf(hour) ?: return Band.UNKNOWN
+        if (start.plus(HOUR) <= now) return Band.PAST
         val hours =
             report.conditions
                 ?.weather
@@ -155,40 +193,44 @@ private class DayMaker(
         }
     }
 
+    /** Every zone of today that holds the person, or could. */
+    private fun zonesHere() =
+        (report.affecting + report.later).filter { it.position == Position.INSIDE || it.position == Position.MAYBE }
+
     private fun zones(): List<Found> {
         val zones =
             if (isLater) {
-                (report.affecting + report.others + report.later).filter {
-                    it.zone.startsAt <= at && at!! < it.zone.expiresAt
-                }
+                zonesHere().filter { it.zone.startsAt <= at && at!! < it.zone.expiresAt }
             } else {
                 report.affecting
             }
-        return zones.filter { it.position == Position.INSIDE || it.position == Position.MAYBE }.map {
+        return zones.map {
             Found(Headline.InZone(it), it.zone.advice, it.zone.hazard == "air", it.position == Position.INSIDE)
         }
     }
 
     private fun heat(): Found? {
-        val severity =
-            when (band) {
-                Band.DANGER -> Severity.DANGER
-
-                Band.CAUTION -> Severity.CAUTION
-
-                Band.BELOW -> return null
-
-                // Which hours are hot isn't known, so the day's own warning counts for all of them.
-                Band.UNKNOWN, Band.PAST -> heatWarning?.severity ?: return null
-            }
-        val end = endOfRun().takeIf { band != Band.UNKNOWN && bands.getOrNull(hourOf(it)) != Band.UNKNOWN }
+        val severity = heatSeverity(band) ?: return null
+        val end = endOfRun().takeIf { band != Band.UNKNOWN && heatBands.getOrNull(hourOf(it)) != Band.UNKNOWN }
         return Found(Headline.Heat(severity, end), heatWarning?.advice)
     }
 
+    private fun heatSeverity(band: Band) =
+        when (band) {
+            Band.DANGER -> Severity.DANGER
+
+            Band.CAUTION -> Severity.CAUTION
+
+            Band.BELOW -> null
+
+            // Which hours are hot isn't known, so the day's own warning counts for all of them.
+            Band.UNKNOWN, Band.PAST -> heatWarning?.severity
+        }
+
     /** The sun index is only about now. Bad air has no forecast here, so it counts for the rest of today. */
-    private fun otherWarnings() =
+    private fun otherWarnings(isAhead: Boolean = isLater) =
         warnings
-            .filter { it.hazard != "heat" && !(isLater && it.hazard == "uv") }
+            .filter { it.hazard != "heat" && !(isAhead && it.hazard == "uv") }
             .map { Found(Headline.Warned(it), it.advice, it.hazard == "air") }
 
     private fun withoutWarning() =
@@ -205,7 +247,7 @@ private class DayMaker(
     /** When the band changes. Null when it stays the same until midnight. */
     private fun endOfRun(): Instant? {
         val first = hour ?: return null
-        val end = (first until HOURS).firstOrNull { bands[it] != band } ?: return null
+        val end = (first until HOURS).firstOrNull { heatBands[it] != band } ?: return null
         return today?.atTime(end, 0)?.atZone(CITY_TIME)?.toInstant()
     }
 

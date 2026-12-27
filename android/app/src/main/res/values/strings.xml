@@ -5,17 +5,55 @@
     <string name="language">en-IN</string>
     <string name="prototype_note">Student prototype. Health experts have not reviewed this advice yet. It is general information, not medical advice for you.</string>
 
+    <string name="font_note" translatable="false">Font: Archivo, SIL Open Font License 1.1.</string>
+
     <!-- The main status -->
     <string name="heading_danger">Danger here</string>
     <string name="heading_caution">Take care here</string>
     <string name="heading_maybe_danger">You may be in a danger zone</string>
     <string name="heading_maybe_caution">You may be in a warning zone</string>
-    <string name="heading_nothing_found">No warnings right now</string>
     <string name="heading_cant_check">We can\'t check everything right now</string>
     <string name="heading_checking">Checking\u2026</string>
     <string name="heading_ask_location">Check where you are</string>
     <!-- %1$s is the name of a city -->
     <string name="heading_not_covered">We don\'t cover this place yet, only %1$s</string>
+
+    <!-- %1$s is a time, for example 2:05 pm -->
+    <string name="now_at">Now, %1$s</string>
+    <string name="later_at">Later today, %1$s</string>
+    <string name="now">Now</string>
+
+    <!-- The large words. After them comes a second line: until 5 pm, today, tonight or right now -->
+    <string name="heat_danger">Heat danger</string>
+    <string name="heat_caution">Take care, hot</string>
+    <string name="heat_cooler">Cooler</string>
+    <string name="no_warnings">No warnings</string>
+    <string name="no_heat_warning">No heat warning</string>
+    <string name="air_danger">Dangerous air</string>
+    <string name="air_caution">Bad air</string>
+    <string name="uv_danger">Dangerous sun</string>
+    <string name="uv_caution">Strong sun</string>
+    <string name="until">until %1$s</string>
+    <string name="noon">noon</string>
+    <string name="today">today</string>
+    <string name="tonight">tonight</string>
+    <string name="right_now">right now</string>
+    <string name="cant_check_hour">We can\'t check this hour</string>
+
+    <!-- Under the large words -->
+    <string name="could_be_dangerous">It could still be dangerous outside.</string>
+    <string name="still_heat_warning">Today still has a heat warning.</string>
+    <string name="also_heat_warning">Today also has a heat warning.</string>
+    <string name="also_bad_air">The air is bad too.</string>
+    <string name="only_forecast">This is only the heat forecast. Air and danger zones can still change.</string>
+
+    <!-- The dial -->
+    <string name="dial_name">Time of day</string>
+    <string name="turn_dial">Turn the dial to see later</string>
+    <string name="back_to_now">Back to now</string>
+    <string name="wipe_glass">You can also wipe the glass.</string>
+    <string name="am">am</string>
+    <string name="pm">pm</string>
 
     <string name="try_again">Try again</string>
     <string name="trying">Trying\u2026</string>
@@ -92,7 +130,6 @@
     <string name="conditions_here">Weather and air in your area</string>
     <!-- %1$s is the name of a city -->
     <string name="conditions_city">Weather and air in the middle of %1$s, not where you are</string>
-    <string name="temperature_now">Now</string>
     <string name="temperature_highest">Highest today</string>
     <string name="uv_index">UV index</string>
     <!-- %1$s is a temperature -->

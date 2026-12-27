@@ -1,0 +1,266 @@
+package io.github.coder7657.epihealth
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import androidx.compose.runtime.Immutable
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.set
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withScale
+import androidx.core.graphics.withTranslation
+import io.github.coder7657.epihealth.core.Overlay
+import io.github.coder7657.epihealth.core.Pictures
+import io.github.coder7657.epihealth.core.Run
+import io.github.coder7657.epihealth.core.nightness
+import kotlin.math.cos
+import kotlin.math.sign
+import kotlin.math.sin
+
+/** Where the person stands: the feet, and the height, in the units of the pictures. */
+enum class Spot(
+    val x: Float,
+    val y: Float,
+    val height: Float,
+) {
+    OUTSIDE(426f, 1158f, 117f),
+    SHADE(498.5f, 1104f, 113f),
+    HOME(247.5f, 1100f, 112f),
+}
+
+/** What the drawing shows. Made from the same result as the words. */
+@Immutable
+data class Scene(
+    /** Null when turning would tell nothing. The ring is empty then. */
+    val runs: List<Run>?,
+    val overlay: Overlay,
+    val spot: Spot,
+    /** A mild hour is only "cooler" then. */
+    val isHeatDay: Boolean,
+)
+
+/** What changes from frame to frame. */
+class Moment {
+    var hour = 0.0
+    var now = 0.0
+    var x = 0f
+    var y = 0f
+    var height = 0f
+    var smoke = 0f
+}
+
+/**
+ * The world under the glass, from the back to the front. All positions are on a screen of 780 x 1560,
+ * and the caller moves and scales the canvas. Nothing is made anew for a frame.
+ */
+class ScenePainter(
+    private val ring: RingPainter,
+) {
+    private val picture = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val string =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+        }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x57180F08 }
+    private val haze =
+        Paint().apply {
+            shader = LinearGradient(0f, 580f, 0f, 1250f, 0x2EC48C42, 0xB8BC843E.toInt(), Shader.TileMode.CLAMP)
+        }
+    private val puff =
+        Paint().apply {
+            shader = RadialGradient(0f, 0f, 1f, 0x4DE2B470, 0x00E2B470, Shader.TileMode.CLAMP)
+        }
+    private val wipe =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 104f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        }
+    private val world = RectF(0f, 508f, 780f, 1508f)
+    private val fogged = RectF(21f, 574f, 759f, 1235f)
+    private val place = RectF()
+    private val part = Rect()
+    private val path = Path()
+    private val glass =
+        Path().apply {
+            moveTo(26f, 1130f)
+            lineTo(22f, 900f)
+            cubicTo(30f, 690f, 190f, 575f, 390f, 575f)
+            cubicTo(590f, 575f, 750f, 690f, 758f, 900f)
+            lineTo(754f, 1130f)
+            arcTo(RectF(26f, 1012f, 754f, 1248f), 0f, 180f)
+            close()
+        }
+
+    /** Thick at the outer edge, and starting softly at the top. */
+    private val veil =
+        createBitmap(VEIL, VEIL, Bitmap.Config.ALPHA_8).apply {
+            for (x in 0 until VEIL) {
+                for (y in 0 until VEIL) {
+                    val share = (1 - x / (VEIL - 1f)) * minOf(1f, y / (VEIL * 0.12f))
+                    this[x, y] = Color.argb((share * share * (3 - 2 * share) * 255).toInt(), 0, 0, 0)
+                }
+            }
+        }
+    private val veilPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** On a wide screen the ring would end in a hard edge, because the pictures end there. */
+    fun fadeSides(
+        canvas: Canvas,
+        colour: Int,
+    ) {
+        veilPaint.color = colour
+        place.set(-1f, 1010f, 64f, 1510f)
+        canvas.drawBitmap(veil, null, place, veilPaint)
+        canvas.withScale(-1f, 1f, WIDTH / 2) { drawBitmap(veil, null, place, veilPaint) }
+    }
+
+    fun draw(
+        canvas: Canvas,
+        scene: Scene,
+        moment: Moment,
+        pictures: DayPictures?,
+        wiped: Path?,
+    ) {
+        val hour = moment.hour
+        val hasWorld = pictures != null && drawWorld(canvas, pictures, hour)
+        if (!hasWorld) ring.drawPlain(canvas)
+        val isClear = scene.overlay == Overlay.NONE
+        if (hasWorld && isClear) pictures.kite?.let { drawKite(canvas, it, hour) }
+        // Without a picture the ring is always light.
+        scene.runs?.let {
+            canvas.withClip(0f, 0f, WIDTH, 1560f) {
+                ring.draw(this, it, hour, moment.now, hasWorld && nightness(hour) > DARK_RING)
+            }
+        }
+        if (!hasWorld) return
+        if (scene.overlay != Overlay.FOG) pictures.person?.let { drawPerson(canvas, it, moment) }
+        if (scene.overlay == Overlay.SMOKE) drawSmoke(canvas, moment.smoke)
+        if (scene.overlay == Overlay.FOG) pictures.fog?.let { drawFog(canvas, it, wiped) }
+    }
+
+    private fun drawWorld(
+        canvas: Canvas,
+        pictures: DayPictures,
+        hour: Double,
+    ): Boolean {
+        val position = Pictures.positionAt(hour)
+        val index = position.toInt()
+        val first = pictures.world(index)
+        val second = pictures.world(minOf(index + 1, Pictures.COUNT - 1))
+        val below = first ?: second ?: pictures.nearest(index) ?: return false
+        canvas.drawBitmap(below, null, world, picture)
+        val share = (position - index).toFloat()
+        if (first != null && second != null && share > 0) {
+            picture.alpha = (share * 255).toInt()
+            canvas.drawBitmap(second, null, world, picture)
+            picture.alpha = 255
+        }
+        return true
+    }
+
+    private fun drawKite(
+        canvas: Canvas,
+        kite: Bitmap,
+        hour: Double,
+    ) {
+        val strength = 1 - nightness(hour).toFloat()
+        if (strength < 0.02f) return
+        val x = 345.5f + sin(hour * 2.6).toFloat() * 9
+        val y = 690.2f + sin(hour * 3.7).toFloat() * 8
+        path.rewind()
+        path.moveTo(x, y)
+        path.quadTo(x + 46, y + 130, 330f, 872f)
+        string.color = STRING
+        string.alpha = (strength * 204).toInt()
+        canvas.drawPath(path, string)
+        place.set(x - 34.5f, y - 38.2f, x + 34.5f, y + 52.8f)
+        picture.alpha = (strength * 255).toInt()
+        canvas.withRotation(Math.toDegrees(sin(hour * 4.1) * 0.12).toFloat(), x, y) {
+            drawBitmap(kite, null, place, picture)
+        }
+        picture.alpha = 255
+    }
+
+    private fun drawPerson(
+        canvas: Canvas,
+        person: Bitmap,
+        moment: Moment,
+    ) {
+        val width = person.width / PERSON_COUNT
+        val index = (Math.round(moment.hour).toInt() - PERSON_FIRST_HOUR).coerceIn(0, PERSON_COUNT - 1)
+        val half = moment.height * width / person.height / 2
+        val side = sign(moment.hour - 12.5).toFloat() * 9
+        place.set(
+            moment.x + side - half * 1.24f,
+            moment.y - 5 - moment.height * SHADOW,
+            moment.x + side + half * 1.24f,
+            moment.y - 5 + moment.height * SHADOW,
+        )
+        canvas.drawOval(place, shadow)
+        part.set(index * width, 0, (index + 1) * width, person.height)
+        place.set(moment.x - half, moment.y - moment.height, moment.x + half, moment.y)
+        canvas.drawBitmap(person, part, place, picture)
+    }
+
+    private fun drawSmoke(
+        canvas: Canvas,
+        time: Float,
+    ) {
+        canvas.withClip(glass) {
+            drawRect(0f, 560f, 780f, 1280f, haze)
+            for (index in 0 until PUFFS) {
+                val size = 170f + index * 14
+                withTranslation(
+                    390 + sin(index * 2.4f + time * 0.25f) * 250,
+                    760 + index * 66 + cos(index * 1.7f + time * 0.2f) * 24,
+                ) {
+                    scale(size, size)
+                    drawCircle(0f, 0f, 1f, puff)
+                }
+            }
+        }
+    }
+
+    private fun drawFog(
+        canvas: Canvas,
+        fog: Bitmap,
+        wiped: Path?,
+    ) {
+        if (wiped == null || wiped.isEmpty) {
+            canvas.drawBitmap(fog, null, fogged, picture)
+            return
+        }
+        val saved = canvas.saveLayer(fogged, null)
+        canvas.drawBitmap(fog, null, fogged, picture)
+        canvas.drawPath(wiped, wipe)
+        canvas.restoreToCount(saved)
+    }
+
+    companion object {
+        /** The part of the 780 x 1560 screen that must be seen. */
+        const val TOP = 515f
+        const val WIDTH = 780f
+        const val HEIGHT = 925f
+        private const val VEIL = 64
+        private const val DARK_RING = 0.6
+        private const val PERSON_COUNT = 18
+        private const val PERSON_FIRST_HOUR = 5
+        private const val SHADOW = 0.07f
+        private const val PUFFS = 7
+        private const val STRING = 0xFFF3EFE4.toInt()
+    }
+}

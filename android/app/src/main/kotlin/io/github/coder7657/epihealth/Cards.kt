@@ -1,6 +1,7 @@
 package io.github.coder7657.epihealth
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -119,7 +120,7 @@ private fun Tag(
     hazard: String,
 ) {
     val isDanger = severity == Severity.DANGER
-    val paint = if (isDanger) look().danger else look().caution
+    val paint = (if (isDanger) Mood.DANGER else Mood.CAUTION).paint(if (isSystemInDarkTheme()) 1f else 0f)
     Surface(shape = MaterialTheme.shapes.small, color = paint.back, contentColor = paint.text) {
         Row(Modifier.padding(8.dp, 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             val icon = if (isDanger) R.drawable.ic_danger else R.drawable.ic_caution

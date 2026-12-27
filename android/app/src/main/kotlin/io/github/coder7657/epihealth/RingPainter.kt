@@ -1,0 +1,252 @@
+package io.github.coder7657.epihealth
+
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import androidx.core.graphics.withMatrix
+import io.github.coder7657.epihealth.core.Band
+import io.github.coder7657.epihealth.core.Ring
+import io.github.coder7657.epihealth.core.Run
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+
+/** The words on the ring. */
+data class RingWords(
+    val bands: Map<Band, String>,
+    val am: String,
+    val pm: String,
+)
+
+/** Draws the hours on the ring. It keeps everything it draws with, because it runs for every frame of a turn. */
+class RingPainter(
+    private val words: RingWords,
+    font: Typeface?,
+) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bandText = text(font, 700, 100f)
+    private val hourText = text(font, 680, 160f)
+    private val halfText = text(font, 600, 76f)
+    private val path = Path()
+    private val matrix = Matrix()
+    private val values = FloatArray(9)
+    private val letters =
+        words.bands.mapValues { (_, word) ->
+            FloatArray(word.length).also { widths ->
+                bandText.getTextWidths(word, widths)
+                widths.indices.forEach { widths[it] = ((widths[it] + 2) / PER_RADIAN).toFloat() }
+            }
+        }
+    private val lengths = letters.mapValues { it.value.sum() }
+
+    private fun text(
+        font: Typeface?,
+        weight: Int,
+        size: Float,
+    ) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        typeface = font
+        fontVariationSettings = "'wght' $weight"
+        textSize = size
+        textAlign = Paint.Align.CENTER
+    }
+
+    /** An empty ring, for when there is no picture of one. */
+    fun drawPlain(canvas: Canvas) {
+        fillArc(canvas, -MAX, MAX, -0.12, 0.0, RIM)
+        fillArc(canvas, -MAX, MAX, 0.0, 1.0, IVORY)
+        fillArc(canvas, -MAX, MAX, 1.0, 1.05, BRASS)
+        path.rewind()
+        val y = Ring.y(0.0, 1.0).toFloat()
+        path.moveTo(MIDDLE, y + 14)
+        path.lineTo(MIDDLE - 11, y - 8)
+        path.lineTo(MIDDLE + 11, y - 8)
+        path.close()
+        fill.color = BRASS
+        canvas.drawPath(path, fill)
+    }
+
+    fun draw(
+        canvas: Canvas,
+        runs: List<Run>,
+        hour: Double,
+        now: Double,
+        isPaperText: Boolean,
+    ) {
+        runs.forEach { drawRun(canvas, it, hour) }
+        val colour = if (isPaperText) PAPER_COLOUR else INK_COLOUR
+        for (quarter in 0 until 24 * 4) {
+            val angle = (quarter / 4.0 - hour) * Ring.HOUR
+            if (abs(angle) <= MAX) drawMark(canvas, quarter, angle, colour, isPast = quarter / 4.0 < now - 0.01)
+        }
+    }
+
+    private fun drawRun(
+        canvas: Canvas,
+        run: Run,
+        hour: Double,
+    ) {
+        val colour = COLOURS[run.band] ?: return
+        val from = maxOf((run.from - hour) * Ring.HOUR, -MAX)
+        val to = minOf((run.to - hour) * Ring.HOUR, MAX)
+        if (to <= from) return
+        fillArc(canvas, from, to, 0.0, BAND, colour)
+        if (run.band == Band.UNKNOWN) hatch(canvas, run, hour)
+        val word = words.bands[run.band] ?: return
+        val widths = letters.getValue(run.band)
+        val length = lengths.getValue(run.band)
+        val low = maxOf(from, -WORD_SPACE) + WORD_MARGIN
+        val high = minOf(to, WORD_SPACE) - WORD_MARGIN
+        if (high - low < length) return
+        // In the middle of its hours, or as near to it as can be seen.
+        var angle = (((run.from + run.to) / 2.0 - hour) * Ring.HOUR - length / 2).coerceIn(low, high - length)
+        bandText.color = if (run.band == Band.DANGER) PAPER_COLOUR else INK_COLOUR
+        for (index in word.indices) {
+            val width = widths[index]
+            drawText(canvas, word, index, index + 1, angle + width / 2, BAND / 2, 1.25f, bandText)
+            angle += width
+        }
+    }
+
+    /** Stripes, so that "not known" can't be taken for a cooler hour, also when its word doesn't fit. */
+    private fun hatch(
+        canvas: Canvas,
+        run: Run,
+        hour: Double,
+    ) {
+        line.color = STRIPE
+        line.strokeWidth = 3f
+        for (index in run.from * STRIPES until run.to * STRIPES) {
+            val start = (index.toDouble() / STRIPES - hour) * Ring.HOUR
+            val end = start + 0.7 / STRIPES * Ring.HOUR
+            if (start > -MAX && end < MAX) drawLine(canvas, start, 0.0, end, BAND)
+        }
+    }
+
+    private fun drawMark(
+        canvas: Canvas,
+        quarter: Int,
+        angle: Double,
+        colour: Int,
+        isPast: Boolean,
+    ) {
+        val isHour = quarter % 4 == 0
+        val alpha =
+            when {
+                isPast -> 82
+                isHour -> 255
+                else -> 128
+            }
+        line.color = colour
+        line.alpha = alpha
+        line.strokeWidth = if (isHour) 5f else 3f
+        drawLine(canvas, angle, BAND + 0.03, angle, BAND + if (isHour) 0.12 else 0.08)
+        if (!isHour) return
+        val number = quarter / 4
+        hourText.color = colour
+        hourText.alpha = alpha
+        halfText.color = colour
+        halfText.alpha = alpha
+        val digits = NUMBERS[number % 12]
+        drawText(canvas, digits, 0, digits.length, angle, 0.805, 1.45f, hourText)
+        val half = if (number < 12) words.am else words.pm
+        drawText(canvas, half, 0, half.length, angle, 0.525, 1.45f, halfText)
+    }
+
+    private fun drawLine(
+        canvas: Canvas,
+        angle1: Double,
+        depth1: Double,
+        angle2: Double,
+        depth2: Double,
+    ) = canvas.drawLine(
+        Ring.x(angle1, depth1).toFloat(),
+        Ring.y(angle1, depth1).toFloat(),
+        Ring.x(angle2, depth2).toFloat(),
+        Ring.y(angle2, depth2).toFloat(),
+        line,
+    )
+
+    private fun fillArc(
+        canvas: Canvas,
+        from: Double,
+        to: Double,
+        outer: Double,
+        inner: Double,
+        colour: Int,
+    ) {
+        val steps = maxOf(2, ceil((to - from) / 0.04).toInt())
+        path.rewind()
+        for (index in 0..steps) point(from + (to - from) * index / steps, outer, isFirst = index == 0)
+        for (index in steps downTo 0) point(from + (to - from) * index / steps, inner, isFirst = false)
+        path.close()
+        fill.color = colour
+        canvas.drawPath(path, fill)
+    }
+
+    private fun point(
+        angle: Double,
+        depth: Double,
+        isFirst: Boolean,
+    ) {
+        val x = Ring.x(angle, depth).toFloat()
+        val y = Ring.y(angle, depth).toFloat()
+        if (isFirst) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+
+    /** Lays the text flat on the ring at this point. */
+    private fun drawText(
+        canvas: Canvas,
+        text: String,
+        start: Int,
+        end: Int,
+        angle: Double,
+        depth: Double,
+        stretch: Float,
+        paint: Paint,
+    ) {
+        val x = Ring.x(angle, depth)
+        val y = Ring.y(angle, depth)
+        values[Matrix.MSCALE_X] = ((Ring.x(angle + TINY, depth) - x) / (TINY * PER_RADIAN)).toFloat()
+        values[Matrix.MSKEW_Y] = ((Ring.y(angle + TINY, depth) - y) / (TINY * PER_RADIAN)).toFloat()
+        values[Matrix.MSKEW_X] = ((Ring.x(angle, depth - TINY) - x) / (TINY * PER_DEPTH)).toFloat() * stretch
+        values[Matrix.MSCALE_Y] = ((Ring.y(angle, depth - TINY) - y) / (TINY * PER_DEPTH)).toFloat() * stretch
+        values[Matrix.MTRANS_X] = x.toFloat()
+        values[Matrix.MTRANS_Y] = y.toFloat()
+        values[Matrix.MPERSP_2] = 1f
+        matrix.setValues(values)
+        canvas.withMatrix(matrix) { drawText(text, start, end, 0f, paint.textSize * HALF_CAPITAL, paint) }
+    }
+
+    private companion object {
+        /** How far to each side the ring is drawn, in radians. */
+        const val MAX = 1.0
+
+        /** The outer part of the ring, which carries the colour and its word. */
+        const val BAND = 0.3
+        const val WORD_SPACE = 0.62
+        const val WORD_MARGIN = 0.05
+        const val STRIPES = 6
+        const val MIDDLE = 390f
+        const val TINY = 0.01
+        const val PER_RADIAN = 8192 / (2 * PI)
+        const val PER_DEPTH = 512.0
+        const val HALF_CAPITAL = 0.35f
+        const val INK_COLOUR = 0xFF1F1615.toInt()
+        const val PAPER_COLOUR = 0xFFFBF5E9.toInt()
+        const val STRIPE = 0x801F1615.toInt()
+        const val RIM = 0xFF2A1410.toInt()
+        const val IVORY = 0xFFE6D7B8.toInt()
+        const val BRASS = 0xFFB08A3E.toInt()
+        val NUMBERS = List(12) { if (it == 0) "12" else "$it" }
+        val COLOURS =
+            mapOf(
+                Band.DANGER to 0xFFA3283B.toInt(),
+                Band.CAUTION to 0xFFE3A32B.toInt(),
+                Band.BELOW to 0xFF9BA392.toInt(),
+                Band.UNKNOWN to 0xFFB4B1AA.toInt(),
+            )
+    }
+}

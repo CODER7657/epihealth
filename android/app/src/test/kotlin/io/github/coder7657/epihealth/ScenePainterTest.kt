@@ -1,0 +1,134 @@
+package io.github.coder7657.epihealth
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Path
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.Band
+import io.github.coder7657.epihealth.core.Overlay
+import io.github.coder7657.epihealth.core.Ring
+import io.github.coder7657.epihealth.core.runs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Looks at real pixels. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScenePainterTest {
+    private val words = RingWords(mapOf(Band.DANGER to "Danger", Band.CAUTION to "Take care"), "am", "pm")
+    private val painter = ScenePainter(RingPainter(words, null))
+    private val target = Bitmap.createBitmap(780, 1560, Bitmap.Config.ARGB_8888)
+    private val hot =
+        List(24) {
+            when (it) {
+                in 0..9 -> Band.PAST
+                in 12..16 -> Band.DANGER
+                in 17..18 -> Band.CAUTION
+                19 -> Band.UNKNOWN
+                else -> Band.BELOW
+            }
+        }
+
+    private fun pictures(read: (String) -> Bitmap?) =
+        DayPictures(CoroutineScope(Dispatchers.Unconfined), false, Dispatchers.Unconfined) { name, _ -> read(name) }
+
+    private val real =
+        DayPictures.reader(ApplicationProvider.getApplicationContext<Application>().assets).let { read ->
+            // A hardware picture can't be drawn on a picture in memory.
+            pictures { read(it, true)?.copy(Bitmap.Config.ARGB_8888, false) }
+        }
+
+    private fun draw(
+        hour: Double,
+        overlay: Overlay = Overlay.NONE,
+        pictures: DayPictures? = null,
+        bands: List<Band>? = hot,
+        wiped: Path? = null,
+    ) {
+        target.eraseColor(Color.TRANSPARENT)
+        val moment =
+            Moment().apply {
+                this.hour = hour
+                now = 10.0
+                x = Spot.OUTSIDE.x
+                y = Spot.OUTSIDE.y
+                height = Spot.OUTSIDE.height
+            }
+        val scene = Scene(bands?.runs(), overlay, Spot.OUTSIDE, isHeatDay = true)
+        painter.draw(Canvas(target), scene, moment, pictures, wiped)
+    }
+
+    /** Just beside the letters. */
+    private fun bandColourAt(hoursAhead: Double): Int {
+        val angle = hoursAhead * Ring.HOUR
+        return target.getPixel(Ring.x(angle, 0.28).toInt(), Ring.y(angle, 0.28).toInt())
+    }
+
+    /** Between two hours, where nothing is written. */
+    private fun plainRing() = target.getPixel(Ring.x(Ring.HOUR / 2, 0.8).toInt(), Ring.y(Ring.HOUR / 2, 0.8).toInt())
+
+    @Test
+    fun `the colour under the pointer is the colour of that hour`() {
+        for (step in 10 * 12 until 24 * 12) {
+            val hour = step / 12.0 + 1 / 24.0
+            draw(hour)
+            val expected =
+                when (hot[hour.toInt()]) {
+                    Band.DANGER -> 0xFFA3283B
+                    Band.CAUTION -> 0xFFE3A32B
+                    Band.BELOW -> 0xFF9BA392
+                    else -> continue
+                }
+            assertEquals("$hour", expected.toInt(), bandColourAt(0.0))
+        }
+    }
+
+    @Test
+    fun `an unknown hour is striped, and the past has no colour`() {
+        draw(19.5)
+        val colours = (-40..40).map { bandColourAt(it / 100.0) }.toSet()
+        assertEquals(true, colours.size > 1 && 0xFFB4B1AA.toInt() in colours)
+        draw(10.0)
+        assertEquals(0xFFE6D7B8.toInt(), bandColourAt(-0.6))
+        assertNotEquals(0xFFE6D7B8.toInt(), bandColourAt(0.6))
+    }
+
+    @Test
+    fun `every hour, overlay and picture can be drawn, and leaves the canvas as it was`() {
+        for (hour in listOf(0.0, 4.9, 5.1, 12.0, 18.9, 21.9, 23.9)) {
+            real.aim((hour - 5) * 3)
+            Overlay.entries.forEach { draw(hour, it, real) }
+        }
+        draw(12.0, Overlay.FOG, real, bands = null)
+        val fogged = target.getPixel(390, 900)
+        draw(
+            12.0,
+            Overlay.FOG,
+            real,
+            bands = null,
+            wiped = Path().apply { moveTo(300f, 900f).also { lineTo(480f, 900f) } },
+        )
+        assertNotEquals("wiping shows the world behind the fog", fogged, target.getPixel(390, 900))
+        real.sleep()
+        draw(12.0, Overlay.SMOKE, real)
+        assertEquals("without pictures there is a plain ring", 0xFFE6D7B8.toInt(), plainRing())
+    }
+
+    @Test
+    fun `a broken picture throws, which the screen catches`() {
+        val broken = pictures { Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { recycle() } }
+        broken.aim(21.0)
+        assertThrows(RuntimeException::class.java) { draw(12.0, pictures = broken) }
+    }
+}

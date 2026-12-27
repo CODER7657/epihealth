@@ -1,0 +1,257 @@
+package io.github.coder7657.epihealth
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.Advice
+import io.github.coder7657.epihealth.core.AnswerReader
+import io.github.coder7657.epihealth.core.Area
+import io.github.coder7657.epihealth.core.Fix
+import io.github.coder7657.epihealth.core.HeatHour
+import io.github.coder7657.epihealth.core.HeatLevel
+import io.github.coder7657.epihealth.core.Known
+import io.github.coder7657.epihealth.core.Loaded
+import io.github.coder7657.epihealth.core.Loading
+import io.github.coder7657.epihealth.core.Severity
+import io.github.coder7657.epihealth.core.Warning
+import io.github.coder7657.epihealth.core.Whereabouts
+import io.github.coder7657.epihealth.core.ZoneList
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.OffsetDateTime
+
+/** The cases of the design's own tests (day.test.mjs and break.mjs), on the real screen. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [26, 35], qualifiers = "w360dp-h800dp")
+class DayScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val tools = DayTools()
+    private var again = 0
+    private val calm = AnswerReader.conditions(Answers.CALM, Area(230, 726))
+    private val drink: Advice = AnswerReader.conditions(Answers.CONDITIONS, Area(230, 726)).warnings[0].advice!!
+
+    private fun moment(clock: String): Instant = OffsetDateTime.parse("2026-05-10T$clock:00+05:30").toInstant()
+
+    private fun warning(
+        hazard: String,
+        severity: Severity = Severity.DANGER,
+    ) = Warning(hazard, severity, "$hazard alert", drink)
+
+    /** Danger from noon to 5 pm, with an hour to take care before and after it. */
+    private fun hotDay(hour: Int) =
+        when (hour) {
+            in 12..16 -> HeatLevel.DANGER
+            11, 17 -> HeatLevel.CAUTION
+            else -> HeatLevel.BELOW
+        }
+
+    private fun state(
+        now: String,
+        warnings: List<Warning> = listOf(warning("heat")),
+        zones: String = Answers.NO_ZONES,
+        where: Whereabouts = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!),
+        at: Long = 0,
+        level: (Int) -> HeatLevel = ::hotDay,
+    ): ScreenState {
+        val time = moment(now)
+        val hours = List(24) { HeatHour(moment("00:00").plusSeconds(it * 3600L), level(it)) }
+        val conditions =
+            calm.copy(
+                nothingFound = warnings.isEmpty(),
+                warnings = warnings,
+                weather = calm.weather.copy(observedAt = time, hours = hours),
+                air = calm.air.copy(observedAt = time),
+            )
+        val known =
+            Known(
+                Loading(Loaded(AnswerReader.city(Answers.CITY), 0)),
+                Loading(Loaded(ZoneList(time, AnswerReader.zones(zones).zones), 0)),
+                Loading(Loaded(conditions, 0)),
+                where = where,
+            )
+        return ScreenState(
+            known.copy(conditionsArea = known.weatherPlace()).reportAt(at),
+            "Ahmedabad",
+            Access.PRECISE,
+            isBlocked = false,
+        )
+    }
+
+    private fun show(state: ScreenState) =
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(tryAgain = { again++ }), tools) } }
+
+    private fun said(): String {
+        compose.waitForIdle()
+        return compose
+            .onNodeWithTag("status")
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription]
+            .single()
+            .replace('\u00A0', ' ')
+    }
+
+    private fun assertSaid(start: String) = said().let { assertTrue("$it, not $start", it.startsWith(start)) }
+
+    private fun dial() = compose.onNodeWithTag("dial")
+
+    @Test
+    fun `turn it, go back to now, and never before now`() {
+        show(state("14:00"))
+        assertSaid("Now. Heat danger until 5 pm. Drink water. Advice from Health Ministry.")
+        dial().performTouchInput { swipeLeft(durationMillis = 400) }
+        assertTrue(said(), said().matches(Regex("Later today, .* pm\\. Cooler tonight\\. Today still has a heat.*")))
+        compose.onNodeWithText("Back to now").performClick()
+        assertSaid("Now. Heat danger until 5 pm.")
+        compose.onAllNodesWithText("Back to now").assertCountEquals(0)
+        dial().performTouchInput { swipeRight() }
+        assertSaid("Now. Heat danger until 5 pm.")
+        assertEquals(null, tools.dial.chosen)
+    }
+
+    @Test
+    fun `the point under the finger stays under it, and the words follow in every step`() {
+        show(state("14:00"))
+        dial().performTouchInput {
+            down(center)
+            moveBy(
+                androidx.compose.ui.geometry
+                    .Offset(-viewConfiguration.touchSlop - 1, 0f),
+            )
+            repeat(20) {
+                moveBy(
+                    androidx.compose.ui.geometry
+                        .Offset(-width / 60f, 0f),
+                    16,
+                )
+            }
+        }
+        compose.onNodeWithText("Later today", substring = true, useUnmergedTree = true).assertExists()
+        assertSaid("Now. Heat danger until 5 pm.") // silent while it moves
+        dial().performTouchInput { cancel() }
+        assertSaid("Later today")
+        assertFalse(tools.dial.isMoving)
+    }
+
+    @Test
+    fun `a vertical swipe scrolls and doesn't turn`() {
+        show(state("14:00"))
+        dial().performTouchInput { swipe(center, center.copy(y = center.y - 300)) }
+        compose.waitForIdle()
+        assertEquals(null, tools.dial.chosen)
+        assertEquals(0, again)
+    }
+
+    @Test
+    fun `a screen reader can turn it, and hears the time`() {
+        show(state("14:00"))
+        val config = dial().fetchSemanticsNode().config
+        assertEquals(listOf("Time of day"), config[SemanticsProperties.ContentDescription])
+        assertEquals("Now, 2:00 pm", config[SemanticsProperties.StateDescription].replace('\u00A0', ' '))
+        dial().performSemanticsAction(SemanticsActions.SetProgress) { turnTo -> assertTrue(turnTo(17.25f)) }
+        assertSaid("Later today, 5:15 pm. Take care, hot until 6 pm.")
+    }
+
+    @Test
+    fun `the rest of the day fits the clock`() {
+        var state by mutableStateOf(state("09:30", emptyList()) { HeatLevel.BELOW })
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
+        assertSaid("Now. No warnings right now.")
+        compose.runOnIdle { tools.dial.set(12.0) }
+        assertSaid("Later today, 12:00 pm. No heat warning today. This is only the heat forecast.")
+        compose.runOnIdle { tools.dial.set(19.0) }
+        assertSaid("Later today, 7:00 pm. No heat warning tonight.")
+        compose.runOnIdle { tools.dial.reset() }
+        state = state("11:30")
+        assertSaid("Now. Take care, hot until noon.")
+        state = state("23:59")
+        assertSaid("Now. Cooler tonight.")
+        compose.onNodeWithText("Now, 11:55\u00A0pm", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `bad air never hides a heat danger, and counts for the whole day`() {
+        val caution = warning("air", Severity.CAUTION)
+        var state by mutableStateOf(state("14:00", listOf(warning("heat"), caution)))
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
+        assertSaid("Now. Heat danger until 5 pm. The air is bad too.")
+        state = state("09:00", listOf(warning("heat"), caution))
+        assertSaid("Now. Bad air right now. air alert. Today also has a heat warning.")
+        compose.runOnIdle { tools.dial.set(20.0) }
+        assertSaid("Later today, 8:00 pm. Bad air today.")
+        state = state("09:00", listOf(warning("air"), warning("uv", Severity.CAUTION)))
+        assertSaid("Later today, 8:00 pm. Dangerous air today.")
+    }
+
+    @Test
+    fun `an hour without data can't be checked, now and later`() {
+        show(state("09:00", emptyList()) { if (it == 15) HeatLevel.UNKNOWN else HeatLevel.BELOW })
+        compose.runOnIdle { tools.dial.set(15.5) }
+        assertSaid("Later today, 3:30 pm. We can't check this hour. It could still be dangerous outside.")
+    }
+
+    @Test
+    fun `old data is fog, and wiping the glass tries again`() {
+        show(state("09:00", emptyList(), at = 4 * 60_000L) { HeatLevel.BELOW })
+        assertSaid("Now. We can't check everything right now. It could still be dangerous outside.")
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+        dial().performTouchInput {
+            swipeRight(durationMillis = 300)
+            swipeLeft(durationMillis = 300)
+        }
+        compose.waitForIdle()
+        assertTrue(again >= 1)
+        assertEquals("fog has no hours to turn to", null, tools.dial.chosen)
+        assertSaid("Now. We can't check everything right now.")
+    }
+
+    @Test
+    fun `a day that changes under the finger never breaks`() {
+        val days =
+            listOf(
+                state("14:00"),
+                state("07:00", emptyList()) { HeatLevel.UNKNOWN },
+                state("09:30", emptyList()) { HeatLevel.BELOW },
+                state("23:00"),
+                state("11:00", listOf(warning("air"))),
+                state("14:00", where = Whereabouts.NotAsked),
+                state("14:00", where = Whereabouts.SwitchedOff),
+                state("09:00", emptyList(), Answers.ZONES),
+            )
+        var state by mutableStateOf(days[0])
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
+        repeat(40) {
+            dial().performTouchInput { swipeLeft(durationMillis = 60) }
+            state = days[it % days.size]
+            dial().performTouchInput { swipeRight(centerX, right, 60) }
+        }
+        state = days[3]
+        compose.runOnIdle { tools.dial.reset() }
+        assertSaid("Now. Cooler tonight.")
+        state = days[0]
+        assertSaid("Now. Heat danger until 5 pm.")
+    }
+}

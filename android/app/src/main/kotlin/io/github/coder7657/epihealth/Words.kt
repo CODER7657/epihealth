@@ -11,8 +11,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.text.BidiFormatter
 import androidx.core.text.layoutDirection
+import io.github.coder7657.epihealth.core.CITY_TIME
 import io.github.coder7657.epihealth.core.Gap
-import io.github.coder7657.epihealth.core.Heading
 import io.github.coder7657.epihealth.core.Severity
 import java.time.Instant
 import java.time.ZoneId
@@ -22,20 +22,6 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
-
-@StringRes
-fun Heading.words() =
-    when (this) {
-        Heading.DANGER -> R.string.heading_danger
-        Heading.CAUTION -> R.string.heading_caution
-        Heading.MAYBE_DANGER -> R.string.heading_maybe_danger
-        Heading.MAYBE_CAUTION -> R.string.heading_maybe_caution
-        Heading.NOTHING_FOUND -> R.string.heading_nothing_found
-        Heading.CANT_CHECK -> R.string.heading_cant_check
-        Heading.CHECKING -> R.string.heading_checking
-        Heading.ASK_LOCATION -> R.string.heading_ask_location
-        Heading.NOT_COVERED -> R.string.heading_not_covered
-    }
 
 @StringRes
 fun Gap.words() =
@@ -116,6 +102,25 @@ fun time(moment: Instant): String =
         .withLocale(locale())
         .withZone(ZoneId.systemDefault())
         .format(moment)
+
+/** The city's time, because the dial shows the city's day. */
+@Composable
+fun clock(moment: Instant): String = cityTime(moment, "h:mm")
+
+/** For example "5 pm". */
+@Composable
+fun fullHour(moment: Instant): String =
+    if (moment.atZone(CITY_TIME).hour == 12) stringResource(R.string.noon) else cityTime(moment, "h")
+
+@Composable
+private fun cityTime(
+    moment: Instant,
+    pattern: String,
+): String {
+    val time = moment.atZone(CITY_TIME)
+    val half = stringResource(if (time.hour < 12) R.string.am else R.string.pm)
+    return DateTimeFormatter.ofPattern(pattern, locale()).format(time) + "\u00A0" + half
+}
 
 @Composable
 fun number(

@@ -1,0 +1,131 @@
+package io.github.coder7657.epihealth
+
+import android.graphics.Bitmap
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.Pictures
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [26, 35])
+class DayPicturesTest {
+    private val test = TestScope()
+    private val asked = mutableListOf<String>()
+    private val made = mutableListOf<Bitmap>()
+
+    private fun pictures(
+        isSmall: Boolean = false,
+        read: (String) -> Bitmap? = { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888) },
+    ) = DayPictures(test, isSmall, StandardTestDispatcher(test.testScheduler)) { name, _ ->
+        asked += name
+        read(name)?.also { made += it }
+    }
+
+    private fun DayPictures.inMemory() = (0 until Pictures.COUNT).filter { world(it) != null }
+
+    @Test
+    fun `the nearest picture comes first, then the small ones, then its neighbours`() {
+        val pictures = pictures()
+        pictures.aim(27.2)
+        test.runCurrent()
+        assertEquals(listOf("w27", "person", "kite", "fog", "w28", "w26", "w29"), asked.take(7))
+    }
+
+    @Test
+    fun `looks ahead in the direction of turning, and stays inside the day`() {
+        val pictures = pictures()
+        pictures.aim(27.0, isBackwards = true)
+        test.runCurrent()
+        assertTrue(asked.indexOf("w26") < asked.indexOf("w28"))
+        listOf(0.0, 51.0, -9.0, 99.0).forEach { pictures.aim(it) }
+        test.runCurrent()
+        assertNotNull(pictures.world(51))
+        assertEquals(asked.size, asked.toSet().size)
+    }
+
+    @Test
+    fun `a whole day of turning keeps only a few, and gives the others back`() {
+        for (isSmall in listOf(false, true)) {
+            made.clear()
+            val pictures = pictures(isSmall)
+            val most = if (isSmall) 4 else 9
+            (0..51).plus(51 downTo 0).forEach {
+                pictures.aim(it.toDouble())
+                test.runCurrent()
+                assertTrue(pictures.inMemory().size <= most)
+                assertNotNull(pictures.world(it))
+            }
+            assertEquals(pictures.inMemory().size + 3, made.count { !it.isRecycled })
+        }
+    }
+
+    @Test
+    fun `a missing or damaged picture is asked for once, and the nearest one takes its place`() {
+        val bad = mapOf("w27" to IOException("gone"), "w28" to IllegalArgumentException("damaged"), "person" to null)
+        val pictures =
+            pictures {
+                if (it in bad) bad[it]?.let { error -> throw error }
+                if (it in bad) null else Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            }
+        repeat(3) {
+            pictures.aim(27.0)
+            test.runCurrent()
+        }
+        assertEquals(1, asked.count { it == "w27" })
+        assertNull(pictures.world(27))
+        assertNotNull(pictures.nearest(27))
+        assertNull(pictures.person)
+        assertNotNull(pictures.kite)
+    }
+
+    @Test
+    fun `without any picture, or without memory, it just stays empty`() {
+        val pictures = pictures { throw OutOfMemoryError() }
+        pictures.aim(27.0)
+        test.runCurrent()
+        assertNull(pictures.nearest(27))
+    }
+
+    @Test
+    fun `gives its memory back and wakes up again`() {
+        val pictures = pictures()
+        pictures.wake() // nothing was wanted yet
+        pictures.aim(27.0)
+        test.runCurrent()
+        pictures.shrink()
+        test.runCurrent()
+        assertEquals(listOf(27), pictures.inMemory())
+        pictures.sleep()
+        assertTrue(made.all { it.isRecycled })
+        assertNull(pictures.kite)
+        pictures.wake()
+        test.runCurrent()
+        assertNotNull(pictures.world(27))
+        assertNotNull(pictures.kite)
+    }
+
+    @Test
+    fun `every picture is in the app, and small enough`() {
+        val names = (0 until Pictures.COUNT).map(DayPictures::nameOf) + listOf("person", "kite", "fog")
+        val files = File("src/main/assets/day").listFiles().orEmpty()
+        assertEquals(names.map { "$it.webp" }.toSet(), files.map { it.name }.toSet())
+        assertTrue(files.sumOf { it.length() } < 6_000_000)
+        val read = DayPictures.reader(ApplicationProvider.getApplicationContext<android.app.Application>().assets)
+        assertNotNull(read("w00", false))
+        assertFalse(runCatching { read("w99", false) }.isSuccess)
+    }
+}

@@ -46,7 +46,7 @@ private fun WeatherPart(
     val unknown = stringResource(R.string.not_known)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Reading(
-            R.string.temperature_now,
+            R.string.now,
             weather.temperatureC?.let { stringResource(R.string.celsius, number(it)) } ?: unknown,
         )
         Reading(
