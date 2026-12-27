@@ -86,6 +86,7 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 
 - **Two modules.** `core` is plain Kotlin: it reads the answers, checks the shapes and decides what may be said. `app` has the network, the location and the screen.
 - **"No heat warning" needs everything:** the zones, the weather, the air and the location, all fresh and understood. Anything else is "We can't check the heat", with the reason.
+- **An answer that is broken, incomplete or contradicts itself never looks calmer than no answer.** Such an hour is "not known", and a danger that can still be read is kept.
 - **One result for one moment.** `DayView` decides the words, the colour, the ring and the picture together, so they can't disagree. A test checks this for every 5 minutes of the day in 14 states.
 - **The worst comes first,** a sure danger before a possible one. Heat danger comes before bad air. A mild hour on a day with a heat warning is "Cooler", never "No heat warning".
 - **Bad air counts for the rest of today,** because there is no air forecast. On a later hour the words say that we only know the air now.
@@ -102,6 +103,8 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 - **The location circle grows** until the next location comes, because the person may be moving: by the phone's speed plus speeding up at 2 m/s each second, but never faster than 30 m/s (108 km/h) unless the phone says so. Without a speed from the phone it grows by 30 m/s.
 - **Answers are trusted for a short time:** zones 3 minutes, weather and air 15 minutes, a location 1 minute. Locations come about every 5 seconds.
 - **Without a location,** the app shows the weather for the middle of the city, and says so.
+- **Reading aloud** uses only an English voice that is installed and works without internet.
+- **Each zone's shape remembers where the last place lies in it.** The longest list the server can make then costs no visible wait when you come back to the app.
 - **No map.** A list works with a screen reader, and tells no map server where you look.
 - **Sugar is never guessed.** Added and total sugar, ml and g, and 100 ml and one serving are kept apart. The app asks about anything missing or unclear, such as "1,000". One cube is 4 g. It gives no verdict and no daily limit, because the official limits differ. During a heat warning, the Health Ministry's line about drinks stands next to it.
 - **Only the choices in Settings are stored** on the phone. So after a restart without internet, a zone that was seen before is not shown. The app says so.
