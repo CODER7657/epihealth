@@ -4,6 +4,8 @@ A small prototype for the EpiHealth idea in GSoC 2027. A health official draws a
 
 It also shows live weather and estimated air quality for Ahmedabad.
 
+There is a web page and a first version of an Android app. Both read the same server.
+
 **This is a student prototype. Don't use it for real health decisions.**
 
 ![An official draws a zone on the map](docs/images/official-draws.jpg)
@@ -23,7 +25,7 @@ The zone and the official in these pictures are made up. Map © [OpenStreetMap](
 - Advice is copied word for word from the Health Ministry, CPCB and WHO, with links.
 
 ## Privacy
-Your exact location stays in the browser, which checks the zones itself. Only a place rounded to 0.1 degree (about 11 km) goes to the server for the weather. The map tiles come from OpenStreetMap, so its server can see which part of the map you look at. The public map stops at a wide zoom level for this reason.
+Your exact location stays in the browser or the app, which checks the zones itself. Only a place rounded to 0.1 degree (about 11 km) goes to the server for the weather. The map tiles come from OpenStreetMap, so its server can see which part of the map you look at. The public map stops at a wide zoom level for this reason. The Android app has no map, and it doesn't store or log your location.
 
 ## Run it
 You need Python 3.12, [uv](https://docs.astral.sh/uv/) and Node 22.
@@ -43,6 +45,19 @@ uv run uvicorn epihealth.app:from_env --factory --env-file .env --port 8010 --no
 ```
 
 Open http://127.0.0.1:8010. The officials' page is at http://127.0.0.1:8010/#official.
+
+### Android app
+You need JDK 17 and the Android SDK with platform 36.1 and build tools 36.1.0. Start the server as above, then start an Android emulator and run this in `android`:
+
+```
+./gradlew :app:installDebug
+```
+
+The debug app reads the server on your computer at port 8010. For another address, add `-PepihealthApiUrl=https://...`.
+
+The app shows today's weather and air, and the open zones. It checks on the phone if you are inside, maybe inside, or outside each zone. It has no accounts, map, push alerts or background tracking, and it can't draw zones.
+
+A release build only accepts an https address. There is no public server yet, so without an address it can only say that it can't check.
 
 ### Keep zones after a restart
 Without a database, zones are lost when the server stops. To save them, use PostgreSQL with PostGIS (tested with 18.4 and 3.7.0). Run this once as the database admin:
@@ -72,7 +87,11 @@ uv run python -m epihealth.check_sources   # is each advice line still on its of
 cd ../web
 npm test
 npm run typecheck
+cd ../android
+./gradlew :core:test :app:testDebugUnitTest ktlint :app:lintDebug :app:lintRelease
 ```
+
+`web/src/zone-check-cases.json` holds places in and around zones. The web page, the Android app and the server's shape library must all give the same answers for them.
 
 The PostGIS tests are skipped without a test database. To run them too, make one as the database admin, after the steps above:
 
@@ -89,7 +108,9 @@ uv run --env-file .env.test pytest
 ```
 
 ## Not done yet
-- No Android app, push alerts or background tracking.
+- No push alerts or background tracking.
+- No health expert has reviewed the advice yet. The Android app says so.
+- The Android app is in English only. Hindi and Gujarati need someone who can check the health wording.
 - The air estimate has not been compared with CPCB station readings.
 - Heat levels come from the 2018 Ahmedabad Heat Action Plan. I found no newer edition.
 

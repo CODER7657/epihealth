@@ -19,7 +19,7 @@ A health official draws a danger zone on a map. A person inside it sees a warnin
 | Zone safety status | Zones drawn by officials, plus heat, air and UV levels |
 | Diet and health advice | Fixed text from official pages, each with its link |
 
-A native Android app is not part of this prototype.
+The Android app does the same check on the phone. See "Android app" below.
 
 ## Decisions
 1. **Exact location stays on the device.** The server sends all zones and the browser checks which ones contain the person. The public map stops at zoom 13, so the map tile server sees only a wide area. For weather, the browser rounds the position to 0.1 degree (about 11 km) before asking.
@@ -74,5 +74,19 @@ The routes use a small zone store with two versions: PostGIS, and memory for tes
 - **The database checks each row too:** a valid polygon, a known level, and an end after the start.
 - **The phone still does the matching,** so exact locations never reach the server or the database.
 
+## Android app
+Code in `android/`. It uses the three public routes above and changes nothing on the server.
+
+- **Two modules.** `core` is plain Kotlin: it reads the answers, checks the shapes and decides what may be said. `app` has the network, the location and the screen.
+- **"No warnings" needs everything:** the zones, the weather, the air and the location, all fresh and understood. Anything else is "We can't check everything right now", with the reason.
+- **The same shape check as the web page,** including borders and holes.
+- **The location circle is doubled.** Android's accuracy means a 68% chance that you are inside the circle. Browsers are asked for 95%. With Android's number the app would say "outside" too often.
+- **Time** is the server's `now` plus the phone's uptime. The phone's own clock is not used.
+- **One zone that can't be read refuses the whole list,** as on the web page.
+- **Answers are trusted for a short time:** zones 3 minutes, weather and air 15 minutes, a location 2 minutes.
+- **Without a location,** the app shows the weather for the middle of the city, and says so.
+- **No map.** A list works with a screen reader, and tells no map server where you look.
+- **Nothing is stored** on the phone.
+
 ## Not in this prototype
-Android app, push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.
+Push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.
