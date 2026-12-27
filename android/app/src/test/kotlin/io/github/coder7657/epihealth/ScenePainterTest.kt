@@ -126,6 +126,32 @@ class ScenePainterTest {
     }
 
     @Test
+    fun `the number of an hour lies at its place, and is pale when it is past`() {
+        fun darkest(): Int {
+            val x = Ring.x(0.0, 0.805).toInt()
+            val y = Ring.y(0.0, 0.805).toInt()
+            return (-20..20).minOf { dx -> (0..12).minOf { Color.red(target.getPixel(x + dx, y + it)) } }
+        }
+        draw(14.0)
+        assertEquals("ink", true, darkest() < 60)
+        draw(9.0)
+        assertEquals("pale", true, darkest() in 120..210)
+        draw(14.5)
+        assertEquals("nothing between two hours", true, darkest() > 210)
+    }
+
+    @Test
+    fun `nothing is drawn beside the pictures, also without them`() {
+        val wide = Bitmap.createBitmap(1180, 1560, Bitmap.Config.ARGB_8888)
+        val scene = Scene(hot.runs(), Overlay.NONE, Spot.OUTSIDE, isHeatDay = true)
+        painter.draw(Canvas(wide).apply { translate(200f, 0f) }, scene, Moment().apply { hour = 14.0 }, null, null)
+        for (y in 0 until 1560) {
+            assertEquals(0, wide.getPixel(190, y))
+            assertEquals(0, wide.getPixel(990, y))
+        }
+    }
+
+    @Test
     fun `a broken picture throws, which the screen catches`() {
         val broken = pictures { Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { recycle() } }
         broken.aim(21.0)

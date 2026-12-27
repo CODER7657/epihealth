@@ -137,12 +137,12 @@ class ScenePainter(
     ) {
         val hour = moment.hour
         val hasWorld = pictures != null && drawWorld(canvas, pictures, hour)
-        if (!hasWorld) ring.drawPlain(canvas)
+        if (!hasWorld) canvas.withClip(0f, 0f, WIDTH, FULL_HEIGHT) { ring.drawPlain(this) }
         val isClear = scene.overlay == Overlay.NONE
         if (hasWorld && isClear) pictures.kite?.let { drawKite(canvas, it, hour) }
         // Without a picture the ring is always light.
         scene.runs?.let {
-            canvas.withClip(0f, 0f, WIDTH, 1560f) {
+            canvas.withClip(0f, 0f, WIDTH, FULL_HEIGHT) {
                 ring.draw(this, it, hour, moment.now, hasWorld && nightness(hour) > DARK_RING)
             }
         }
@@ -255,6 +255,7 @@ class ScenePainter(
         const val TOP = 515f
         const val WIDTH = 780f
         const val HEIGHT = 925f
+        private const val FULL_HEIGHT = 1560f
         private const val VEIL = 64
         private const val DARK_RING = 0.6
         private const val PERSON_COUNT = 18

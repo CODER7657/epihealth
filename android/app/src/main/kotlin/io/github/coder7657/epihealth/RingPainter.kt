@@ -5,7 +5,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import androidx.core.graphics.withMatrix
 import io.github.coder7657.epihealth.core.Band
 import io.github.coder7657.epihealth.core.Ring
 import io.github.coder7657.epihealth.core.Run
@@ -30,6 +29,10 @@ class RingPainter(
     private val bandText = text(font, 700, 100f)
     private val hourText = text(font, 680, 160f)
     private val halfText = text(font, 600, 76f)
+    private val ink = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val numbers = List(12) { Stamp(if (it == 0) "12" else "$it", hourText) }
+    private val am = Stamp(words.am, halfText)
+    private val pm = Stamp(words.pm, halfText)
     private val path = Path()
     private val matrix = Matrix()
     private val values = FloatArray(9)
@@ -40,6 +43,11 @@ class RingPainter(
                 widths.indices.forEach { widths[it] = ((widths[it] + 2) / PER_RADIAN).toFloat() }
             }
         }
+    private val stamps =
+        words.bands.values
+            .flatMap { it.toList() }
+            .toSet()
+            .associateWith { Stamp("$it", bandText) }
     private val lengths = letters.mapValues { it.value.sum() }
 
     private fun text(
@@ -102,10 +110,10 @@ class RingPainter(
         if (high - low < length) return
         // In the middle of its hours, or as near to it as can be seen.
         var angle = (((run.from + run.to) / 2.0 - hour) * Ring.HOUR - length / 2).coerceIn(low, high - length)
-        bandText.color = if (run.band == Band.DANGER) PAPER_COLOUR else INK_COLOUR
+        ink.color = if (run.band == Band.DANGER) PAPER_COLOUR else INK_COLOUR
         for (index in word.indices) {
             val width = widths[index]
-            drawText(canvas, word, index, index + 1, angle + width / 2, BAND / 2, 1.25f, bandText)
+            stamp(canvas, stamps.getValue(word[index]), angle + width / 2, BAND / 2, 1.25f)
             angle += width
         }
     }
@@ -145,14 +153,10 @@ class RingPainter(
         drawLine(canvas, angle, BAND + 0.03, angle, BAND + if (isHour) 0.12 else 0.08)
         if (!isHour) return
         val number = quarter / 4
-        hourText.color = colour
-        hourText.alpha = alpha
-        halfText.color = colour
-        halfText.alpha = alpha
-        val digits = NUMBERS[number % 12]
-        drawText(canvas, digits, 0, digits.length, angle, 0.805, 1.45f, hourText)
-        val half = if (number < 12) words.am else words.pm
-        drawText(canvas, half, 0, half.length, angle, 0.525, 1.45f, halfText)
+        ink.color = colour
+        ink.alpha = alpha
+        stamp(canvas, numbers[number % 12], angle, 0.805, 1.45f)
+        stamp(canvas, if (number < 12) am else pm, angle, 0.525, 1.45f)
     }
 
     private fun drawLine(
@@ -197,15 +201,12 @@ class RingPainter(
     }
 
     /** Lays the text flat on the ring at this point. */
-    private fun drawText(
+    private fun stamp(
         canvas: Canvas,
-        text: String,
-        start: Int,
-        end: Int,
+        stamp: Stamp,
         angle: Double,
         depth: Double,
         stretch: Float,
-        paint: Paint,
     ) {
         val x = Ring.x(angle, depth)
         val y = Ring.y(angle, depth)
@@ -217,7 +218,7 @@ class RingPainter(
         values[Matrix.MTRANS_Y] = y.toFloat()
         values[Matrix.MPERSP_2] = 1f
         matrix.setValues(values)
-        canvas.withMatrix(matrix) { drawText(text, start, end, 0f, paint.textSize * HALF_CAPITAL, paint) }
+        stamp.draw(canvas, matrix, ink)
     }
 
     private companion object {
@@ -233,14 +234,12 @@ class RingPainter(
         const val TINY = 0.01
         const val PER_RADIAN = 8192 / (2 * PI)
         const val PER_DEPTH = 512.0
-        const val HALF_CAPITAL = 0.35f
         const val INK_COLOUR = 0xFF1F1615.toInt()
         const val PAPER_COLOUR = 0xFFFBF5E9.toInt()
         const val STRIPE = 0x801F1615.toInt()
         const val RIM = 0xFF2A1410.toInt()
         const val IVORY = 0xFFE6D7B8.toInt()
         const val BRASS = 0xFFB08A3E.toInt()
-        val NUMBERS = List(12) { if (it == 0) "12" else "$it" }
         val COLOURS =
             mapOf(
                 Band.DANGER to 0xFFA3283B.toInt(),
