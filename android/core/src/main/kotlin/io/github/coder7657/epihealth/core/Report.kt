@@ -356,7 +356,7 @@ data class Known(
                     else -> null
                 },
             )
-        val isUnsure = gaps.isEmpty() && found.warnings.isEmpty() && !found.nothingFound
+        val isUnsure = gaps.isEmpty() && (found.isUnsure || (found.warnings.isEmpty() && !found.nothingFound))
         return if (isUnsure) listOf(Gap.SERVER_UNSURE) else gaps
     }
 

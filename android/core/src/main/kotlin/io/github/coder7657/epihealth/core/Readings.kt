@@ -32,6 +32,9 @@ fun airLevel(index: Int) =
         else -> AirLevel.SEVERE
     }
 
+/** "Very poor" or worse, from which the server calls it a danger. */
+fun isDangerousAir(index: Int) = airLevel(index) >= AirLevel.VERY_POOR
+
 /** "Very high" or more for the World Health Organization. */
 val SunLevel.isStrong get() = this >= SunLevel.VERY_HIGH
 
@@ -90,5 +93,5 @@ private fun Double?.heat(band: Band) = this?.takeIf { it in POSSIBLE_HEAT }?.let
 private fun Weather.temperatureAt(day: DayView) =
     day.at
         ?.let { at ->
-            hours.find { Duration.between(it.at, at) in Duration.ZERO..<Duration.ofHours(1) }
+            hours.orEmpty().find { Duration.between(it.at, at) in Duration.ZERO..<Duration.ofHours(1) }
         }?.temperatureC

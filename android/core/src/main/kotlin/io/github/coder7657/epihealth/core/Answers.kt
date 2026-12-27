@@ -74,7 +74,14 @@ class ZoneList(
 }
 
 /** [BELOW] means under the heat limits in this hour. It never means "no warning": the whole day decides that. */
-enum class HeatLevel { DANGER, CAUTION, BELOW, UNKNOWN }
+enum class HeatLevel(
+    val severity: Severity? = null,
+) {
+    DANGER(Severity.DANGER),
+    CAUTION(Severity.CAUTION),
+    BELOW,
+    UNKNOWN,
+}
 
 data class HeatHour(
     val at: Instant,
@@ -91,8 +98,8 @@ data class Weather(
     val uvIndex: Double?,
     val observedAt: Instant?,
     val source: Source,
-    /** The hours of the city's day. Empty from an older server, or when they can't be read. */
-    val hours: List<HeatHour> = emptyList(),
+    /** The hours of the city's day. Null from an older server, and empty when they can't be read. */
+    val hours: List<HeatHour>? = null,
 ) {
     companion object {
         val UNREADABLE = Weather(false, false, false, null, null, null, null, Source("", null))
@@ -112,7 +119,7 @@ data class Air(
     val note: String?,
     val observedAt: Instant?,
     val source: Source,
-    /** The index of the worst pollutant, which the server's warning is about. Null when not every one could be read. */
+    /** The index of the worst pollutant, which the server's warning is about. Null when another could be worse. */
     val worst: Int? = null,
 ) {
     companion object {
@@ -133,12 +140,12 @@ data class Warning(
     /** The number that this warning came with, so that word and number always belong together. */
     val airIndex: Int? = null,
 ) {
-    /** From the server's level and its number. Without a number that fits, it is never called only "take care". */
+    /** The worse of the server's level and its number. Without a number that fits, it is never called only "take care". */
     val airTrouble
         get() =
             when {
                 hazard != "air" -> null
-                severity == Severity.DANGER -> AirTrouble.DANGEROUS
+                severity == Severity.DANGER || (airIndex != null && isDangerousAir(airIndex)) -> AirTrouble.DANGEROUS
                 airIndex in MODERATE_AIR -> AirTrouble.CARE
                 else -> AirTrouble.BAD
             }
@@ -160,11 +167,16 @@ data class Conditions(
     val warnings: List<Warning>,
     /** At least one warning couldn't be read, so [warnings] is not all of them. */
     val hasBrokenWarnings: Boolean = false,
+    /** Its parts contradict each other, so something worse could be missing. */
+    val isUnsure: Boolean = false,
 ) {
-    val isComplete get() = weather.complete && air.complete && !hasBrokenWarnings
+    private val hasAllWarnings get() = !hasBrokenWarnings && !isUnsure
+
+    val isComplete get() = weather.complete && air.complete && hasAllWarnings
 
     /** Every value is there, and nothing was found that the large words must say. */
-    val isCalm get() = nothingFound || (isComplete && warnings.isNotEmpty() && warnings.all { it.isQuiet })
+    val isCalm
+        get() = !isUnsure && (nothingFound || (isComplete && warnings.isNotEmpty() && warnings.all { it.isQuiet }))
 
     /**
      * A warning goes only when newer, complete data doesn't have it any more. Data that is missing now
@@ -179,7 +191,7 @@ data class Conditions(
                 val from = old.keptFrom ?: last!!.askedAt
                 val isComplete = if (old.hazard == "air") air.complete else weather.complete
                 old.copy(keptFrom = from).takeUnless {
-                    (isComplete && !hasBrokenWarnings) || now - from > KEEP_WARNING_MS ||
+                    (isComplete && hasAllWarnings) || now - from > KEEP_WARNING_MS ||
                         warnings.any { it.hazard == old.hazard }
                 }
             }

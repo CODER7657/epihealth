@@ -67,14 +67,50 @@ object AnswerReader {
         val status = root.string("status")
         val warnings = root.need("warnings").asArray("warnings").map { orNull { warning(it.asObject("warning")) } }
         val air = orNull { air(root.need("air").asObject("air")) } ?: Air.UNREADABLE
+        val weather = orNull { weather(root.need("weather").asObject("weather")) } ?: Weather.UNREADABLE
+        val found = warnings.filterNotNull().map { if (it.hazard == "air") it.withNumber(air.worst) else it }
         return Conditions(
             nothingFound = status == "none",
-            weather = orNull { weather(root.need("weather").asObject("weather")) } ?: Weather.UNREADABLE,
+            weather = weather,
             air = air,
-            warnings = warnings.filterNotNull().map { if (it.hazard == "air") it.copy(airIndex = air.worst) else it },
+            warnings = found,
             hasBrokenWarnings = null in warnings,
+            isUnsure = isContradiction(status, weather, air, found),
         )
     }
+
+    /** The worse of the server's level and its number counts. */
+    private fun Warning.withNumber(index: Int?): Warning {
+        val warning = copy(airIndex = index)
+        return if (warning.airTrouble == AirTrouble.DANGEROUS) warning.copy(severity = Severity.DANGER) else warning
+    }
+
+    /** True when the status, a number or an hour is worse than the warnings say. This server never sends that. */
+    private fun isContradiction(
+        status: String,
+        weather: Weather,
+        air: Air,
+        warnings: List<Warning>,
+    ): Boolean {
+        val said =
+            when (status) {
+                "none" -> null
+                "caution" -> Severity.CAUTION
+                "danger" -> Severity.DANGER
+                else -> return true
+            }
+        val hottest =
+            weather.hours
+                .orEmpty()
+                .mapNotNull { it.level.severity }
+                .maxOrNull()
+        val hasAir = warnings.any { it.hazard == "air" }
+        return said isWorseThan warnings.maxOfOrNull { it.severity } ||
+            hottest isWorseThan warnings.filter { it.hazard == "heat" }.maxOfOrNull { it.severity } ||
+            (!hasAir && !air.stale && air.worst != null && airLevel(air.worst) >= AirLevel.MODERATE)
+    }
+
+    private infix fun Severity?.isWorseThan(other: Severity?) = this != null && (other == null || this > other)
 
     private fun <T> orNull(read: () -> T): T? =
         try {
@@ -129,17 +165,18 @@ object AnswerReader {
     }
 
     private fun weather(raw: JsonObject): Weather {
+        val hours = if ("hours" in raw) orNull { hours(raw.need("hours")) }.orEmpty() else null
         val weather =
             Weather(
                 available = raw.flag("available"),
-                complete = raw.flag("complete"),
+                complete = raw.flag("complete") && hours?.isEmpty() != true,
                 stale = raw.flag("stale"),
                 temperatureC = raw.numberOrNull("temperature_c"),
                 maxTodayC = raw.numberOrNull("max_today_c"),
                 uvIndex = raw.numberOrNull("uv_index"),
                 observedAt = raw.timeOrNull("observed_at"),
                 source = dataSource(raw),
-                hours = orNull { hours(raw["hours"]) }.orEmpty(),
+                hours = hours,
             )
         val values = listOf(weather.temperatureC, weather.maxTodayC, weather.uvIndex, weather.observedAt)
         if (weather.complete && null in values) throw BadAnswer("the weather is not as complete as it says")
@@ -147,9 +184,9 @@ object AnswerReader {
     }
 
     /** Read apart from the day's own values, which must not get lost with a bad hour. */
-    private fun hours(raw: JsonElement?): List<HeatHour> {
+    private fun hours(raw: JsonElement): List<HeatHour> {
         val hours =
-            raw?.asArray("hours").orEmpty().map {
+            raw.asArray("hours").map {
                 val hour = it.asObject("hour")
                 HeatHour(
                     hour.need("at").asTime("at"),
@@ -172,6 +209,7 @@ object AnswerReader {
     private fun air(raw: JsonObject): Air {
         val overall = raw["overall"].takeUnless { it == null || it is JsonNull }?.asObject("overall")
         val pollutants = raw.need("pollutants").asArray("pollutants")
+        val indexes = pollutants.map { orNull { airIndex(it.asObject("pollutant")) } }
         val air =
             Air(
                 available = raw.flag("available"),
@@ -184,7 +222,8 @@ object AnswerReader {
                 note = raw["note"].textOrNull()?.let { clean(it, MAX_TEXT) },
                 observedAt = raw.timeOrNull("observed_at"),
                 source = dataSource(raw),
-                worst = orNull { pollutants.maxOfOrNull { airIndex(it.asObject("pollutant")) } },
+                // One that can't be read could be the worst, but it can't make a dangerous one better.
+                worst = indexes.filterNotNull().maxOrNull()?.takeIf { null !in indexes || isDangerousAir(it) },
             )
         if (air.complete && (air.overall == null || air.observedAt == null || pollutants.isEmpty())) {
             throw BadAnswer("the air data is not as complete as it says")

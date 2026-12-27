@@ -120,6 +120,7 @@ private class DayMaker(
             ?.warnings
             .orEmpty()
             .filter { report.conditionsAreHere }
+    private val hours = report.conditions?.weather?.hours
     private val heatWarning = warnings.filter { it.hazard == "heat" }.maxByOrNull { it.severity }
     private val heatBands = List(HOURS, ::heatBandOf)
 
@@ -193,16 +194,28 @@ private class DayMaker(
         }
     }
 
+    /**
+     * The last measurement was above the forecast and made its own hour worse than this one. Nothing newer says that
+     * it is over, so the day's own warning counts.
+     */
+    private fun couldBeAsHot(start: Instant): Boolean {
+        val weather = report.conditions?.weather ?: return false
+        val measured = weather.temperatureC ?: return false
+        val at = weather.observedAt ?: return false
+        val (before, after) =
+            hours.orEmpty().zipWithNext().find { (one, next) -> at in one.at..<next.at && next.at <= start }
+                ?: return false
+        val isAboveForecast = listOfNotNull(before.temperatureC, after.temperatureC).none { it >= measured }
+        val level = hours.orEmpty().find { it.at == start }?.level
+        return isAboveForecast && before.level.severity != null && (level == null || level > before.level)
+    }
+
     private fun startOf(hour: Int) = today?.atTime(hour, 0)?.atZone(CITY_TIME)?.toInstant()
 
     private fun heatBandOf(hour: Int): Band {
         val start = startOf(hour) ?: return Band.UNKNOWN
-        val hours =
-            report.conditions
-                ?.weather
-                ?.hours
-                .orEmpty()
-        return when (hours.find { it.at == start }?.level.takeIf { report.conditionsAreHere }) {
+        if (!report.conditionsAreHere || (hour == hourOf(now) && couldBeAsHot(start))) return Band.UNKNOWN
+        return when (hours.orEmpty().find { it.at == start }?.level) {
             HeatLevel.DANGER -> Band.DANGER
 
             HeatLevel.CAUTION -> Band.CAUTION
@@ -285,13 +298,8 @@ private class DayMaker(
 
     /** An older server sends no hours. Then its answer about the whole day counts for the present moment. */
     private fun isAllChecked(): Boolean {
-        val hours =
-            report.conditions
-                ?.weather
-                ?.hours
-                .orEmpty()
         if (isLater) return band == Band.BELOW
-        return report.heading == Heading.NOTHING_FOUND && (band == Band.BELOW || hours.isEmpty())
+        return report.heading == Heading.NOTHING_FOUND && (band == Band.BELOW || hours == null)
     }
 
     /** When the band changes. Null when it stays the same until midnight. */

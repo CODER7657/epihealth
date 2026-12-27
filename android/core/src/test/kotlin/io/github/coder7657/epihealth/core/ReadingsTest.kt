@@ -60,7 +60,7 @@ class ReadingsTest {
     fun `a later hour has its own temperature and its own level`() {
         assertEquals(Reading(39.0, Band.BELOW), report().read("19:55").heat)
         assertEquals(Reading(36.0, Band.DANGER), report().read("16:00").heat)
-        val noNumbers = weather().run { copy(hours = hours.map { it.copy(temperatureC = null) }) }
+        val noNumbers = weather().run { copy(hours = hours!!.map { it.copy(temperatureC = null) }) }
         assertNull(report(noNumbers).read("19:00").heat)
     }
 

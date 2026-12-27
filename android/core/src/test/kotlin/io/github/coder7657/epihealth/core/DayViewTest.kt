@@ -36,7 +36,7 @@ class DayViewTest {
 
     private fun known(
         now: String,
-        hours: List<HeatHour> = hours(::hotDay),
+        hours: List<HeatHour>? = hours(::hotDay),
         warnings: List<Warning> = listOf(heat(Severity.DANGER)),
         zones: List<Zone> = emptyList(),
         where: Whereabouts = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, start)!!),
@@ -61,7 +61,7 @@ class DayViewTest {
 
     private fun Known.day(chosen: String? = null) = reportAt(start).dayAt(chosen?.let(::clock))
 
-    private fun noHours(warnings: List<Warning>) = known("14:00", emptyList(), warnings)
+    private fun noHours(warnings: List<Warning>) = known("14:00", null, warnings)
 
     @Test
     fun `the words of a hot day, hour by hour`() {
@@ -443,7 +443,7 @@ class DayViewTest {
                 good.weather.copy(complete = false),
                 good.weather.copy(stale = true),
                 good.weather.copy(observedAt = null),
-                good.weather.copy(hours = emptyList()),
+                good.weather.copy(complete = false, hours = emptyList()),
             )
         val airs = listOf(good.air, good.air.copy(complete = false), good.air.copy(observedAt = null))
         val warnings = listOf(emptyList(), listOf(heat(Severity.CAUTION)), listOf(heat(Severity.DANGER)))

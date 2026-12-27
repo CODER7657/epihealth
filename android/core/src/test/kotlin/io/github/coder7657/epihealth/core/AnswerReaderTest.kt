@@ -371,14 +371,14 @@ class AnswerReaderTest {
     fun `reads the hours of the day`() {
         val names = listOf("\"danger\"", "\"caution\"", "\"below\"", "\"unknown\"", "\"none\"", "null", "3")
         val raw = names.mapIndexed { index, it -> hour("0$index:30", it) }
-        val hours = hoursOf("[${raw.joinToString()}]").hours
+        val hours = hoursOf("[${raw.joinToString()}]").hours!!
         val rest = List(4) { HeatLevel.UNKNOWN }
         assertEquals(listOf(HeatLevel.DANGER, HeatLevel.CAUTION, HeatLevel.BELOW) + rest, hours.map { it.level })
         assertEquals(Instant.parse("2026-05-10T00:30:00Z"), hours[0].at)
     }
 
     @Test
-    fun `hours that can't be read are none, and the day stays`() {
+    fun `hours that can't be read are none, the day stays, and it is not complete`() {
         val broken =
             listOf(
                 "null",
@@ -394,8 +394,8 @@ class AnswerReaderTest {
             val weather = hoursOf(it)
             assertEquals(it, emptyList<HeatHour>(), weather.hours)
             assertEquals(it, 42.0, weather.maxTodayC)
-            assertTrue(it, weather.complete)
+            assertFalse(it, weather.complete)
         }
-        assertEquals(emptyList<HeatHour>(), AnswerReader.conditions(Samples.CONDITIONS, Samples.AREA).weather.hours)
+        assertNull(AnswerReader.conditions(Samples.CONDITIONS, Samples.AREA).weather.hours)
     }
 }
