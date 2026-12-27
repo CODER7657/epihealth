@@ -60,9 +60,9 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 `complete` is true only when every value is there, fresh, and the last update worked. `overall` is null when there is not enough data, and `note` says why. When `available` is false the other fields are null, or `[]` for pollutants. 422 when the point is outside the city.
 
 `weather.hours` splits the city's own day, midnight to midnight, by the heat forecast. `[]` when today isn't known.
-- It never changes `status` or `warnings`: the heat plan judges the whole day by its maximum. So `below` means "under the limits in this hour", never "no warning".
-- An hour counts with the hotter of its start and its end. `temperature_c` is the forecast for its start.
-- The day's maximum is often a little above the hottest hour (up to 2.7 degrees in 310 real days). That difference is added to every hour before judging it. With more than 3 degrees the two contradict each other, and the hours that aren't dangerous by themselves are `unknown`.
+- The heat plan judges the whole day by its maximum. `max_today_c` is never under the hottest hour, so `status` and `warnings` can't be calmer than an hour. `below` means "under the limits in this hour", never "no warning".
+- An hour counts with the hotter of its start and its end. `temperature_c` is the forecast for its start. The last measurement counts for the hour now and the next one, because a newer one can come only after the full hour.
+- The day's maximum is often a little above the hottest hour (up to 2.7 degrees in 310 real days). That difference is added to every hour before judging it. With more than 3 degrees the two contradict each other. A level under `danger` needs both ends of the hour, fresh and without that contradiction. Anything else is `unknown`.
 - A missing or impossible value, a wrong unit, or times in a wrong order give `unknown`. So does a forecast more than 3 hours old, but a danger in it stays.
 
 Advice object: `{"items": ["..."], "source": {"name": "...", "url": "...", "checked_on": "2026-12-25"}}`

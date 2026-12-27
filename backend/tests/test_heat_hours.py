@@ -91,14 +91,56 @@ def test_an_hour_hotter_than_the_day_maximum_keeps_its_own_level(client, world):
     world.weather = with_hours(HOT_DAY, highest=30)
     body = ask(client)
     assert body["weather"]["hours"][13]["level"] == "danger"
-    assert (body["status"], body["warnings"]) == ("none", []), "the day is judged as before"
+    assert body["status"] == "danger", "the day is as hot as its hottest hour"
+    warning = body["warnings"][0]
+    assert (warning["hazard"], warning["severity"]) == ("heat", "danger")
+    assert "44" in warning["title"]
+    assert warning["advice"]["items"]
+    assert body["weather"]["max_today_c"] == 44
 
 
-def test_a_measured_danger_counts_for_the_hour_now(client, world):
-    # NOW is 14:00 in Ahmedabad.
+@pytest.mark.parametrize("highest", [30, 41.5, None])
+@pytest.mark.parametrize("hottest_hour", [38, 41.1, 42, 43.1, 59])
+@pytest.mark.parametrize("at", [0, 13, 23, 24])
+def test_the_day_never_looks_calmer_than_one_of_its_hours(client, world, highest, hottest_hour, at):
+    hours = [30] * 25
+    hours[at] = hottest_hour
+    world.weather = with_hours(hours, highest=highest)
+    body = ask(client)
+    order = ["below", "caution", "danger"]
+    known = [h["level"] for h in body["weather"]["hours"] if h["level"] != "unknown"]
+    worst = max(known, key=order.index, default="below")
+    assert worst == "below" or order.index(body["status"]) >= order.index(worst)
+
+
+@pytest.mark.parametrize("temp", [41.5, 43.4])
+def test_a_measured_heat_counts_for_the_hour_now_and_the_next(client, world, temp):
+    # NOW is 14:00 in Ahmedabad. A newer measurement can come only after the full hour.
+    world.weather = with_hours([38] * 25, temp=temp)
+    level = "caution" if temp < 43 else "danger"
+    assert levels(client)[13:17] == ["below", level, level, "below"]
+    world.now += timedelta(minutes=9)
+    assert levels(client)[13:17] == ["below", level, level, "below"]
+
+
+def test_a_measured_danger_stays_while_nothing_newer_comes(client, world):
     world.weather = with_hours([38] * 25, temp=43.4)
-    found = levels(client)
-    assert (found[13], found[14], found[15]) == ("below", "danger", "below")
+    ask(client)
+    world.weather = lambda: httpx.Response(500)
+    world.now += timedelta(hours=1, minutes=30)
+    assert levels(client)[15:17] == ["danger", "danger"]
+
+
+@pytest.mark.parametrize("ends", [(42, None), (None, 42)])
+@pytest.mark.parametrize(("highest", "level"), [(42, "unknown"), (43, "unknown"), (45, "danger")])
+def test_a_missing_end_can_be_the_danger(client, world, ends, highest, level):
+    world.weather = with_hours([38] * 13 + [*ends] + [38] * 10, highest=highest)
+    assert levels(client)[13] == level
+
+
+def test_a_measured_care_with_a_missing_end_is_not_sure(client, world):
+    world.weather = with_hours([38] * 15 + [None] + [38] * 9, temp=42)
+    assert levels(client)[14] == "unknown"
 
 
 @pytest.mark.parametrize("bad", [None, "44", True, -200, 99, [], {}])
@@ -178,6 +220,19 @@ def test_a_broken_hourly_part_changes_nothing_else(client, world, name, highest)
     assert [hour["level"] for hour in hours] == ["unknown"] * 24
 
 
+def test_hours_alone_are_weather_too(client, world):
+    world.weather = with_hours([30] * 24 + [44] * 25, tomorrow=None)
+    del world.weather["current"]
+    ask(client)
+    world.weather = lambda: httpx.Response(500)
+    world.now = DAY_START + timedelta(days=1, minutes=1)
+    body = ask(client)
+    assert body["status"] == "danger"
+    weather = body["weather"]
+    assert (weather["available"], weather["complete"]) == (True, False)
+    assert weather["max_today_c"] == 44
+
+
 def test_no_day_no_hours(client, world):
     world.weather = with_hours([44] * 25)
     del world.weather["daily"]
@@ -197,7 +252,7 @@ def test_an_old_forecast_can_warn_but_not_calm(client, world):
     assert levels(client).count("below") == 19, "still fresh enough"
     world.now += timedelta(hours=1, minutes=1)
     found = levels(client)
-    assert found[11:16] == ["caution", "danger", "danger", "danger", "caution"]
+    assert found[11:16] == ["unknown", "danger", "danger", "danger", "unknown"]
     assert "below" not in found
 
 

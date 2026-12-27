@@ -1,5 +1,6 @@
-"""Splits today's heat into hours. The day's own warning comes from conditions.py, not from here."""
+"""Splits today's heat into hours. The day's own warning comes from conditions.py."""
 
+import math
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -14,17 +15,18 @@ DAY = timedelta(days=1)
 MAX_GAP_C = 3.0
 
 
-def heat_hours(
+def add_hours(
     city: City, reading: Reading | None, weather: dict[str, Any], now: datetime
-) -> list[dict[str, Any]]:
-    """Each hour of the city's day: "danger", "caution", "below" the limits, or "unknown".
+) -> dict[str, Any]:
+    """The same weather with `hours`, and never with a day that is cooler than one of its hours.
 
+    Each hour of the city's day is "danger", "caution", "below" the limits, or "unknown".
     "below" is not "no warning": the day is judged by its maximum, and only `status` can say "none".
     """
     readings = (reading, *reading.earlier) if reading else ()
     day = next((found for r in readings if (found := _today(r.body, now))), None)
     if day is None:
-        return []
+        return weather | {"hours": []}
     temperatures: dict[datetime, float] = {}
     fresh: set[datetime] = set()
     for one in readings:
@@ -38,7 +40,10 @@ def heat_hours(
     starts = [start + n * HOUR for n in range((end - start) // HOUR)]
     known = [temperatures[at] for at in (*starts, end) if at in temperatures]
     highest = weather["max_today_c"]
-    gap = max(0.0, highest - max(known)) if known and highest is not None else 0.0
+    if known:
+        highest = max(*known, -math.inf if highest is None else highest)
+        weather = weather | {"available": True, "max_today_c": highest}
+    gap = highest - max(known) if known else 0.0
     is_contradiction = gap > MAX_GAP_C
     measured = None if weather["stale"] else weather["temperature_c"]
 
@@ -46,19 +51,22 @@ def heat_hours(
         ends = [t for t in (at, at + HOUR) if t in temperatures]
         # The day's maximum can lie between two hours, so every hour may be that much hotter.
         heat = [temperatures[t] + (0 if is_contradiction else gap) for t in ends]
-        if measured is not None and at <= now < at + HOUR:
+        # A newer one can come only after the full hour, so it counts for the next hour too.
+        if measured is not None and at - HOUR <= now < at + HOUR:
             heat.append(measured)
         found = city.heat_level(round(max(heat), 1)) if heat else None
-        # A lower level could then be too calm.
-        if found and (found.severity == "danger" or not is_contradiction):
+        if found and found.severity == "danger":
             return found.severity
-        is_sure = len(ends) == 2 and fresh.issuperset(ends) and not is_contradiction
-        return "below" if is_sure else "unknown"
+        # Anything lower could be too calm when an end is missing, old or contradicts the day.
+        if len(ends) < 2 or not fresh.issuperset(ends) or is_contradiction:
+            return "unknown"
+        return found.severity if found else "below"
 
-    return [
+    hours = [
         {"at": stamp(at), "temperature_c": temperatures.get(at), "level": level(at)}
         for at in starts
     ]
+    return weather | {"hours": hours}
 
 
 def _today(body: dict[str, Any], now: datetime) -> tuple[datetime, datetime] | None:
