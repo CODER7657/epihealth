@@ -133,20 +133,21 @@ class DayPictures(
         name: String,
         isSmall: Boolean,
     ): Bitmap? {
-        val picture =
+        val (picture, isFull) =
             withContext(background) {
                 try {
-                    read(name, isSmall)
+                    read(name, isSmall) to false
                 } catch (_: IOException) {
-                    null
+                    null to false
                 } catch (_: RuntimeException) {
-                    null
+                    null to false
                 } catch (_: OutOfMemoryError) {
-                    hadNoRoom += name
-                    null
+                    null to true
                 }
             }
+        // Both only here, on the main thread, so that a return in between can't lose one.
         if (picture == null) failed += name
+        if (isFull) hadNoRoom += name
         return picture
     }
 

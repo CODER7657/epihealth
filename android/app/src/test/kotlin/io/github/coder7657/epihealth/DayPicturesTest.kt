@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.coder7657.epihealth.core.Pictures
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
@@ -156,5 +158,38 @@ class DayPicturesTest {
         val read = DayPictures.reader(ApplicationProvider.getApplicationContext<android.app.Application>().assets)
         assertNotNull(read("w00", false))
         assertFalse(runCatching { read("w99", false) }.isSuccess)
+    }
+
+    @Test
+    fun `a return while a picture fails for lack of memory doesn't lose it`() {
+        val main = TestCoroutineScheduler()
+        val background = TestCoroutineScheduler()
+        var hasRoom = false
+        val pictures =
+            DayPictures(
+                CoroutineScope(StandardTestDispatcher(main)),
+                false,
+                StandardTestDispatcher(background),
+            ) { _, _ ->
+                if (!hasRoom) throw OutOfMemoryError()
+                Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            }
+
+        fun run() =
+            repeat(30) {
+                main.runCurrent()
+                background.runCurrent()
+            }
+        pictures.aim(27.0)
+        main.runCurrent()
+        background.runCurrent() // it has failed there, and the main thread doesn't know yet
+        pictures.wake()
+        run()
+        assertNull(pictures.world(27))
+        hasRoom = true
+        pictures.sleep()
+        pictures.wake()
+        run()
+        assertNotNull(pictures.world(27))
     }
 }
