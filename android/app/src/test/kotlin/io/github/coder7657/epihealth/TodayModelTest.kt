@@ -63,6 +63,7 @@ class TodayModelTest {
         assertNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
         screenReader.setTouchExplorationEnabled(false)
         model.tools.reader.onClosed()
+        model.tools.reader.onOpened()
         model.tools.reader.hear(now, "Take care")
         assertTrue(ShadowTextToSpeech.getLastTextToSpeechInstance() != null)
     }

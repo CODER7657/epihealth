@@ -123,7 +123,8 @@ fun EpiHealthScreen(
         )
     if (tools.choices.readAloud) {
         val words = state.words(now, tools.choices.showPicture).spoken
-        LaunchedEffect(words, now.severity, tools.reader.openings) { tools.reader.hear(now, words) }
+        val hazards = remember(report, now) { report.hazards(now) }
+        LaunchedEffect(words, hazards, tools.reader.openings) { tools.reader.hear(now, words, hazards) }
     }
     BackHandler(tools.page != Page.MAIN) {
         tools.back()

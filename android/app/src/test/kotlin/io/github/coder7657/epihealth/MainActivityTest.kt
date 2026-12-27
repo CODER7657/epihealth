@@ -47,6 +47,8 @@ class MainActivityTest {
         assertEquals(0, tools.reader.openings)
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         assertNull(tools.dial.chosen)
+        assertEquals(0, tools.reader.openings)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         assertEquals("the next opening is read aloud again", 1, tools.reader.openings)
     }
 

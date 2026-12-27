@@ -51,7 +51,7 @@ fun SettingsPage(
     Switch(R.string.read_aloud, R.string.read_aloud_note, choices.readAloud, shown, look) {
         choices.chooseReadAloud(it)
         // Said again at once, which also shows if the phone has a voice.
-        tools.reader.onClosed()
+        tools.reader.stop()
     }
     Switch(R.string.picture, R.string.picture_note, choices.showPicture, shown, look) {
         choices.choosePicture(it)
@@ -90,7 +90,7 @@ private fun DeleteChoices(
             Text(stringResource(R.string.delete_question), style = look.lead)
             BigButton(R.string.delete, look, shown.paint, {
                 choices.deleteAll()
-                tools.reader.onClosed()
+                tools.reader.stop()
                 isAsking = false
             })
             BigButton(R.string.keep, look, shown.paint, { isAsking = false }, isSecond = true)

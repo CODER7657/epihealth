@@ -41,6 +41,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTextToSpeech
 import java.util.Locale
+import android.speech.tts.Voice as PhoneVoice
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [26, 35], qualifiers = "w360dp-h800dp")
@@ -181,6 +182,11 @@ class SettingsTest {
         compose.waitForIdle()
         assertEquals(1, said.size)
         compose.runOnIdle { tools.reader.onClosed() }
+        state = state(Answers.CONDITIONS, Answers.ZONES)
+        compose.waitForIdle()
+        assertEquals("nothing is said after closing, also not about a new danger", 2, said.size)
+        state = state()
+        compose.runOnIdle { tools.reader.onOpened() }
         compose.waitForIdle()
         assertEquals("closing makes it silent, opening says it again", listOf("(silent)", said[0]), said.drop(1))
     }
@@ -220,7 +226,7 @@ class SettingsTest {
 
     @Test
     fun `the phone's voice says the newest words when it is ready`() {
-        ShadowTextToSpeech.addLanguageAvailability(Locale.forLanguageTag("en-IN"))
+        addVoice("en-IN")
         voice.say("old")
         voice.say("new")
         assertNull("not ready yet", engine().lastSpokenText)
@@ -231,6 +237,45 @@ class SettingsTest {
         voice.stop()
         assertTrue(engine().isStopped)
         assertEquals(0, missing)
+    }
+
+    private fun addVoice(
+        language: String,
+        name: String = language,
+        needsInternet: Boolean = false,
+        quality: Int = PhoneVoice.QUALITY_NORMAL,
+        features: Set<String> = emptySet(),
+    ) = ShadowTextToSpeech.addVoice(
+        PhoneVoice(name, Locale.forLanguageTag(language), quality, PhoneVoice.LATENCY_NORMAL, needsInternet, features),
+    )
+
+    private fun start(): String? {
+        voice.say("words")
+        engine().onInitListener.onInit(TextToSpeech.SUCCESS)
+        return engine().currentVoice?.name
+    }
+
+    @Test
+    fun `it takes the best English voice that needs no internet`() {
+        ShadowTextToSpeech.reset()
+        addVoice("hi-IN", quality = PhoneVoice.QUALITY_VERY_HIGH)
+        addVoice("en-IN", "internet", needsInternet = true, quality = PhoneVoice.QUALITY_VERY_HIGH)
+        addVoice("en-IN", "not here", features = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))
+        addVoice("en-US", "American", quality = PhoneVoice.QUALITY_VERY_HIGH)
+        addVoice("en-IN", "Indian")
+        assertEquals("Indian", start())
+        assertEquals("words", engine().lastSpokenText)
+        assertEquals(0, missing)
+    }
+
+    @Test
+    fun `with English only from the internet it stays silent, and says so`() {
+        ShadowTextToSpeech.reset()
+        ShadowTextToSpeech.addLanguageAvailability(Locale.forLanguageTag("en-IN"))
+        addVoice("en-IN", needsInternet = true)
+        assertNull(start())
+        assertNull(engine().lastSpokenText)
+        assertEquals(1, missing)
     }
 
     @Test
@@ -260,7 +305,7 @@ class SettingsTest {
 
     @Test
     fun `a voice that starts after the app was closed stays silent`() {
-        ShadowTextToSpeech.addLanguageAvailability(Locale.forLanguageTag("en-IN"))
+        addVoice("en-IN")
         voice.say("words")
         val engine = engine()
         voice.stop()
