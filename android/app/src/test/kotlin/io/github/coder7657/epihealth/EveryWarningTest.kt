@@ -52,8 +52,9 @@ class EveryWarningTest {
         vararg warnings: Warning,
         zones: List<Zone> = emptyList(),
         where: Whereabouts = here,
+        change: (Conditions) -> Conditions = { it },
     ): ScreenState {
-        val conditions: Conditions = calm.copy(nothingFound = warnings.isEmpty(), warnings = warnings.toList())
+        val conditions = change(calm.copy(nothingFound = warnings.isEmpty(), warnings = warnings.toList()))
         val known =
             Known(
                 Loading(Loaded(AnswerReader.city(Answers.CITY), 0)),
@@ -159,5 +160,18 @@ class EveryWarningTest {
         val inside = state(zones = listOf(zone))
         val away = state(zones = listOf(zone), where = Whereabouts.Found(Fix.of(23.2, 72.8, 5.0, 0)!!))
         assertEquals(listOf(1, 2, 2, 2, 2), counts(away, inside, away, inside, away))
+    }
+
+    @Test
+    fun `a danger that no warning explains is not called mild, and the known warnings keep their rows`() {
+        tools.open(Page.DETAILS)
+        val warm = heat.copy(severity = Severity.CAUTION)
+        show(state(warm, air) { it.copy(isUnsure = true, hidesDanger = true) })
+        compose.onNodeWithText("We can\u2019t check", substring = true).assertExists()
+        compose.onNodeWithText("What to do").assertDoesNotExist()
+        compose.onAllNodes(noAdvice).assertCountEquals(0)
+        compose.onNodeWithText("For the air").assertExists()
+        compose.onNodeWithText("For the heat").performScrollTo().performClick()
+        compose.onNodeWithText("Drink water.").assertExists()
     }
 }

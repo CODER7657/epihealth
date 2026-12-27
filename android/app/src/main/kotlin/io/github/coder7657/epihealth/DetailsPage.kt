@@ -60,7 +60,8 @@ fun DetailsPage(
         .padding(look.margin, look.top, look.margin, look.bottom)
         .widthIn(max = READABLE),
 ) {
-    val isWarning = shown.day.severity != null || shown.day.heatWarning != null
+    val isWarning =
+        shown.day.headline != Headline.CantCheck && (shown.day.severity != null || shown.day.heatWarning != null)
     // The page can be open for long. A new danger is said, and changes the colour of the page.
     Text(shown.words.sentence, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.time)
     BigTitle(
@@ -104,7 +105,12 @@ private fun Report.otherAdvice(day: DayView): List<Other> {
     val main =
         when (headline) {
             is Headline.InZone -> headline.zone.zone
+
             is Headline.Warned -> headline.warning
+
+            // Known warnings can stand beside it, and none of them is the main one.
+            Headline.CantCheck -> null
+
             else -> day.heatWarning
         }
     val zones =

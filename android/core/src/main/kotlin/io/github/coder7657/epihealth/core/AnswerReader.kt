@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.net.URI
 import java.net.URISyntaxException
 import java.time.DateTimeException
+import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 
@@ -27,6 +28,7 @@ object AnswerReader {
     private const val MAX_TITLE = 200
     private const val MAX_TEXT = 2_000
     private const val MAX_DEPTH = 50
+    private val HOUR = Duration.ofHours(1)
 
     /** The server's limit of 500 zones with 500 points each needs about 770,000. */
     private const val MAX_PARTS = 1_000_000
@@ -67,9 +69,15 @@ object AnswerReader {
         }
         val status = root.string("status")
         val warnings = root.need("warnings").asArray("warnings").map { orNull { warning(it.asObject("warning")) } }
-        val air = orNull { air(root.need("air").asObject("air")) } ?: Air.UNREADABLE
+        val rawAir = root.need("air")
+        val numbers = airNumbers(rawAir)
+        // The numbers count also when the rest of the air can't be read.
+        val air =
+            (orNull { air(rawAir.asObject("air")) } ?: Air.UNREADABLE)
+                .copy(worst = numbers.filterNotNull().maxOrNull(), hasBrokenNumbers = null in numbers)
+                .let { it.copy(complete = it.complete && !it.hasBrokenNumbers) }
         val weather = orNull { weather(root.need("weather").asObject("weather")) } ?: Weather.UNREADABLE
-        val found = warnings.filterNotNull().map { if (it.hazard == "air") it.withNumber(air.worst) else it }
+        val found = warnings.filterNotNull().map { if (it.hazard == "air") it.withNumber(air) else it }
         return Conditions(
             nothingFound = status == "none",
             weather = weather,
@@ -77,12 +85,15 @@ object AnswerReader {
             warnings = found,
             hasBrokenWarnings = null in warnings,
             isUnsure = isContradiction(status, weather, air, found),
+            hidesDanger = status == "danger" && found.none { it.severity == Severity.DANGER },
         )
     }
 
     /** The worse of the server's level and its number counts. */
-    private fun Warning.withNumber(index: Int?): Warning {
-        val warning = copy(airIndex = index)
+    private fun Warning.withNumber(air: Air): Warning {
+        // A number that can't be read could be worse, but it can't make a dangerous one better.
+        val isSure = air.available && !air.hasBrokenNumbers
+        val warning = copy(airIndex = air.worst?.takeIf { isSure || isDangerousAir(it) })
         return if (warning.airTrouble == AirTrouble.DANGEROUS) warning.copy(severity = Severity.DANGER) else warning
     }
 
@@ -96,8 +107,14 @@ object AnswerReader {
         val said =
             when (status) {
                 "none" -> null
+
                 "caution" -> Severity.CAUTION
+
                 "danger" -> Severity.DANGER
+
+                // The right word when something is missing, and the gap for that is told apart.
+                "unknown" -> if (weather.complete && air.complete) return true else null
+
                 else -> return true
             }
         val hottest =
@@ -166,11 +183,14 @@ object AnswerReader {
     }
 
     private fun weather(raw: JsonObject): Weather {
-        val hours = if ("hours" in raw) orNull { hours(raw.need("hours")) }.orEmpty() else null
+        val sent = raw["hours"]?.let(::hours)
+        val isWholeDay = sent == null || isWholeDay(sent)
+        // Of a broken day only a danger is sure.
+        val hours = if (isWholeDay) sent?.filterNotNull() else sent.orEmpty().dangers()
         val weather =
             Weather(
                 available = raw.flag("available"),
-                complete = raw.flag("complete") && hours?.isEmpty() != true,
+                complete = raw.flag("complete") && isWholeDay,
                 stale = raw.flag("stale"),
                 temperatureC = raw.numberOrNull("temperature_c"),
                 maxTodayC = raw.numberOrNull("max_today_c"),
@@ -178,16 +198,23 @@ object AnswerReader {
                 observedAt = raw.timeOrNull("observed_at"),
                 source = dataSource(raw),
                 hours = hours,
+                measuredLevel =
+                    when (raw["measured_level"].textOrNull()) {
+                        "none" -> HeatLevel.BELOW
+                        "caution" -> HeatLevel.CAUTION
+                        "danger" -> HeatLevel.DANGER
+                        else -> null
+                    },
             )
         val values = listOf(weather.temperatureC, weather.maxTodayC, weather.uvIndex, weather.observedAt)
         if (weather.complete && null in values) throw BadAnswer("the weather is not as complete as it says")
         return weather
     }
 
-    /** Read apart from the day's own values, which must not get lost with a bad hour. */
-    private fun hours(raw: JsonElement): List<HeatHour> {
-        val hours =
-            raw.asArray("hours").map {
+    /** Null for each hour that can't be read. */
+    private fun hours(raw: JsonElement): List<HeatHour?> =
+        (raw as? JsonArray).orEmpty().map {
+            orNull {
                 val hour = it.asObject("hour")
                 HeatHour(
                     hour.need("at").asTime("at"),
@@ -195,8 +222,18 @@ object AnswerReader {
                     orNull { hour.numberOrNull("temperature_c") },
                 )
             }
-        if (hours.zipWithNext().any { (a, b) -> a.at >= b.at }) throw BadAnswer("the hours are not in order")
-        return hours
+        }
+
+    private fun List<HeatHour?>.dangers() =
+        filterNotNull().filter { it.level == HeatLevel.DANGER }.distinctBy { it.at }.sortedBy { it.at }
+
+    /** Each hour of one day in the city, in order. A hole or a strange word could hide a hot hour. */
+    private fun isWholeDay(hours: List<HeatHour?>): Boolean {
+        val times = hours.map { it?.at ?: return false }
+        val start = times.firstOrNull()?.atZone(CITY_TIME) ?: return false
+        val end = start.toLocalDate().plusDays(1).atStartOfDay(CITY_TIME)
+        return start == start.toLocalDate().atStartOfDay(CITY_TIME) &&
+            (times + end.toInstant()).zipWithNext().all { (one, next) -> Duration.between(one, next) == HOUR }
     }
 
     private fun heatLevel(name: String?) =
@@ -204,13 +241,13 @@ object AnswerReader {
             "danger" -> HeatLevel.DANGER
             "caution" -> HeatLevel.CAUTION
             "below" -> HeatLevel.BELOW
-            else -> HeatLevel.UNKNOWN
+            "unknown" -> HeatLevel.UNKNOWN
+            else -> throw BadAnswer("the level is not known")
         }
 
     private fun air(raw: JsonObject): Air {
         val overall = raw["overall"].takeUnless { it == null || it is JsonNull }?.asObject("overall")
         val pollutants = raw.need("pollutants").asArray("pollutants")
-        val indexes = pollutants.map { orNull { airIndex(it.asObject("pollutant")) } }
         val air =
             Air(
                 available = raw.flag("available"),
@@ -223,13 +260,19 @@ object AnswerReader {
                 note = raw["note"].textOrNull()?.let { clean(it, MAX_TEXT) },
                 observedAt = raw.timeOrNull("observed_at"),
                 source = dataSource(raw),
-                // One that can't be read could be the worst, but it can't make a dangerous one better.
-                worst = indexes.filterNotNull().maxOrNull()?.takeIf { null !in indexes || isDangerousAir(it) },
             )
         if (air.complete && (air.overall == null || air.observedAt == null || pollutants.isEmpty())) {
             throw BadAnswer("the air data is not as complete as it says")
         }
         return air
+    }
+
+    /** The overall number and those of the pollutants. Null for each that can't be read. */
+    private fun airNumbers(raw: JsonElement): List<Int?> {
+        val air = raw as? JsonObject ?: return emptyList()
+        val overall = air["overall"].takeUnless { it is JsonNull }
+        val pollutants = air["pollutants"] as? JsonArray
+        return (listOfNotNull(overall) + pollutants.orEmpty()).map { orNull { airIndex(it.asObject("air")) } }
     }
 
     private fun airIndex(raw: JsonObject): Int {

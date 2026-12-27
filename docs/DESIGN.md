@@ -53,7 +53,7 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 {"status": "none|caution|danger|unknown",
  "area": {"lat": 23.0, "lon": 72.6},
  "weather": {"available": true, "complete": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."},
-  "hours": [{"at": "...Z", "temperature_c": 38.4, "level": "danger|caution|below|unknown"}]},
+  "hours": [{"at": "...Z", "temperature_c": 38.4, "level": "danger|caution|below|unknown"}], "measured_level": "none|caution|danger"},
  "air": {"available": true, "complete": true, "overall": {"index": 120, "category": "Moderate", "dominant": "PM2.5"}, "note": "...", "pollutants": [{"name": "PM2.5", "index": 120, "category": "Moderate", "average": 66.0, "unit": "ug/m3", "hours": 24}], "observed_at": "...Z", "stale": false, "source": {"name": "...", "url": "..."}},
  "warnings": [{"hazard": "air", "severity": "caution", "title": "...", "advice": {}}]}
 ```
@@ -63,6 +63,7 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 - The heat plan judges the whole day by its maximum. `max_today_c` is never under the hottest hour, so `status` and `warnings` can't be calmer than an hour. `below` means "under the limits in this hour", never "no warning".
 - An hour counts with the hotter of its start and its end. `temperature_c` is the forecast for its start. The last measurement counts for the hour now and the next one, because a newer one can come only after the full hour.
 - The day's maximum is often a little above the hottest hour (up to 2.7 degrees in 310 real days). That difference is added to every hour before judging it. With more than 3 degrees the two contradict each other. A level under `danger` needs both ends of the hour, fresh and without that contradiction. Anything else is `unknown`.
+- `measured_level` is the level of the last measurement alone, so the app can tell it from the forecast. `null` without a fresh one.
 - A missing or impossible value, a wrong unit, or times in a wrong order give `unknown`. So does a forecast more than 3 hours old, but a danger in it stays.
 
 Advice object: `{"items": ["..."], "source": {"name": "...", "url": "...", "checked_on": "2026-12-25"}}`
@@ -86,7 +87,7 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 
 - **Two modules.** `core` is plain Kotlin: it reads the answers, checks the shapes and decides what may be said. `app` has the network, the location and the screen.
 - **"No heat warning" needs everything:** the zones, the weather, the air and the location, all fresh and understood. Anything else is "We can't check the heat", with the reason.
-- **An answer that is broken, incomplete or contradicts itself never looks calmer than no answer.** Such an hour is "not known", and a danger that can still be read is kept.
+- **An answer that is broken, incomplete or contradicts itself never looks calmer than no answer.** The hours count only as a whole day, and the worst readable air number counts. A danger that can still be read is kept. When the server speaks of a danger that no warning explains, the large words are "We can't check", and the milder warnings stand behind "More".
 - **One result for one moment.** `DayView` decides the words, the colour, the ring and the picture together, so they can't disagree. A test checks this for every 5 minutes of the day in 14 states.
 - **The worst comes first,** a sure danger before a possible one. Heat danger comes before bad air. A mild hour on a day with a heat warning is "Cooler", never "No heat warning".
 - **Bad air counts for the rest of today,** because there is no air forecast. On a later hour the words say that we only know the air now.

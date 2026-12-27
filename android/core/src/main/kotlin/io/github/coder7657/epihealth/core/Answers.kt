@@ -100,6 +100,8 @@ data class Weather(
     val source: Source,
     /** The hours of the city's day. Null from an older server, and empty when they can't be read. */
     val hours: List<HeatHour>? = null,
+    /** Of the last measurement alone. Null when there is none, or when the server doesn't say it. */
+    val measuredLevel: HeatLevel? = null,
 ) {
     companion object {
         val UNREADABLE = Weather(false, false, false, null, null, null, null, Source("", null))
@@ -119,8 +121,10 @@ data class Air(
     val note: String?,
     val observedAt: Instant?,
     val source: Source,
-    /** The index of the worst pollutant, which the server's warning is about. Null when another could be worse. */
+    /** The worst number that can be read, overall or of one pollutant. */
     val worst: Int? = null,
+    /** A number can't be read, and it could be worse than [worst]. */
+    val hasBrokenNumbers: Boolean = false,
 ) {
     companion object {
         val UNREADABLE = Air(false, false, false, null, null, null, Source("", null))
@@ -169,6 +173,8 @@ data class Conditions(
     val hasBrokenWarnings: Boolean = false,
     /** Its parts contradict each other, so something worse could be missing. */
     val isUnsure: Boolean = false,
+    /** The server speaks of a danger that none of its readable warnings has. */
+    val hidesDanger: Boolean = false,
 ) {
     private val hasAllWarnings get() = !hasBrokenWarnings && !isUnsure
 
@@ -189,7 +195,8 @@ data class Conditions(
         val kept =
             last?.value?.warnings.orEmpty().mapNotNull { old ->
                 val from = old.keptFrom ?: last!!.askedAt
-                val isComplete = if (old.hazard == "air") air.complete else weather.complete
+                val isComplete =
+                    if (old.hazard == "air") air.complete && !air.stale else weather.complete && !weather.stale
                 old.copy(keptFrom = from).takeUnless {
                     (isComplete && hasAllWarnings) || now - from > KEEP_WARNING_MS ||
                         warnings.any { it.hazard == old.hazard }

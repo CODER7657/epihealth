@@ -117,6 +117,7 @@ private class DayMaker(
     private val isLater = at != now
     private val warnings = report.warningsHere
     private val hours = report.conditions?.weather?.hours
+    private val hidesDanger = report.conditionsAreHere && report.conditions?.hidesDanger == true
     private val heatWarning = warnings.filter { it.hazard == "heat" }.maxByOrNull { it.severity }
     private val heatBands = List(HOURS, ::heatBandOf)
 
@@ -137,14 +138,20 @@ private class DayMaker(
                         .thenBy { it.air != AirTrouble.BAD || isLater },
                 ).firstOrNull()
         val bands = List(HOURS, ::bandOf)
-        val headline = worst?.headline ?: withoutWarning(bands)
+        val known = worst?.headline ?: withoutWarning(bands)
+        val headline = if (isTooMild(known)) Headline.CantCheck else known
         val air = (found.map { it.air } + warnings.map { it.airTrouble }).filterNotNull().maxOrNull()
         return DayView(
             at = at,
             isLater = isLater,
             bands = bands,
             headline = headline,
-            advice = if (headline is Headline.Cooler) heatWarning?.advice else worst?.advice,
+            advice =
+                when (headline) {
+                    is Headline.Cooler -> heatWarning?.advice
+                    Headline.CantCheck -> null
+                    else -> worst?.advice
+                },
             overlay =
                 when {
                     headline in FOGGY -> Overlay.FOG
@@ -158,6 +165,10 @@ private class DayMaker(
             isAirOfNow = isLater && warnings.any { it.airTrouble != null },
         )
     }
+
+    /** The server speaks of a danger that no warning explains. Anything milder would hide it. */
+    private fun isTooMild(headline: Headline) =
+        hidesDanger && headline.severity != Severity.DANGER && headline !in FOGGY
 
     private fun isWorthTurning(bands: List<Band>): Boolean {
         val first = now?.atZone(CITY_TIME)?.hour ?: 0
@@ -185,24 +196,26 @@ private class DayMaker(
                 otherWarnings(isAhead = start > now).mapNotNull { it.headline.severity }
         return when (severities.maxOrNull()) {
             Severity.DANGER -> Band.DANGER
-            Severity.CAUTION -> Band.CAUTION
+            Severity.CAUTION -> if (hidesDanger) Band.UNKNOWN else Band.CAUTION
             null -> heat
         }
     }
 
     /**
-     * The last measurement was above the forecast and made its own hour worse than this one. Nothing newer says that
-     * it is over, so the day's own warning counts.
+     * The last measurement was worse than this hour. Nothing newer says that it is over, so the day's own warning
+     * counts.
      */
     private fun couldBeAsHot(start: Instant): Boolean {
         val weather = report.conditions?.weather ?: return false
         val measured = weather.temperatureC ?: return false
         val at = weather.observedAt ?: return false
+        val level = hours.orEmpty().find { it.at == start }?.level
+        weather.measuredLevel?.let { return at < start && it.severity != null && (level == null || level > it) }
+        // An older server doesn't say it, so this is a careful guess.
         val (before, after) =
             hours.orEmpty().zipWithNext().find { (one, next) -> at in one.at..<next.at && next.at <= start }
                 ?: return false
         val isAboveForecast = listOfNotNull(before.temperatureC, after.temperatureC).none { it >= measured }
-        val level = hours.orEmpty().find { it.at == start }?.level
         return isAboveForecast && before.level.severity != null && (level == null || level > before.level)
     }
 

@@ -373,12 +373,26 @@ class AnswerReaderTest {
 
     @Test
     fun `reads the hours of the day`() {
-        val names = listOf("\"danger\"", "\"caution\"", "\"below\"", "\"unknown\"", "\"none\"", "null", "3")
-        val raw = names.mapIndexed { index, it -> hour("0$index:30", it) }
-        val hours = hoursOf("[${raw.joinToString()}]").hours!!
-        val rest = List(4) { HeatLevel.UNKNOWN }
-        assertEquals(listOf(HeatLevel.DANGER, HeatLevel.CAUTION, HeatLevel.BELOW) + rest, hours.map { it.level })
-        assertEquals(Instant.parse("2026-05-10T00:30:00Z"), hours[0].at)
+        val start = Instant.parse("2026-05-09T18:30:00Z")
+        val names = List(24) { listOf("danger", "caution", "below", "unknown")[it % 4] }
+
+        fun raw(names: List<String?>) =
+            names
+                .mapIndexed {
+                    index,
+                    it,
+                    ->
+                    """{"at":"${start.plusSeconds(index * 3600L)}","level":${it?.let { "\"$it\"" }}}"""
+                }.toString()
+        val weather = hoursOf(raw(names))
+        assertEquals(names, weather.hours!!.map { it.level.name.lowercase() })
+        assertEquals(start, weather.hours[0].at)
+        assertTrue(weather.complete)
+        for (strange in listOf("none", "Below", "", null)) {
+            val broken = hoursOf(raw(names.dropLast(1) + strange))
+            assertFalse("$strange", broken.complete)
+            assertEquals("the dangers stay", 6, broken.hours!!.size)
+        }
     }
 
     @Test

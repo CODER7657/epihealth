@@ -77,7 +77,7 @@ fun Report.readings(day: DayView): Readings {
                 ?.let { Reading(it, sunLevel(it)) },
         air =
             air.overall
-                ?.index
+                ?.let { maxOf(it.index, air.worst ?: 0) }
                 ?.takeIf { it in POSSIBLE_AIR && !isAirOld }
                 ?.let { Reading(it, airLevel(it)) },
     )
