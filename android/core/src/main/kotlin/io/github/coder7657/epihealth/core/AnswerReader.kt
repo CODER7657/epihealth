@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.net.URI
+import java.net.URISyntaxException
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -29,7 +31,6 @@ object AnswerReader {
     /** The server's limit of 500 zones with 500 points each needs about 770,000. */
     private const val MAX_PARTS = 1_000_000
     private val NUMBER = Regex("-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?")
-    private val WEB_LINK = Regex("(https?)(://[^/\\s]\\S*)", RegexOption.IGNORE_CASE)
 
     fun city(text: String): City {
         val root = parse(text)
@@ -272,9 +273,17 @@ object AnswerReader {
         return Source(clean(from.string("name"), MAX_TITLE), webLink(from["url"].textOrNull()))
     }
 
+    /** Only a safe link to a site. Another one could show something else than the source says. */
     private fun webLink(raw: String?): String? {
-        val (scheme, rest) = raw?.let(WEB_LINK::matchEntire)?.destructured ?: return null
-        return scheme.lowercase() + rest // Android only knows links that start in lower case
+        val link =
+            try {
+                URI(raw ?: return null)
+            } catch (_: URISyntaxException) {
+                return null
+            }
+        if (!link.scheme.equals("https", ignoreCase = true) || link.host.isNullOrEmpty()) return null
+        if (link.rawUserInfo != null) return null // "https://who.int@example.org" is not a page of who.int
+        return "https" + raw.drop("https".length) // Android only knows links that start in lower case
     }
 
     private fun parse(text: String): JsonObject {

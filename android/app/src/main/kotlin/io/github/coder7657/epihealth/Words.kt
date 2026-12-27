@@ -15,7 +15,6 @@ import io.github.coder7657.epihealth.core.CITY_TIME
 import io.github.coder7657.epihealth.core.Gap
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
@@ -86,12 +85,13 @@ fun InTextDirection(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
 }
 
+/** The day and the time in the city, like the dial, also on a phone that is set to another zone. */
 @Composable
 fun time(moment: Instant): String =
     DateTimeFormatter
         .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withLocale(locale())
-        .withZone(ZoneId.systemDefault())
+        .withZone(CITY_TIME)
         .format(moment)
 
 /** For example "25 December 2026". What isn't a date stays as the server wrote it. */

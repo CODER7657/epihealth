@@ -47,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.TimeZone
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [26, 35], qualifiers = "w320dp-h480dp")
@@ -369,6 +370,20 @@ class ScreenTest {
         )
         compose.onNodeWithText("Ask me again").performScrollTo().performClick()
         assertEquals(listOf("ask"), used)
+    }
+
+    @Test
+    fun `the times are those of the city, on a phone in any time zone`() {
+        val before = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Anchorage"))
+            show(known().reportAt(0))
+            open(Page.SOURCES)
+            sees("May 10, 2026, 5:30") // the zone ends at 12:00 UTC
+            compose.onAllNodes(says("4:00")).assertCountEquals(0)
+        } finally {
+            TimeZone.setDefault(before)
+        }
     }
 
     private fun showsPlainEnglish() {
