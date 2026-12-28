@@ -19,10 +19,18 @@ export function keepUnreadableZones(previous: Zone[], { zones, brokenIds }: Retu
   if (!brokenIds.length) return zones;
   const seen = new Set(zones.map(({ id }) => id));
   const broken = new Set(brokenIds);
-  return [...zones, ...previous.filter(({ id }) => !seen.has(id) && (broken.has(null) || broken.has(id)))];
+  const kept = previous.filter(({ id }) => !seen.has(id) && (broken.has(null) || broken.has(id)));
+  // A kept zone whose id is not among the broken ones may have been ended.
+  return [...zones, ...kept.map((zone): Zone => ({ ...zone, earlier: broken.has(zone.id) ? "unreadable" : "may-be-over" }))];
 }
 
 export function unreadableZonesText(count: number) {
-  const subject = count === 1 ? "One danger zone" : `${count} danger zones`;
+  const subject = count === 1 ? "One official zone" : `${count} official zones`;
   return `${subject} could not be read. Check again in a minute.`;
 }
+
+const EARLIER_TEXT = {
+  unreadable: "From an earlier list, because this zone could not be read just now.",
+  "may-be-over": "From an earlier list. It may be over.",
+};
+export const earlierText = ({ earlier }: Zone) => (earlier ? EARLIER_TEXT[earlier] : "");

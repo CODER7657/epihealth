@@ -5,7 +5,7 @@ import { MapView } from "./MapView";
 import { localTime, SourceLink, WarningCard } from "./parts";
 import { isOld, LEVEL_TEXT, MAYBE_TEXT, pageLevel } from "./status";
 import { useZones } from "./useZones";
-import { unreadableZonesText } from "./zoneList";
+import { earlierText, unreadableZonesText } from "./zoneList";
 
 const LOCATION_ERRORS: Record<number, string> = {
   1: "Location is turned off for this page.",
@@ -135,7 +135,8 @@ export function Public({ city }: { city: City }) {
   if (!place) [heading, look] = ["Choose a place to check", "idle"];
   else if (!covered && !found) [heading, look] = [`We don't cover this place yet, only ${city.name}`, "idle"];
   else if (waiting) [heading, look] = ["Checking…", "idle"];
-  const missing = covered && !waiting ? gaps(loaded, fresh, failed, conditions, now) : [];
+  // Without a place, or outside the city, the map still shows zones, so say when they can't be trusted.
+  const missing = !waiting && (covered || tried) ? gaps(loaded, fresh, failed, conditions, now) : [];
 
   return (
     <main className="public">
@@ -143,6 +144,9 @@ export function Public({ city }: { city: City }) {
         <div className={`status ${look}`} role="status" aria-live="polite">
           <h2>{heading}</h2>
           {brokenCount > 0 && <p>{unreadableZonesText(brokenCount)}</p>}
+          {active.some((zone) => zone.earlier === "may-be-over") && (
+            <p>A zone from an earlier list is still shown. It may be over.</p>
+          )}
           {missing.map((line) => (
             <p key={line}>{line}</p>
           ))}
@@ -171,18 +175,18 @@ export function Public({ city }: { city: City }) {
           </p>
         </div>
 
-        {here.map((zone) => (
+        {here.map((zone, index) => (
           <WarningCard
-            key={zone.id}
+            key={`${zone.id} ${index}`}
             {...zone.properties}
-            detail={`Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}`}
+            detail={`Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}. ${earlierText(zone)}`}
           />
         ))}
-        {maybe.map((zone) => (
+        {maybe.map((zone, index) => (
           <WarningCard
-            key={zone.id}
+            key={`${zone.id} maybe ${index}`}
             {...zone.properties}
-            detail={`You may be inside this zone, because your location is not exact. Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}`}
+            detail={`You may be inside this zone, because your location is not exact. Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}. ${earlierText(zone)}`}
           />
         ))}
         {conditions?.warnings.map((warning) => <WarningCard key={warning.hazard} {...warning} />)}
@@ -195,8 +199,8 @@ export function Public({ city }: { city: City }) {
 
 function gaps(loaded: boolean, fresh: boolean, failed: boolean, conditions: Conditions | null, now: Date): string[] {
   const lines = [];
-  if (!loaded) lines.push("Official danger zones could not be loaded.");
-  else if (!fresh) lines.push("The danger zones may be out of date.");
+  if (!loaded) lines.push("Official zones could not be loaded.");
+  else if (!fresh) lines.push("The official zones may be out of date.");
   if (!conditions) return failed ? [...lines, "Weather and air data could not be loaded."] : lines;
   if (failed) lines.push("Weather and air data could not be updated.");
   const { weather, air } = conditions;

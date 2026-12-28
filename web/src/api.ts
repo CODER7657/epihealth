@@ -12,6 +12,8 @@ export type Zone = {
   type: "Feature";
   id: string;
   geometry: Polygon;
+  /** Set by this page, not the server, on a zone kept from an earlier list. */
+  earlier?: "unreadable" | "may-be-over";
   properties: {
     title: string;
     hazard: string;

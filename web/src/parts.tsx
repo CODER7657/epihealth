@@ -7,6 +7,7 @@ export const HAZARD_NAMES: Record<string, string> = {
   uv: "Strong sun",
   mosquito: "Mosquito disease",
 };
+export const hazardName = (hazard: string) => (Object.hasOwn(HAZARD_NAMES, hazard) ? HAZARD_NAMES[hazard] : hazard);
 const SEVERITY_NAMES: Record<Severity, string> = { danger: "Danger", caution: "Take care" };
 
 export const localTime = (text: string) =>
@@ -28,7 +29,7 @@ export function WarningCard({ title, hazard, severity, detail, advice }: CardPro
   return (
     <article className={`warning ${severity}`}>
       <p className="tag">
-        <strong>{SEVERITY_NAMES[severity]}</strong> {Object.hasOwn(HAZARD_NAMES, hazard) ? HAZARD_NAMES[hazard] : hazard}
+        <strong>{SEVERITY_NAMES[severity]}</strong> {hazardName(hazard)}
       </p>
       <h3>{title}</h3>
       {detail && <p className="detail">{detail}</p>}

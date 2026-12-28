@@ -45,6 +45,6 @@ it.each([
 });
 
 it("says how many zones could not be read", () => {
-  expect(unreadableZonesText(1)).toBe("One danger zone could not be read. Check again in a minute.");
-  expect(unreadableZonesText(3)).toBe("3 danger zones could not be read. Check again in a minute.");
+  expect(unreadableZonesText(1)).toBe("One official zone could not be read. Check again in a minute.");
+  expect(unreadableZonesText(3)).toBe("3 official zones could not be read. Check again in a minute.");
 });
