@@ -8,6 +8,7 @@ import androidx.core.content.edit
 
 private const val READ_ALOUD = "read_aloud"
 private const val SHOW_PICTURE = "show_picture"
+private const val DIAL_CLICKS = "dial_clicks"
 
 /** What the person chose in the settings. Only this is saved on the phone. Without a [store] nothing is remembered. */
 class Choices(
@@ -16,6 +17,8 @@ class Choices(
     var readAloud by mutableStateOf(store?.getBoolean(READ_ALOUD, false) ?: false)
         private set
     var showPicture by mutableStateOf(store?.getBoolean(SHOW_PICTURE, true) ?: true)
+        private set
+    var dialClicks by mutableStateOf(store?.getBoolean(DIAL_CLICKS, true) ?: true)
         private set
     var isAnySaved by mutableStateOf(store?.all.orEmpty().isNotEmpty())
         private set
@@ -30,10 +33,16 @@ class Choices(
         save(SHOW_PICTURE, isOn)
     }
 
+    fun chooseClicks(isOn: Boolean) {
+        dialClicks = isOn
+        save(DIAL_CLICKS, isOn)
+    }
+
     fun deleteAll() {
         store?.edit { clear() }
         readAloud = false
         showPicture = true
+        dialClicks = true
         isAnySaved = false
     }
 

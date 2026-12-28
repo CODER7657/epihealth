@@ -115,12 +115,18 @@ class Voice(
     private val start: (Context, TextToSpeech.OnInitListener) -> TextToSpeech = ::TextToSpeech,
     private val onMissing: () -> Unit,
 ) {
+    @Volatile
     private var engine: TextToSpeech? = null
     private var isReady = false
 
     /** Tells an answer for this start from one for a voice that was closed. */
     private var turn = 0
+
+    @Volatile
     private var waiting: String? = null
+
+    /** Also while the words wait for the voice to start. */
+    val isSpeaking get() = waiting != null || engine?.isSpeaking == true
 
     fun say(words: String) {
         waiting = words

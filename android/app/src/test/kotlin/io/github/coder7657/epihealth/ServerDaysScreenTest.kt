@@ -144,10 +144,10 @@ class ServerDaysScreenTest {
         for ((day, title) in titles) {
             said(day).let { assertTrue(it, it == "Later today, 8:00 pm. $title $noForecast") }
         }
-        compose.runOnIdle { tools.dial.set(15.5) }
-        assertEquals("Later today, 3:30 pm. Heat danger until 5 pm. $noForecast", said("heat-air-301"))
-        assertEquals("Later today, 3:30 pm. Heat danger until 5 pm.", said("heat-air-100"))
-        assertEquals("Later today, 3:30 pm. Take care, hot until 6 pm. $noForecast", said("warm-air-201"))
+        compose.runOnIdle { tools.dial.set(15.0) }
+        assertEquals("Later today, 3:00 pm. Heat danger until 5 pm. $noForecast", said("heat-air-301"))
+        assertEquals("Later today, 3:00 pm. Heat danger until 5 pm.", said("heat-air-100"))
+        assertEquals("Later today, 3:00 pm. Take care, hot until 6 pm. $noForecast", said("warm-air-201"))
         compose.runOnIdle { tools.dial.set(20.0) }
         val bad = "Later today, 8:00 pm. Bad air right now."
         assertEquals("$bad $noForecast Today also has a heat warning.", said("warm-air-201"))
@@ -414,7 +414,7 @@ class ServerDaysScreenTest {
                     name = day
                     tools.dial.reset()
                 }
-                for (hour in listOf(null, 16.5, 23.0)) {
+                for (hour in listOf(null, 17.0, 23.0)) {
                     compose.runOnIdle { hour?.let(tools.dial::set) }
                     val page = compose.onNodeWithTag("page").fetchSemanticsNode()
                     val room =

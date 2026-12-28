@@ -2,6 +2,7 @@ package io.github.coder7657.epihealth
 
 import android.graphics.Canvas
 import android.graphics.Path
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateValueAsState
 import androidx.compose.animation.core.spring
@@ -12,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -54,7 +57,6 @@ import androidx.core.graphics.withTranslation
 import io.github.coder7657.epihealth.core.Band
 import io.github.coder7657.epihealth.core.DayView
 import io.github.coder7657.epihealth.core.Headline
-import io.github.coder7657.epihealth.core.LAST_HOUR
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Pictures
 import io.github.coder7657.epihealth.core.Ring
@@ -62,9 +64,8 @@ import io.github.coder7657.epihealth.core.runs
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
-private const val KEY_STEP = 0.25
-private const val READER_STEP = 0.5
 private const val ENOUGH_WIPED = 260f
 private const val FOG_AGAIN_MS = 1_600L
 private const val SMOKE_SECONDS = 20f
@@ -111,6 +112,7 @@ fun DayScene(
     dial: DialState,
     pictures: DayPictures?,
     pace: Pace,
+    clicks: DialClicks,
     /** Null when there is nothing to try again. */
     onWiped: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -123,6 +125,12 @@ fun DayScene(
     val feet by animateValueAsState(Offset(scene.spot.x, scene.spot.y), Offset.VectorConverter, spring(stiffness = 60f))
     val shown = pictures.takeUnless { pace.isSlow }
 
+    val view = LocalView.current
+    DisposableEffect(dial, clicks, view) {
+        // Android leaves the tap out when the person switched off touch feedback.
+        dial.onHour = { clicks.click { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
+        onDispose { dial.onHour = {} }
+    }
     LaunchedEffect(shown) {
         var last = 0.0
         if (shown == null) return@LaunchedEffect
@@ -236,18 +244,17 @@ private fun Modifier.turning(
 ): Modifier {
     val scope = rememberCoroutineScope()
     val name = stringResource(R.string.dial_name)
-    val now = dial.now
     return this
         .semantics {
             contentDescription = name
             stateDescription = time
-            if (now < LAST_HOUR) {
-                val steps = ((LAST_HOUR - now) / READER_STEP).roundToInt() - 1
-                progressBarRangeInfo =
-                    ProgressBarRangeInfo(dial.hour.toFloat(), now.toFloat()..LAST_HOUR.toFloat(), maxOf(0, steps))
+            // In stops and not in hours, because now lies between two hours.
+            val count = dial.stops.count
+            if (count > 0) {
+                progressBarRangeInfo = ProgressBarRangeInfo(dial.stop.toFloat(), 0f..count.toFloat(), count - 1)
                 setProgress {
-                    dial.set(it.toDouble())
-                    true
+                    if (it.isFinite()) dial.goTo(stopFrom(dial.stop, it))
+                    it.isFinite()
                 }
             }
         }.onKeyEvent {
@@ -257,10 +264,19 @@ private fun Modifier.turning(
                     Key.DirectionRight -> 1
                     else -> 0
                 }
-            if (side != 0 && it.type == KeyEventType.KeyDown) dial.set(dial.hour + side * KEY_STEP)
+            if (side != 0 && it.type == KeyEventType.KeyDown) dial.goTo(dial.stop + side)
             side != 0
         }.focusable()
         .pointerInput(dial) { turnWithFinger(dial) { speed -> dial.release(scope, speed) } }
+}
+
+/** However small the way is, it is at least one stop. */
+private fun stopFrom(
+    stop: Int,
+    wanted: Float,
+): Int {
+    val next = wanted.roundToInt()
+    return if (next == stop) stop + sign(wanted - stop).toInt() else next
 }
 
 private suspend fun PointerInputScope.turnWithFinger(

@@ -56,6 +56,7 @@ class DayTools(
     val pace: Pace = Pace(),
     val choices: Choices = Choices(),
     val reader: ReadAloud = ReadAloud(),
+    val clicks: DialClicks = DialClicks(),
     val drink: DrinkLabel = DrinkLabel(),
 ) {
     private var pages by mutableStateOf(listOf(Page.MAIN))
@@ -96,8 +97,10 @@ fun EpiHealthScreen(
 ) {
     val report = state.report
     val now = remember(report) { report.dayAt() }
-    tools.dial.follow(now.hour.takeUnless { now.headline == Headline.AskLocation } ?: NOON)
-    val time by remember(report) { derivedStateOf { tools.dial.chosen?.let(report::timeOf) } }
+    tools.dial.follow(now.hour.takeUnless { now.headline == Headline.AskLocation } ?: NOON, now.bands.lastIndex)
+    val time by remember(report) {
+        derivedStateOf { tools.dial.run { if (stop == 0) null else report.timeOf(stops.at(stop)) } }
+    }
     // The pages behind the button are about now.
     val day =
         remember(report, time, tools.page) {
@@ -216,7 +219,7 @@ private fun ScreenState.wordsOfDay(now: DayView): List<DayWords> {
     val days =
         remember(report) {
             ((now.hour ?: 0.0).toInt() until now.bands.size)
-                .map { report.dayAt(report.timeOf(it + 0.9)) }
+                .map { report.dayAt(report.timeOf(it.toDouble())) }
         }
     // A later hour has fewer words, so the longest can be those of now.
     return (listOf(now) + days).map { words(it) }.distinctBy { listOf(it.sentence, it.lead, it.source) }
@@ -235,6 +238,7 @@ private fun Dial(
         shown.tools.dial,
         shown.tools.pictures,
         shown.tools.pace,
+        shown.tools.clicks,
         shown.actions.tryAgain.takeIf { shown.day.canWipe(shown.state.report) },
         modifier,
     )

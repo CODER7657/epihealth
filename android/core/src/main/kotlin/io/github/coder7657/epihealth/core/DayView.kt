@@ -191,9 +191,7 @@ private class DayMaker(
         val end = start.plus(HOUR)
         if (end <= now) return heat
         val severities =
-            zonesHere().filter { it.zone.startsAt < end && it.zone.expiresAt > maxOf(start, now) }.map {
-                it.zone.severity
-            } + listOfNotNull(heatSeverity(heat)) +
+            zonesIn(hour).map { it.zone.severity } + listOfNotNull(heatSeverity(heat)) +
                 otherWarnings(isAhead = start > now).mapNotNull { it.headline.severity }
         return when (severities.maxOrNull()) {
             Severity.DANGER -> Band.DANGER
@@ -241,10 +239,17 @@ private class DayMaker(
     private fun zonesHere() =
         (report.affecting + report.later).filter { it.position == Position.INSIDE || it.position == Position.MAYBE }
 
+    /** The dial rests only on full hours, so an hour must name every zone that is open at any time in it. */
+    private fun zonesIn(hour: Int): List<CheckedZone> {
+        val start = startOf(hour) ?: return emptyList()
+        val from = maxOf(start, now!!)
+        return zonesHere().filter { it.zone.startsAt < start.plus(HOUR) && it.zone.expiresAt > from }
+    }
+
     private fun zones(): List<Found> {
         val zones =
             if (isLater) {
-                zonesHere().filter { it.zone.startsAt <= at && at!! < it.zone.expiresAt }
+                zonesIn(hour!!)
             } else {
                 report.affecting
             }

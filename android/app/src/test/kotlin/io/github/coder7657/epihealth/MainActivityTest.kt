@@ -8,7 +8,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -50,6 +54,20 @@ class MainActivityTest {
         assertEquals(0, tools.reader.openings)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         assertEquals("the next opening is read aloud again", 1, tools.reader.openings)
+    }
+
+    @Test
+    fun `the phone is turned under a finger, and the dial stands on an hour`() {
+        val dial = today().tools.dial
+        compose.runOnIdle {
+            dial.follow(14.0, 23)
+            dial.turn(2.4)
+        }
+        compose.activityRule.scenario.recreate()
+        compose.runOnIdle { dial.release(CoroutineScope(Dispatchers.Main + Job().apply { cancel() }), 9.0) }
+        compose.waitForIdle()
+        assertFalse(dial.isMoving)
+        assertEquals(0.0, dial.hour % 1, 0.0)
     }
 
     @Test

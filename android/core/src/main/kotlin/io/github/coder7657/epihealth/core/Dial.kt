@@ -6,9 +6,6 @@ import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.tan
 
-/** The last time that the dial can show, 11:55 pm. */
-const val LAST_HOUR = 23.0 + 11.0 / 12
-
 /** One run of hours with the same band. */
 data class Run(
     val band: Band,

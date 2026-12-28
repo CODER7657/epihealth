@@ -4,25 +4,41 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
-import io.github.coder7657.epihealth.core.LAST_HOUR
+import io.github.coder7657.epihealth.core.Stops
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.sign
 
-private const val STEP = 1.0 / 12
+/** In hours each second. */
 private const val FASTEST = 14.0
 private const val WORTH_A_FLING = 0.4
 
-/** Where the dial stands. It can never stand before now, or after today. */
+/** Compose's decay runs on for its speed divided by this. */
+private const val DECAY = 4.2
+
+/** So near to its stop, the dial clicks into it. */
+private const val NEAR = 0.35
+private const val FIRMNESS = 500f
+
+/** An hour is reached this much before the ring stands exactly on it, where nobody sees a difference. */
+private const val REACH = 0.03
+
+/** After this much, coming back to the same hour is a new click. A finger that trembles on one makes none. */
+private const val AWAY = 0.25
+
+/** Where the dial stands. It rests only at now and at full hours, and never before now. */
 class DialState {
     /** Hours since midnight. Null means now, also while the time goes on. */
     var chosen: Double? by mutableStateOf(null)
@@ -36,25 +52,44 @@ class DialState {
     var wasTurned by mutableStateOf(false)
         private set
 
-    var now by mutableDoubleStateOf(0.0)
+    var now = 0.0
         private set
+
+    var stops by mutableStateOf(Stops(0.0, 0))
+        private set
+
+    /** Called for each hour that a person turns past the mark or onto it. */
+    var onHour: () -> Unit = {}
 
     private var motion: Job? = null
 
-    val hour get() = (chosen ?: now).coerceIn(now, maxOf(now, LAST_HOUR))
+    /** The finger's own hour. The ring is pulled a little to the nearest stop. */
+    private var finger: Double? = null
+    private var clicked: Double? = null
 
-    /** Call it with every new time. */
-    fun follow(now: Double) {
-        val isNewDay = now < this.now
+    val hour get() = (chosen ?: stops.at(0)).coerceIn(stops.at(0), stops.end)
+
+    /** The number of the stop that is nearest. The words follow it. */
+    val stop by derivedStateOf { stops.nearest(hour) }
+    val isTurned by derivedStateOf { chosen != null }
+
+    /** Call it with every new time. The dial ends at the hour [last]. */
+    fun follow(
+        now: Double,
+        last: Int,
+    ) {
+        if (now < this.now) reset()
         this.now = now
-        if (isNewDay) reset()
+        stops = Stops(now, last)
+        finger = finger?.coerceIn(now, stops.end)
         val hour = chosen ?: return
-        if (!isMoving && hour <= now) chosen = null
+        if (!isMoving) chosen = minOf(hour, stops.end).takeIf { it > now }
     }
 
     fun reset() {
         motion?.cancel()
         chosen = null
+        finger = null
         isMoving = false
     }
 
@@ -64,42 +99,79 @@ class DialState {
 
     fun turn(hours: Double) {
         if (!hours.isFinite()) return
+        if (finger == null) clicked = round(hour).takeIf { abs(hour - it) < AWAY }
         isMoving = true
         wasTurned = true
-        chosen = (hour + hours).coerceIn(now, maxOf(now, LAST_HOUR))
+        val next = ((finger ?: stops.unpulled(hour)) + hours).coerceIn(stops.at(0), stops.end)
+        finger = next
+        show(stops.pulled(next))
     }
 
-    /** The finger is gone. The dial runs on a little, and stops at a full 5 minutes. */
+    /** The finger is gone. After a fast turn the dial runs on a little. It always clicks into a stop. */
     fun release(
         scope: CoroutineScope,
         hoursPerSecond: Double,
     ) {
         val speed = if (hoursPerSecond.isFinite()) hoursPerSecond.coerceIn(-FASTEST, FASTEST) else 0.0
+        finger = null
         move(scope) {
-            if (abs(speed) > WORTH_A_FLING && !isStill()) {
-                AnimationState(hour.toFloat(), speed.toFloat()).animateDecay(exponentialDecay()) {
-                    chosen = value.toDouble()
-                    if (value <= now || value >= LAST_HOUR) cancelAnimation()
-                }
+            val isFling = abs(speed) > WORTH_A_FLING && !isStill()
+            val target = if (isFling) stopAhead(speed) else stops.at(stop)
+            val rest = if (isFling) runTo(target) else 0f
+            animate(hour.toFloat(), target.toFloat(), rest, spring(stiffness = FIRMNESS)) { value, _ ->
+                show(value.toDouble())
             }
+            show(target)
         }
+    }
+
+    /** The stop where the dial would run out, but never one behind it. */
+    private fun stopAhead(speed: Double): Double {
+        val target = stops.at(stops.nearest(hour + speed / DECAY))
+        if ((target - hour) * speed >= 0) return target
+        return stops.at(stop + sign(speed).toInt())
+    }
+
+    /** Slower and slower, as if it ran out exactly there. Returns the speed that is left near the end. */
+    private suspend fun runTo(target: Double): Float {
+        val run = AnimationState(hour.toFloat(), ((target - hour) * DECAY).toFloat())
+        if (abs(target - hour) <= NEAR) return run.velocity
+        run.animateDecay(exponentialDecay()) {
+            show(value.toDouble())
+            if (abs(target - value) <= NEAR) cancelAnimation()
+        }
+        return run.velocity
     }
 
     fun backToNow(scope: CoroutineScope) =
         move(scope) {
             // Compose jumps to the end by itself when animations are switched off.
-            animate(hour.toFloat(), now.toFloat()) { value, _ -> chosen = value.toDouble() }
+            animate(hour.toFloat(), stops.at(0).toFloat()) { value, _ -> chosen = value.toDouble() }
             chosen = null
         }
 
-    /** For keys and screen readers. However small the way is, it is at least one step. */
-    fun set(hour: Double) {
-        if (!hour.isFinite()) return
+    /** For keys and screen readers, which go from stop to stop. */
+    fun goTo(stop: Int) {
         motion?.cancel()
         wasTurned = true
-        val way = hour - this.hour
-        chosen = if (abs(way) < STEP) this.hour + STEP * sign(way) else hour
+        clicked = null
+        show(stops.at(stop))
         settle()
+    }
+
+    private fun show(next: Double) {
+        val last = hour
+        chosen = next
+        if (clicked?.let { abs(next - it) > AWAY } == true) clicked = null
+        val passed =
+            if (next > last) {
+                floor(next + REACH).takeIf { it > last + REACH }
+            } else {
+                ceil(next - REACH).takeIf { it < last - REACH }
+            }
+        if (passed == null || passed == clicked) return
+        clicked = passed
+        onHour()
     }
 
     private fun move(
@@ -118,7 +190,9 @@ class DialState {
     }
 
     private fun settle() {
-        chosen = (round(hour / STEP) * STEP).takeIf { it > now + STEP / 2 }
+        val stop = stops.nearest(hour)
+        chosen = if (stop == 0) null else stops.at(stop)
+        finger = null
         isMoving = false
     }
 

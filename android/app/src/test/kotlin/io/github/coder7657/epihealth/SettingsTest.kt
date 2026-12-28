@@ -106,20 +106,24 @@ class SettingsTest {
         show()
         row("Read aloud").assertIsOff().performClick().assertIsOn()
         row("3D picture").assertIsOn().performClick().assertIsOff()
+        assertEquals("only the choices that were made", setOf("read_aloud", "show_picture"), store.all.keys)
+        row("Dial clicks").assertIsOn().performClick().assertIsOff()
         val next = Choices(store)
+        assertFalse(next.dialClicks)
         assertTrue(next.readAloud)
         assertFalse(next.showPicture)
-        assertEquals("only the two choices", setOf("read_aloud", "show_picture"), store.all.keys)
+        assertEquals("only the choices", setOf("read_aloud", "show_picture", "dial_clicks"), store.all.keys)
     }
 
     @Test
     fun `deleting asks first, and then clears everything`() {
         tools.choices.chooseReadAloud(true)
         tools.choices.choosePicture(false)
+        tools.choices.chooseClicks(false)
         show()
         row("Delete my choices").performClick()
         compose.onNodeWithText("Keep them").performScrollTo().performClick()
-        assertEquals(2, store.all.size)
+        assertEquals(3, store.all.size)
         compose.onAllNodesWithText("Keep them").assertCountEquals(0)
         row("Delete my choices").performClick()
         compose
@@ -130,6 +134,7 @@ class SettingsTest {
         assertTrue(store.all.isEmpty())
         row("Read aloud").assertIsOff()
         row("3D picture").assertIsOn()
+        row("Dial clicks").assertIsOn()
         row("Delete my choices").assertHasNoClickAction()
         compose.onNodeWithText("Nothing is saved on this phone", substring = true).assertExists()
     }

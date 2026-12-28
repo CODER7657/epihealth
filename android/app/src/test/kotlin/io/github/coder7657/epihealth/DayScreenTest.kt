@@ -1,11 +1,15 @@
 package io.github.coder7657.epihealth
 
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -23,9 +27,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -53,6 +60,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
@@ -193,8 +201,62 @@ class DayScreenTest {
         val config = dial().fetchSemanticsNode().config
         assertEquals(listOf("Time of day"), config[SemanticsProperties.ContentDescription])
         assertEquals("Now, 2:00 pm", config[SemanticsProperties.StateDescription].replace('\u00A0', ' '))
-        dial().performSemanticsAction(SemanticsActions.SetProgress) { turnTo -> assertTrue(turnTo(17.25f)) }
-        assertSaid("Later today, 5:15 pm. Take care, hot until 6 pm.")
+        dial().performSemanticsAction(SemanticsActions.SetProgress) { turnTo -> assertTrue(turnTo(3f)) }
+        assertSaid("Later today, 5:00 pm. Take care, hot until 6 pm.")
+    }
+
+    @Test
+    fun `a screen reader and a key go one hour at each step, also when now is between two hours`() {
+        show(state("14:55"))
+        for (hour in listOf(3, 4, 5)) {
+            val (value, range, steps) =
+                dial().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].let {
+                    Triple(it.current, it.range, it.steps)
+                }
+            // What TalkBack asks for when the person swipes up.
+            val next = value + (range.endInclusive - range.start) / (steps + 1)
+            dial().performSemanticsAction(SemanticsActions.SetProgress) { turnTo -> assertTrue(turnTo(next)) }
+            assertSaid("Later today, $hour:00 pm.")
+        }
+        dial().performSemanticsAction(SemanticsActions.SetProgress) { turnTo -> assertTrue(turnTo(3.05f)) }
+        assertSaid("Later today, 6:00 pm.") // however small the way is
+        dial().performSemanticsAction(SemanticsActions.SetProgress) { turnTo -> assertFalse(turnTo(Float.NaN)) }
+        assertSaid("Later today, 6:00 pm.")
+        dial().requestFocus().performKeyInput { pressKey(Key.DirectionRight) }
+        assertSaid("Later today, 7:00 pm.")
+        dial().performKeyInput { repeat(9) { pressKey(Key.DirectionLeft) } }
+        assertSaid("Now. Heat danger until 5 pm.")
+    }
+
+    @Test
+    fun `a swipe rests on an hour, with a tap and a sound for the hours on its way`() {
+        var sounds = 0
+        var time = 0L
+        val clicking =
+            DayTools(clicks = DialClicks({ true }, { time.also { time += 200 } }) { sounds++ })
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            EpiHealthTheme { EpiHealthScreen(state("14:10"), Actions(), clicking) }
+        }
+        compose.waitForIdle()
+        assertEquals("silent at the start", 0, sounds)
+        dial().performTouchInput { swipeLeft(durationMillis = 400) }
+        compose.waitForIdle()
+        val hour = clicking.dial.hour
+        assertEquals(0.0, hour % 1, 0.0)
+        assertEquals((hour - 14).toInt(), sounds)
+        assertEquals(HapticFeedbackConstants.CLOCK_TICK, shadowOf(view).lastHapticFeedbackPerformed())
+        assertSaid("Later today, ${hour.toInt() - 12}:00 pm.")
+    }
+
+    @Test
+    fun `a zone that opens in the middle of an hour is named when the dial rests on that hour`() {
+        val zones = Answers.ZONES.replace("08:00:00Z", "10:20:00Z")
+        assertTrue(zones != Answers.ZONES)
+        show(state("14:00", emptyList(), zones) { HeatLevel.BELOW })
+        compose.runOnIdle { tools.dial.set(15.0) }
+        assertSaid("Later today, 3:00 pm. Danger here.")
     }
 
     @Test
@@ -233,9 +295,9 @@ class DayScreenTest {
     @Test
     fun `an hour without data can't be checked, now and later`() {
         show(state("09:00", emptyList()) { if (it == 15) HeatLevel.UNKNOWN else HeatLevel.BELOW })
-        compose.runOnIdle { tools.dial.set(15.5) }
+        compose.runOnIdle { tools.dial.set(15.0) }
         assertSaid(
-            "Later today, 3:30 pm. We can’t check the heat. It could still be dangerous outside. We have no heat data",
+            "Later today, 3:00 pm. We can’t check the heat. It could still be dangerous outside. We have no heat data",
         )
     }
 
@@ -436,8 +498,8 @@ class DayScreenTest {
             compose.runOnIdle { tools.dial.reset() }
             val dial = dial().getBoundsInRoot()
             assertTrue("$next $dial", dial.height >= 170.dp)
-            for (hour in 8..23) {
-                compose.runOnIdle { tools.dial.set(hour + 0.5) }
+            for (hour in 9..23) {
+                compose.runOnIdle { tools.dial.set(hour.toDouble()) }
                 val page = compose.onNodeWithTag("page").fetchSemanticsNode()
                 assertEquals(
                     "$next at $hour scrolls",

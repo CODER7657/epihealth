@@ -93,6 +93,8 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 - **Bad air counts for the rest of today,** because there is no air forecast. On a later hour the words say that we only know the air now.
 - **The air has three levels,** from the server's level and number: 101 to 200 is "Take care with the air", 201 to 300 "Bad air", and from 301 "Dangerous air". The picture gets smoky from 201. On a day with a heat warning, 101 to 200 is only named in the sentence, so that it does not hide what the heat does.
 - **The sun index is only about now.** From 3 its advice stands behind the button. From 8 ("very high") a day without any warning says "The sun is very strong now." under the large words.
+- **The dial rests only at now and at full hours.** While it turns, it is pulled a little to each hour, but it stays within 6 minutes of the finger. So the words of an hour name every zone that is open at any time in it. Keys and screen readers move one hour at each step.
+- **Each hour clicks:** a short sound that we made ourselves (`res/raw/click.wav`) and a light tap, at most 11 in a second. It is silent when the phone is on silent or vibrate, when the system or media volume is off, and while anything speaks. The tap follows the phone's own touch feedback setting. "Dial clicks" in Settings switches both off.
 - **A later hour is short:** no advice there, because its button leads back to now.
 - **Behind the button** only the main warning has a row for each piece of advice. Every other warning has one row, which opens all of its official words.
 - **The samples in the tests are real answers of the server,** in `android/server-days.json`. `backend/tests/test_android_days.py` makes them and fails when they are no longer the same.

@@ -59,6 +59,7 @@ fun SettingsPage(
         tools.dial.reset()
         if (!it) tools.pictures?.sleep()
     }
+    Switch(R.string.dial_clicks, R.string.dial_clicks_note, choices.dialClicks, shown, look, choices::chooseClicks)
     val open = Modifier.clickable(role = Role.Button) { tools.open(Page.SOURCES) }
     Setting(R.string.sources_and_privacy, R.string.sources_and_privacy_note, shown.paint, look, open) {
         Text(stringResource(R.string.open), style = look.value)

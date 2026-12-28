@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTextToSpeech
+import java.util.Locale
 
 /** The app's own voice, choices and memory, with the phone's real services. */
 @RunWith(AndroidJUnit4::class)
@@ -54,6 +55,18 @@ class TodayModelTest {
         shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(TextToSpeech.ERROR)
         assertFalse(model.tools.choices.readAloud)
         assertEquals(1, missing)
+    }
+
+    @Test
+    fun `the voice says when it speaks, also while it still starts`() {
+        lateinit var phone: TextToSpeech
+        val voice =
+            Voice(app, Locale.UK, { context, listener -> TextToSpeech(context, listener).also { phone = it } }) {}
+        assertFalse(voice.isSpeaking)
+        voice.say("Take care")
+        assertTrue(voice.isSpeaking)
+        voice.close()
+        assertFalse(voice.isSpeaking)
     }
 
     @Test

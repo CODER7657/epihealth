@@ -1,5 +1,6 @@
 package io.github.coder7657.epihealth
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.ActivityManager
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
@@ -20,8 +21,10 @@ class TodayModel(
         Voice(context, Locale.forLanguageTag(context.getString(R.string.language)), onMissing = ::switchOff)
     private val choices = Choices(context.getSharedPreferences("choices", Context.MODE_PRIVATE))
     private val screenReader = context.getSystemService(AccessibilityManager::class.java)
+    private val sound = ClickSound(context) { voice.isSpeaking || screenReader.isSpeaking() }
     val tools =
         DayTools(
+            clicks = DialClicks({ choices.dialClicks }, sound = sound::play),
             pictures = pictures,
             choices = choices,
             // A screen reader says the same words already.
@@ -34,8 +37,15 @@ class TodayModel(
         onNoVoice()
     }
 
-    override fun onCleared() = voice.close()
+    override fun onCleared() {
+        voice.close()
+        sound.close()
+    }
 }
+
+/** Also one that is used with a keyboard, without touch exploration. */
+private fun AccessibilityManager.isSpeaking() =
+    isEnabled && getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN).isNotEmpty()
 
 fun Context.isSmallPhone(): Boolean {
     val memory = getSystemService(ActivityManager::class.java)

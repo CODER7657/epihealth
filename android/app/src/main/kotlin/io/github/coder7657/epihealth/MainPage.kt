@@ -258,7 +258,7 @@ private fun Buttons(
 ) {
     val scope = rememberCoroutineScope()
     val (state, actions, tools) = shown
-    val step = state.step(shown.day, tools.dial.chosen != null) ?: return
+    val step = state.step(shown.day, tools.dial.isTurned) ?: return
     val (text, onClick) =
         when (step) {
             Step.BACK_TO_NOW -> R.string.back_to_now to { tools.dial.backToNow(scope) }

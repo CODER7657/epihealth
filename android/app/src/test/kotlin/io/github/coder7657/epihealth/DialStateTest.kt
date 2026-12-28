@@ -2,7 +2,6 @@ package io.github.coder7657.epihealth
 
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.ui.MotionDurationScale
-import io.github.coder7657.epihealth.core.LAST_HOUR
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,12 +12,20 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.round
+
+private const val TEN_PAST_TWO = 14 + 1 / 6.0
 
 class DialStateTest {
     private val clock = BroadcastFrameClock()
     private var time = 0L
-    private val dial = DialState().apply { follow(14.0) }
+    private var clicks = 0
+    private val dial = dialAt(14.0)
+
+    private fun dialAt(now: Double) =
+        DialState().apply {
+            follow(now, 23)
+            onHour = { clicks++ }
+        }
 
     private class Speed(
         override val scaleFactor: Float,
@@ -31,92 +38,160 @@ class DialStateTest {
     @After
     fun stop() = scope.cancel()
 
-    private fun frames(count: Int) =
-        repeat(count) {
-            time += 16_000_000
-            clock.sendFrame(time)
-        }
-
-    @Test
-    fun `stops at a full 5 minutes when the finger goes`() {
-        dial.turn(2.519)
-        assertTrue(dial.isMoving)
-        dial.release(scope, 0.0)
-        assertEquals(16.5, dial.hour, 1e-9)
-        assertFalse(dial.isMoving)
+    private fun frames(
+        count: Int,
+        onFrame: () -> Unit = {},
+    ) = repeat(count) {
+        time += 16_000_000
+        clock.sendFrame(time)
+        onFrame()
     }
 
     @Test
-    fun `never before now, never tomorrow, and nonsense changes nothing`() {
+    fun `wherever the finger lets go, it rests on a full hour or on now`() {
+        for (now in listOf(0.0, 9 + 1 / 12.0, 14.0, TEN_PAST_TWO, 14 + 11 / 12.0, 22.5)) {
+            for (start in listOf(0.0, 3.0, 24.0)) {
+                for (way in listOf(-7.3, -1.02, -0.4, -0.01, 0.01, 0.4, 0.6, 1.02, 5.5)) {
+                    for (speed in listOf(-20.0, -14.0, -3.0, -0.5, -0.1, 0.0, 0.1, 0.5, 3.0, 14.0, 20.0)) {
+                        val dial = dialAt(now)
+                        dial.turn(start)
+                        dial.turn(way)
+                        dial.release(scope, speed)
+                        frames(200) { assertTrue(dial.hour in now..23.0) }
+                        val said = "now $now, $start, $way, $speed: ${dial.hour}"
+                        assertFalse(said, dial.isMoving)
+                        val chosen = dial.chosen
+                        if (chosen == null) {
+                            assertEquals(said, now, dial.hour, 0.0)
+                        } else {
+                            assertTrue(said, chosen % 1 == 0.0 && chosen > now && chosen <= 23)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `it settles to the nearest hour, shortly and without going past it`() {
+        for ((way, rest) in mapOf(2.4 to 16.0, 2.6 to 17.0)) {
+            val dial = dialAt(14.0)
+            dial.turn(way)
+            val before = dial.hour
+            dial.release(scope, 0.0)
+            assertTrue(dial.isMoving)
+            var last = before
+            frames(30) {
+                assertTrue("$last ${dial.hour}", (dial.hour - last) * (rest - before) >= -1e-6)
+                assertTrue("past it: ${dial.hour}", (rest - dial.hour) * (rest - before) >= -1e-6)
+                last = dial.hour
+            }
+            assertEquals("after half a second", rest, dial.hour, 0.0)
+            assertFalse(dial.isMoving)
+        }
+    }
+
+    @Test
+    fun `now lies between two hours and is a place to rest`() {
+        val dial = dialAt(TEN_PAST_TWO)
+        dial.turn(0.3)
+        dial.release(scope, 0.0)
+        frames(60)
+        assertNull(dial.chosen)
+        assertEquals(TEN_PAST_TWO, dial.hour, 0.0)
+        dial.turn(0.5)
+        dial.release(scope, 0.0)
+        frames(60)
+        assertEquals(15.0, dial.hour, 0.0)
+    }
+
+    @Test
+    fun `never before now, never after the last hour, and nonsense changes nothing`() {
         dial.turn(-30.0)
         assertEquals(14.0, dial.hour, 0.0)
         dial.release(scope, -9.0)
         frames(200)
         assertNull("back at now, the time goes on", dial.chosen)
         dial.turn(100.0)
-        assertEquals(LAST_HOUR, dial.hour, 0.0)
+        assertEquals(23.0, dial.hour, 0.0)
         listOf(Double.NaN, Double.POSITIVE_INFINITY).forEach {
             dial.turn(it)
-            dial.set(it)
             dial.release(scope, it)
         }
-        assertEquals(LAST_HOUR, dial.hour, 1e-9)
+        frames(60)
+        assertEquals(23.0, dial.hour, 0.0)
         assertFalse(dial.isMoving)
     }
 
     @Test
-    fun `runs on after a fast turn, and rests`() {
+    fun `runs on after a fast turn, smoothly, and rests on an hour`() {
         dial.turn(1.0)
         dial.release(scope, 8.0)
-        frames(10)
-        assertTrue(dial.isMoving)
-        assertTrue(dial.hour > 15.2)
-        frames(400)
+        var last = dial.hour
+        frames(150) {
+            assertTrue("$last ${dial.hour}", dial.hour >= last - 1e-6 && dial.hour - last < 0.2)
+            last = dial.hour
+        }
         assertFalse(dial.isMoving)
-        assertTrue(dial.hour in 16.0..18.0)
-        assertEquals(round(dial.hour * 12), dial.hour * 12, 1e-6)
+        assertEquals(17.0, dial.hour, 0.0)
+    }
+
+    /** What the first person who tried it saw: from 2 pm, one strong swipe over the whole phone ends at 10 pm. */
+    @Test
+    fun `one swipe over the phone goes 8 hours`() {
+        dial.turn(4.95)
+        dial.release(scope, 14.0)
+        frames(200)
+        assertEquals(22.0, dial.hour, 0.0)
     }
 
     @Test
-    fun `at the end of the day it rests at once, however fast it was`() {
+    fun `at the end it rests, however fast it was`() {
         dial.turn(100.0)
         dial.release(scope, 14.0)
-        frames(5)
+        frames(60)
         assertFalse(dial.isMoving)
+        assertEquals(23.0, dial.hour, 0.0)
     }
 
     @Test
-    fun `a finger stops it on its way`() {
+    fun `a finger stops it on its way, and the ring doesn't jump`() {
         dial.turn(1.0)
         dial.release(scope, 8.0)
         frames(5)
+        val before = dial.hour
         dial.grab()
-        val hour = dial.hour
-        frames(50)
-        assertEquals(hour, dial.hour, 0.0)
         assertFalse(dial.isMoving)
+        dial.turn(0.0)
+        assertTrue("$before ${dial.hour}", kotlin.math.abs(dial.hour - before) < 0.5)
+        dial.release(scope, 0.0)
+        frames(60)
+        assertEquals(0.0, dial.hour % 1, 0.0)
     }
 
     @Test
-    fun `back to now, also when the time went on`() {
-        dial.turn(5.0)
-        dial.release(scope, 0.0)
+    fun `back to now, also when the time went on, and without a click`() {
+        dial.goTo(5)
+        clicks = 0
         dial.backToNow(scope)
         frames(3)
         assertTrue(dial.hour in 14.0..19.0)
-        dial.follow(14.25)
+        dial.follow(14.25, 23)
         frames(300)
         assertNull(dial.chosen)
         assertEquals(14.25, dial.hour, 0.0)
+        assertEquals(0, clicks)
     }
 
     @Test
-    fun `without animations it goes at once`() {
+    fun `without animations it goes straight to the hour`() {
         val still = scope(0f)
-        dial.turn(1.0)
+        dial.turn(1.3)
         dial.release(still, 10.0)
-        frames(1)
-        assertEquals(15.0, dial.hour, 1e-9)
+        frames(2)
+        assertEquals(15.0, dial.hour, 0.0)
+        assertFalse(dial.isMoving)
+        assertEquals("one click for one hour", 1, clicks)
         dial.backToNow(still)
         frames(2)
         assertNull(dial.chosen)
@@ -124,51 +199,119 @@ class DialStateTest {
     }
 
     @Test
-    fun `turned away or closed in the middle, it still stands at a full step`() {
+    fun `the phone is turned in the middle, and it stands on an hour without a click`() {
         val closing = scope()
         dial.turn(1.0)
         dial.release(closing, 8.0)
         frames(5)
+        val before = clicks
         closing.cancel()
         assertFalse(dial.isMoving)
-        assertEquals(round(dial.hour * 12), dial.hour * 12, 1e-6)
+        assertEquals(0.0, dial.hour % 1, 0.0)
+        assertEquals(before, clicks)
+        dial.turn(0.4)
+        dial.release(closing, 0.0) // the page is gone already
+        assertFalse(dial.isMoving)
+        assertEquals(0.0, dial.hour % 1, 0.0)
+        assertEquals(before, clicks)
     }
 
     @Test
     fun `a time that has passed becomes now, and a new day starts at now`() {
         dial.set(15.0)
-        dial.follow(14.5)
+        dial.follow(14.5, 23)
         assertEquals(15.0, dial.hour, 0.0)
-        dial.follow(15.0)
+        dial.follow(15.0, 23)
         assertNull("the button is about now again", dial.chosen)
-        dial.set(15.5)
-        dial.follow(16.0)
+        dial.set(16.0)
+        dial.follow(16.5, 23)
         assertNull(dial.chosen)
-        assertEquals(16.0, dial.hour, 0.0)
-        dial.set(LAST_HOUR)
-        dial.follow(0.0)
+        assertEquals(16.5, dial.hour, 0.0)
+        dial.set(23.0)
+        dial.follow(0.0, 23)
         assertNull(dial.chosen)
     }
 
     @Test
     fun `a finger that rests on a time that passes keeps the dial`() {
         dial.turn(1.0)
-        dial.follow(15.5)
+        dial.follow(15.5, 23)
         assertEquals(15.5, dial.hour, 0.0)
         dial.turn(1.0)
-        assertEquals(16.5, dial.hour, 1e-9)
+        assertTrue(dial.hour in 16.4..16.6)
     }
 
     @Test
-    fun `a key or a screen reader always moves it by a step`() {
-        dial.set(14.001)
-        assertEquals(14 + 1 / 12.0, dial.hour, 1e-9)
-        dial.set(14.08)
+    fun `a key or a screen reader goes from hour to hour, with one click each`() {
+        val dial = dialAt(TEN_PAST_TWO)
+        for (hour in 15..23) {
+            dial.goTo(dial.stop + 1)
+            assertEquals(hour.toDouble(), dial.hour, 0.0)
+        }
+        assertEquals(9, clicks)
+        dial.goTo(dial.stop + 1)
+        assertEquals("the end", 23.0, dial.hour, 0.0)
+        assertEquals(9, clicks)
+        repeat(20) { dial.goTo(dial.stop - 1) }
         assertNull(dial.chosen)
-        dial.set(99.0)
-        assertEquals(LAST_HOUR, dial.hour, 1e-9)
-        dial.follow(LAST_HOUR)
-        dial.set(LAST_HOUR + 1)
-        assertNull(dial.chosen)
+        assertEquals("eight hours back, and now is no hour", 17, clicks)
+    }
+
+    @Test
+    fun `one click for each hour that passes, both ways`() {
+        repeat(300) { dial.turn(0.01) }
+        assertEquals("15, 16, 17", 3, clicks)
+        repeat(300) { dial.turn(-0.01) }
+        assertEquals("16, 15, 14", 6, clicks)
+    }
+
+    @Test
+    fun `it clicks when the hour stands at the mark, not when it leaves`() {
+        val at = mutableListOf<Double>()
+        dial.onHour = { at += dial.hour }
+        repeat(400) { dial.turn(0.005) }
+        repeat(400) { dial.turn(-0.005) }
+        val hours = listOf(15.0, 16.0, 15.0, 14.0)
+        assertEquals(hours.size, at.size)
+        for ((hour, clicked) in hours.zip(at)) assertEquals(hour, clicked, 0.04)
+    }
+
+    @Test
+    fun `a finger that trembles on an hour doesn't rattle`() {
+        dial.turn(1.0)
+        assertEquals(1, clicks)
+        repeat(50) {
+            dial.turn(-0.12)
+            dial.turn(0.12)
+        }
+        assertEquals(1, clicks)
+        dial.release(scope, 0.0)
+        frames(60)
+        dial.turn(0.05)
+        dial.turn(-0.1)
+        assertEquals("also after it let go", 1, clicks)
+    }
+
+    @Test
+    fun `it settles into an hour with one click`() {
+        dial.turn(0.7)
+        assertEquals(0, clicks)
+        dial.release(scope, 0.0)
+        frames(60)
+        assertEquals(15.0, dial.hour, 0.0)
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun `no click for the start, new data, a reset or time that goes by`() {
+        dial.follow(14.5, 23)
+        dial.follow(15.5, 23)
+        dial.goTo(3)
+        clicks = 0
+        dial.follow(17.5, 23)
+        dial.follow(18.5, 20)
+        dial.reset()
+        dial.follow(9.0, 23)
+        assertEquals(0, clicks)
     }
 }

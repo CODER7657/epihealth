@@ -212,6 +212,8 @@
     <string name="no_voice">This phone has no English voice for reading aloud.</string>
     <string name="picture">3D picture</string>
     <string name="picture_note">Turn off for words and colour only</string>
+    <string name="dial_clicks">Dial clicks</string>
+    <string name="dial_clicks_note">A short sound and a light tap at each hour</string>
     <string name="sources_and_privacy">Sources and privacy</string>
     <string name="sources_and_privacy_note">Who wrote the advice, and what is sent</string>
     <string name="open">Open</string>
