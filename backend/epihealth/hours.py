@@ -38,60 +38,65 @@ def add_hours(
     today = _first(_day_of(r.body, now) for r in readings)
     if today is None:
         return weather
-    forecast = _Forecast(city, readings, measured, now)
-    known = forecast.known(today)
+    forecast = _Forecast(city, today, readings, measured, now)
+    known = forecast.temperatures.values()
     highest = weather["max_today_c"]
     if known:
         highest = max(*known, -math.inf if highest is None else highest)
         weather = weather | {"available": True, "max_today_c": highest}
-    weather = weather | {"hours": forecast.hours(today, highest)}
+    weather = weather | {"hours": forecast.hours(highest)}
     end = today[1]
     tomorrow = _first(_day_of(r.body, end) for r in readings)
     if tomorrow is None:
         return weather
     is_fresh = [r for r in readings if now - r.fetched_at <= STALE_AFTER]
     highest = _first(highest_on(r.body, end) for r in is_fresh)
-    return weather | {"hours_tomorrow": forecast.hours(tomorrow, highest)}
+    forecast = _Forecast(city, tomorrow, readings, measured, now)
+    return weather | {"hours_tomorrow": forecast.hours(highest)}
 
 
 class _Forecast:
-    """The hourly temperatures of all readings. The newest reading that has an hour counts."""
+    """The hourly temperatures of one day. The newest reading that has an hour counts."""
 
     def __init__(
-        self, city: City, readings: tuple[Reading, ...], measured: float | None, now: datetime
+        self,
+        city: City,
+        day: Day,
+        readings: tuple[Reading, ...],
+        measured: float | None,
+        now: datetime,
     ) -> None:
-        self.city, self.measured, self.now = city, measured, now
+        self.city, self.day, self.measured, self.now = city, day, measured, now
         self.temperatures: dict[datetime, float] = {}
         self.fresh: set[datetime] = set()
         for one in readings:
-            for at, celsius in _temperatures(one.body).items():
+            for at, celsius in _temperatures(one.body, day).items():
                 if at not in self.temperatures:
                     self.temperatures[at] = celsius
                     if now - one.fetched_at <= STALE_AFTER:
                         self.fresh.add(at)
 
-    def known(self, day: Day) -> list[float]:
-        found = (self.temperatures.get(at) for at in (*_starts(day), day[1]))
-        return [celsius for celsius in found if celsius is not None]
-
-    def hours(self, day: Day, highest: float | None) -> list[dict[str, Any]]:
-        known = self.known(day)
+    def hours(self, highest: float | None) -> list[dict[str, Any]]:
+        known = self.temperatures.values()
+        fresh = [self.temperatures[at] for at in self.fresh]
+        # The day's maximum can lie between two hours, so every hour may be that much hotter.
         gap = max(0.0, highest - max(known)) if known and highest is not None else 0.0
-        # Without its maximum, nobody knows how hot the day gets between two hours.
-        is_sure = highest is not None and gap <= MAX_GAP_C
+        lift = gap if gap <= MAX_GAP_C else 0.0
+        # Without its maximum, nobody knows how hot the day gets between two hours. An old hour
+        # can't explain why the maximum is so far above the new ones.
+        is_sure = highest is not None and bool(fresh) and highest - max(fresh) <= MAX_GAP_C
         return [
             {
                 "at": stamp(at),
                 "temperature_c": self.temperatures.get(at),
-                "level": self._level(at, gap, is_sure),
+                "level": self._level(at, lift, is_sure),
             }
-            for at in _starts(day)
+            for at in _starts(self.day)
         ]
 
-    def _level(self, at: datetime, gap: float, is_sure: bool) -> str:
+    def _level(self, at: datetime, lift: float, is_sure: bool) -> str:
         ends = [t for t in (at, at + HOUR) if t in self.temperatures]
-        # The day's maximum can lie between two hours, so every hour may be that much hotter.
-        heat = [self.temperatures[t] + (gap if is_sure else 0) for t in ends]
+        heat = [self.temperatures[t] + lift for t in ends]
         # A newer one can come only after the full hour, so it counts for the next hour too.
         if self.measured is not None and at - HOUR <= self.now < at + HOUR:
             heat.append(self.measured)
@@ -127,18 +132,27 @@ def _day_of(body: dict[str, Any], now: datetime) -> Day | None:
     return None
 
 
-def _temperatures(body: dict[str, Any]) -> dict[datetime, float]:
-    """Nothing at all when the times can't be trusted. Single bad values are left out."""
+def _temperatures(body: dict[str, Any], day: Day) -> dict[datetime, float]:
+    """From midnight to midnight, both included. Nothing at all when the times up to there can't be
+    trusted, but a fault after them is no reason to miss a danger. Single bad values are left out.
+    """
     hourly = part(body, "hourly")
     times, values = hourly.get("time"), hourly.get("temperature_2m")
     if part(body, "hourly_units").get("temperature_2m") != CELSIUS:
         return {}
     if not isinstance(times, list) or not isinstance(values, list) or len(times) != len(values):
         return {}
-    moments = [at for value in times if (at := moment(value))]
-    if len(moments) != len(times) or any(
-        b <= a for a, b in zip(moments, moments[1:], strict=False)
-    ):
-        return {}
-    found = zip(moments, (within(value, POSSIBLE_C) for value in values), strict=True)
-    return {at: round(celsius, 1) for at, celsius in found if celsius is not None}
+    start, end = day
+    found: dict[datetime, float] = {}
+    last = None
+    for time, value in zip(times, values, strict=True):
+        at = moment(time)
+        if at is None or (last and at <= last):
+            return {}
+        last = at
+        celsius = within(value, POSSIBLE_C)
+        if start <= at <= end and celsius is not None:
+            found[at] = round(celsius, 1)
+        if at >= end:
+            break
+    return found

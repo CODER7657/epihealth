@@ -274,6 +274,10 @@ class TomorrowTest {
             assertEquals(text, emptyList<HeatHour>(), weather.tomorrow)
             assertEquals(text, without, weather.copy(tomorrow = null))
         }
+        val far = "+999999999-12-31T00:00:00+05:30"
+        val farAway = read(raw().replaceFirst("${midnight.plus(Duration.ofHours(24))}", far))
+        assertEquals("a time at the end of all years", without, farAway.copy(tomorrow = null))
+        assertEquals(emptyList<HeatHour>(), farAway.tomorrow)
         val strange =
             read(
                 raw {

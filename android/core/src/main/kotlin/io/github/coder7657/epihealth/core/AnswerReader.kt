@@ -25,6 +25,7 @@ class BadAnswer(
  * the app never says "no warnings" about it.
  */
 object AnswerReader {
+    private val YEARS = 1970..9999
     private const val MAX_TITLE = 200
     private const val MAX_TEXT = 2_000
     private const val MAX_DEPTH = 50
@@ -413,7 +414,10 @@ object AnswerReader {
     /** Only full times with a zone, like 2026-05-10T08:30:00Z. */
     private fun JsonElement.asTime(name: String): Instant =
         try {
-            OffsetDateTime.parse(textOrNull() ?: throw BadAnswer("$name is not a time")).toInstant()
+            val time = OffsetDateTime.parse(textOrNull() ?: throw BadAnswer("$name is not a time"))
+            // Java knows years so far away that the next day can't be counted.
+            if (time.year !in YEARS) throw BadAnswer("$name is too far away")
+            time.toInstant()
         } catch (_: DateTimeException) {
             throw BadAnswer("$name is not a time")
         }

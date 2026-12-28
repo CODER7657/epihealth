@@ -436,3 +436,49 @@ def test_a_day_after_without_tomorrow_has_no_hours(client, world):
     weather = ask(client)["weather"]
     assert weather["hours_tomorrow"] == []
     assert len(weather["hours"]) == 24
+
+
+@pytest.mark.parametrize("name", ["duplicate", "unsorted", "text time", "endless time"])
+def test_a_fault_in_the_times_of_tomorrow_hides_no_danger_of_today(client, world, name):
+    world.weather = two_days(HOT_DAY[:24], [30] * 24, highest=38)
+    good = ask(client)
+    times = world.weather["hourly"]["time"]
+    today, tomorrow = times[:25], {"hourly": {"time": times[25:]}}
+    spoil(name)(tomorrow)
+    world.weather["hourly"]["time"] = today + tomorrow["hourly"]["time"]
+    world.now += timedelta(minutes=11)
+    broken = ask(client)
+    assert broken["status"] == "danger"
+    assert broken["weather"]["hours"] == good["weather"]["hours"]
+    # What the first good answer said still fills the holes.
+    good_tomorrow = good["weather"]["hours_tomorrow"]
+    assert broken["weather"]["hours_tomorrow"] in (
+        good_tomorrow,
+        [h | {"temperature_c": None, "level": "unknown"} for h in good_tomorrow],
+    )
+
+
+@pytest.mark.parametrize("day", [0, 1])
+def test_an_old_hot_hour_does_not_explain_a_maximum_that_the_new_hours_contradict(day):
+    old, new = [30] * 14 + [44] + [30] * 9, [30] * 14 + [None] + [30] * 9
+    days = [[30] * 24, [30] * 24]
+    before = NOW - timedelta(hours=4)
+    hot = {"highest": 44} if day == 0 else {"highest_tomorrow": 44}
+    readings = []
+    for hours, at in ((old, before), (new, NOW)):
+        days[day] = hours
+        readings.append(Reading(two_days(*days, now=at, **hot), at))
+    reading = Reading(readings[1].body, NOW, earlier=(readings[0],))
+    weather = add_hours(AHMEDABAD, reading, read_weather(reading, NOW), NOW)
+    found = [hour["level"] for hour in weather[("hours", "hours_tomorrow")[day]]]
+    assert found == ["unknown"] * 13 + ["danger"] * 2 + ["unknown"] * 9
+
+
+def test_an_hour_that_may_reach_the_limit_stays_a_danger_beside_unsure_hours():
+    before = NOW - timedelta(hours=4)
+    old = Reading(with_hours([30] * 12 + [42] * 2 + [30] * 11, highest=44, now=before), before)
+    body = with_hours([30] * 12 + [None] * 2 + [30] * 11, highest=44)
+    reading = Reading(body, NOW, earlier=(old,))
+    weather = add_hours(AHMEDABAD, reading, read_weather(reading, NOW), NOW)
+    found = [hour["level"] for hour in weather["hours"]]
+    assert found == ["unknown"] * 11 + ["danger"] * 3 + ["unknown"] * 10

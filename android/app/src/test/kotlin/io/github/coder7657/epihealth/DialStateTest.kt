@@ -253,6 +253,20 @@ class DialStateTest {
     }
 
     @Test
+    fun `tomorrow goes away while the dial runs there, and it clicks for no hour that is gone`() {
+        val dial = DialState().apply { follow(14.0, 38) }
+        dial.turn(8.8)
+        dial.onHour = { clicks++ }
+        dial.release(scope, 14.0)
+        frames(3)
+        assertTrue(dial.isMoving)
+        dial.follow(14.0, 23)
+        frames(120)
+        assertEquals(23.0, dial.hour, 0.0)
+        assertEquals(1, clicks)
+    }
+
+    @Test
     fun `a full circle, one hour at a time`() {
         val dial =
             DialState().apply {

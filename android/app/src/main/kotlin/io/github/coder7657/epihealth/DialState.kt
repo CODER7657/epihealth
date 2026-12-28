@@ -173,7 +173,9 @@ class DialState {
         settle()
     }
 
-    private fun show(next: Double) {
+    private fun show(wanted: Double) {
+        // A new answer can end the dial earlier while it still runs.
+        val next = wanted.coerceIn(stops.at(0), stops.end)
         val last = hour
         chosen = next
         if (clicked?.let { abs(next - it) > AWAY } == true) clicked = null
