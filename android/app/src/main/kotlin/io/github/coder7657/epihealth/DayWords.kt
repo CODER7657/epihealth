@@ -56,13 +56,14 @@ fun ScreenState.words(
     val (title, end) = day.title(cityName.orEmpty(), report.gaps)
     val lead = lead(day, hasPicture)
     val source = day.advice?.takeIf { day.severity != null && !day.isLater }?.let { shortName(it.source) }
-    val clock = day.at?.let { clock(it) }
+    val at = day.at
     val time =
         when {
             day.headline == Headline.AskLocation -> stringResource(R.string.welcome)
-            clock == null || day.headline == Headline.Checking -> stringResource(R.string.now)
-            day.isLater -> stringResource(R.string.later_at, clock)
-            else -> stringResource(R.string.now_at, clock)
+            at == null || day.headline == Headline.Checking -> stringResource(R.string.now)
+            day.isTomorrow -> stringResource(R.string.tomorrow_at, fullHour(at))
+            day.isLater -> stringResource(R.string.later_at, clock(at))
+            else -> stringResource(R.string.now_at, clock(at))
         }
     val first = if (day.isLater || day.headline == Headline.AskLocation) time else stringResource(R.string.now)
     val spoken =
@@ -152,7 +153,14 @@ private fun Warning.title(): Int {
 private fun DayView.restOfDay(until: Instant?): String =
     when {
         until != null -> stringResource(R.string.until, fullHour(until))
+
+        // The heat doesn't end on that day. Anything calmer must be true for all of it.
+        isTomorrow && (headline is Headline.Heat || isWholeDay) -> stringResource(R.string.tomorrow)
+
+        isTomorrow -> stringResource(R.string.later_tomorrow)
+
         (hour ?: 0.0) < EVENING -> stringResource(R.string.today)
+
         else -> stringResource(R.string.tonight)
     }
 
@@ -182,7 +190,8 @@ private fun ScreenState.lead(
         }
 
         is Headline.Cooler -> {
-            (listOf(stringResource(R.string.still_heat_warning)) + airToo(day)).joinToString(" ")
+            val ofDay = if (day.isTomorrow) R.string.tomorrow_heat_warning else R.string.still_heat_warning
+            (listOf(stringResource(ofDay)) + airToo(day)).joinToString(" ")
         }
 
         Headline.NotCovered -> {
@@ -246,7 +255,9 @@ private fun ScreenState.warningLead(day: DayView): String {
                 add(about(hazard, headline.warning.title) + ".")
             }
             if (hazard != "air" || day.isAirOfNow) addAll(airToo(day))
-            if (day.heatWarning != null && hazard != "heat") add(stringResource(R.string.also_heat_warning))
+            if (day.isHeatDay && hazard != "heat") {
+                add(stringResource(if (day.isTomorrow) R.string.tomorrow_heat_warning else R.string.also_heat_warning))
+            }
             // Something worse could be missing then.
             if (day.severity != Severity.DANGER && report.gaps.isNotEmpty()) {
                 add(stringResource(R.string.cant_check_everything))

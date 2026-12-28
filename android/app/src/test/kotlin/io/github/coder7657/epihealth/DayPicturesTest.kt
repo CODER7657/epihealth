@@ -60,6 +60,15 @@ class DayPicturesTest {
     }
 
     @Test
+    fun `around midnight the last picture and the first are neighbours`() {
+        val pictures = pictures()
+        pictures.aim(51.4)
+        test.runCurrent()
+        assertEquals(listOf("w51", "person", "kite", "fog", "w00", "w50"), asked.take(6))
+        assertNotNull(pictures.world(0))
+    }
+
+    @Test
     fun `a whole day of turning keeps only a few, and gives the others back`() {
         for (isSmall in listOf(false, true)) {
             made.clear()

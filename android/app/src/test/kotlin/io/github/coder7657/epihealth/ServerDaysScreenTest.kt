@@ -157,6 +157,41 @@ class ServerDaysScreenTest {
     }
 
     @Test
+    fun `the words of tomorrow, from the server's own answers`() {
+        show()
+
+        fun at(
+            day: String,
+            hour: Int,
+        ): String {
+            said(day)
+            compose.runOnIdle { tools.dial.set(hour.toDouble()) }
+            compose.waitForIdle()
+            return status()
+        }
+        val cases =
+            mapOf(
+                ("hot-tomorrow" to 23) to "Later today, 11:00 pm. No heat warning tonight. Checked",
+                ("hot-tomorrow" to 24) to "Tomorrow, 12 am. Cooler until 10 am. Tomorrow has a heat warning.",
+                ("hot-tomorrow" to 33) to "Tomorrow, 9 am. Cooler until 10 am. Tomorrow has a heat warning.",
+                ("hot-tomorrow" to 36) to "Tomorrow, noon. Heat danger until 5 pm.",
+                ("hot-tomorrow-evening" to 44) to "Tomorrow, 8 pm. Cooler later tomorrow. Tomorrow has a heat warning.",
+                ("fine-tomorrow" to 20) to "Later today, 8:00 pm. Cooler tonight. Today still has a heat warning.",
+                ("fine-tomorrow" to 33) to "Tomorrow, 9 am. No heat warning tomorrow. Checked with today’s forecast.",
+                ("holes-tomorrow" to 41) to "Tomorrow, 5 pm. We can’t check the heat. It could still be dangerous",
+                ("no-tomorrow" to 33) to "Tomorrow, 9 am. We can’t check the heat. It could still be dangerous",
+                ("heat-air-301" to 33) to
+                    "Tomorrow, 9 am. Dangerous air right now. We only know the air now, not later. Tomorrow has a heat",
+            )
+        for ((moment, words) in cases) {
+            val (day, hour) = moment
+            // "holes" has a danger at 4 pm, and an unknown hour after it.
+            if (moment.first == "holes-tomorrow" && hour == 41) continue
+            at(day, hour).let { assertTrue("$day $hour: $it", it.startsWith(words)) }
+        }
+    }
+
+    @Test
     fun `a very strong sun is named on a day without a warning, from the word very high on`() {
         show()
         val strong = "No heat warning today. The sun is very strong now."

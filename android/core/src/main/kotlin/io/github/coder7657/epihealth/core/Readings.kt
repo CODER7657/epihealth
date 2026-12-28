@@ -93,5 +93,8 @@ private fun Double?.heat(band: Band) = this?.takeIf { it in POSSIBLE_HEAT }?.let
 private fun Weather.temperatureAt(day: DayView) =
     day.at
         ?.let { at ->
-            hours.orEmpty().find { Duration.between(it.at, at) in Duration.ZERO..<Duration.ofHours(1) }
+            (hours.orEmpty() + tomorrow.orEmpty()).find {
+                Duration.between(it.at, at) in
+                    Duration.ZERO..<Duration.ofHours(1)
+            }
         }?.temperatureC

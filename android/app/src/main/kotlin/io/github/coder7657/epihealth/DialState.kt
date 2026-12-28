@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
+import io.github.coder7657.epihealth.core.HOURS_A_DAY
 import io.github.coder7657.epihealth.core.Stops
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,7 +41,7 @@ private const val AWAY = 0.25
 
 /** Where the dial stands. It rests only at now and at full hours, and never before now. */
 class DialState {
-    /** Hours since midnight. Null means now, also while the time goes on. */
+    /** Hours since midnight today, so 33 is 9 am tomorrow. Null means now, also while the time goes on. */
     var chosen: Double? by mutableStateOf(null)
         private set
 
@@ -78,12 +79,25 @@ class DialState {
         now: Double,
         last: Int,
     ) {
-        if (now < this.now) reset()
+        val back = this.now - now
+        if (back > HOURS_A_DAY / 2) {
+            startNewDay()
+        } else if (back > 0) {
+            reset()
+        }
         this.now = now
         stops = Stops(now, last)
         finger = finger?.coerceIn(now, stops.end)
         val hour = chosen ?: return
         if (!isMoving) chosen = minOf(hour, stops.end).takeIf { it > now }
+    }
+
+    /** Midnight: what was tomorrow is today, and the dial stays where it is. */
+    private fun startNewDay() {
+        motion?.cancel()
+        chosen = chosen?.minus(HOURS_A_DAY)
+        finger = finger?.minus(HOURS_A_DAY)
+        clicked = clicked?.minus(HOURS_A_DAY)
     }
 
     fun reset() {

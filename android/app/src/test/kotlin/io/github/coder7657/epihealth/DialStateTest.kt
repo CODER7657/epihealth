@@ -233,6 +233,40 @@ class DialStateTest {
     }
 
     @Test
+    fun `at midnight the dial stays on the same moment, also under a finger`() {
+        val dial = DialState().apply { follow(23 + 11 / 12.0, 47) }
+        dial.goTo(10)
+        assertEquals("9 am tomorrow", 33.0, dial.hour, 0.0)
+        dial.follow(0.0, 24)
+        assertEquals("is 9 am today", 9.0, dial.hour, 0.0)
+        dial.follow(23.9, 47)
+        dial.turn(8.4)
+        val before = dial.hour
+        dial.onHour = { clicks++ }
+        dial.follow(0.0, 24)
+        assertEquals(before - 24, dial.hour, 1e-6)
+        assertTrue(dial.isMoving)
+        dial.release(scope, 0.0)
+        frames(60)
+        assertEquals(8.0, dial.hour, 0.0)
+        assertEquals("8 has clicked before midnight already", 0, clicks)
+    }
+
+    @Test
+    fun `a full circle, one hour at a time`() {
+        val dial =
+            DialState().apply {
+                follow(TEN_PAST_TWO, 38)
+                onHour = { clicks++ }
+            }
+        repeat(30) { dial.goTo(dial.stop + 1) }
+        assertEquals("2 pm tomorrow", 38.0, dial.hour, 0.0)
+        assertEquals(24, clicks)
+        dial.follow(TEN_PAST_TWO, 23)
+        assertEquals("an answer without tomorrow", 23.0, dial.hour, 0.0)
+    }
+
+    @Test
     fun `a finger that rests on a time that passes keeps the dial`() {
         dial.turn(1.0)
         dial.follow(15.5, 23)

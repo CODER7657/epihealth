@@ -7,17 +7,21 @@ import android.graphics.Path
 import android.graphics.Typeface
 import androidx.core.graphics.ColorUtils
 import io.github.coder7657.epihealth.core.Band
+import io.github.coder7657.epihealth.core.HOURS_A_DAY
 import io.github.coder7657.epihealth.core.Ring
 import io.github.coder7657.epihealth.core.Run
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 
 /** The words on the ring. */
 data class RingWords(
     val bands: Map<Band, String>,
     val am: String,
     val pm: String,
+    /** For the hours after midnight. The first that fits counts. */
+    val tomorrow: Map<Band, List<String>> = emptyMap(),
 )
 
 /** Draws the hours on the ring. It keeps everything it draws with, because it runs for every frame of a turn. */
@@ -37,15 +41,17 @@ class RingPainter(
     private val path = Path()
     private val matrix = Matrix()
     private val values = FloatArray(9)
+    private val today = words.bands.mapValues { listOf(it.value) }
+    private val all = (words.bands.values + words.tomorrow.values.flatten()).toSet()
     private val letters =
-        words.bands.mapValues { (_, word) ->
+        all.associateWith { word ->
             FloatArray(word.length).also { widths ->
                 bandText.getTextWidths(word, widths)
                 widths.indices.forEach { widths[it] = ((widths[it] + 2) / PER_RADIAN).toFloat() }
             }
         }
     private val stamps =
-        words.bands.values
+        all
             .flatMap { it.toList() }
             .toSet()
             .associateWith { Stamp("$it", bandText, 0.375f) }
@@ -87,9 +93,13 @@ class RingPainter(
         fill.alpha = 255
         runs.forEach { drawRun(canvas, it, hour, if (isPaperText) 230 else 255) }
         val colour = if (isPaperText) PAPER_COLOUR else INK_COLOUR
-        for (quarter in 0 until 24 * 4) {
+        val seen = MAX / Ring.HOUR
+        val first = maxOf(0, ceil((hour - seen) * 4).toInt())
+        val last = minOf(runs.last().to * 4 - 1, floor((hour + seen) * 4).toInt())
+        for (quarter in first..last) {
             val angle = (quarter / 4.0 - hour) * Ring.HOUR
-            if (abs(angle) <= MAX) drawMark(canvas, quarter, angle, colour, isPast = quarter / 4.0 < now - 0.01)
+            drawMark(canvas, quarter, angle, colour, isPast = quarter / 4.0 < now - 0.01)
+            if (quarter == MIDNIGHT) drawLine(canvas, angle, 0.0, angle, BAND)
         }
     }
 
@@ -105,13 +115,27 @@ class RingPainter(
         if (to <= from) return
         fillArc(canvas, from, to, 0.0, BAND, colour)
         if (run.band == Band.UNKNOWN) hatch(canvas, run, hour)
-        val word = words.bands[run.band] ?: return
-        val widths = letters.getValue(run.band)
         val low = maxOf(from, -WORD_SPACE) + WORD_MARGIN
         val high = minOf(to, WORD_SPACE) - WORD_MARGIN
-        // Smaller letters are better than none, because colour alone doesn't tell everybody something.
-        val size = WORD_SIZES.firstOrNull { lengths.getValue(run.band) * it <= high - low } ?: return
-        val length = lengths.getValue(run.band) * size
+        for (word in (if (run.isTomorrow) words.tomorrow else today)[run.band].orEmpty()) {
+            // Smaller letters are better than none, because colour alone doesn't tell everybody something.
+            val size = WORD_SIZES.firstOrNull { lengths.getValue(word) * it <= high - low } ?: continue
+            drawWord(canvas, run, word, size, low, high, hour)
+            return
+        }
+    }
+
+    private fun drawWord(
+        canvas: Canvas,
+        run: Run,
+        word: String,
+        size: Float,
+        low: Double,
+        high: Double,
+        hour: Double,
+    ) {
+        val widths = letters.getValue(word)
+        val length = lengths.getValue(word) * size
         // In the middle of its hours, or as near to it as can be seen.
         var angle = (((run.from + run.to) / 2.0 - hour) * Ring.HOUR - length / 2).coerceIn(low, high - length)
         ink.color = if (run.band == Band.DANGER) PAPER_COLOUR else INK_COLOUR
@@ -156,7 +180,7 @@ class RingPainter(
         line.strokeWidth = if (isHour) 4.6f else 3.1f
         drawLine(canvas, angle, BAND + 0.03, angle, BAND + if (isHour) 0.08 else 0.055)
         if (!isHour) return
-        val number = quarter / 4
+        val number = quarter / 4 % HOURS_A_DAY
         ink.color = colour
         ink.alpha = alpha.toInt()
         stamp(canvas, numbers[number % 12], angle, 0.79, 1f, 1.45f)
@@ -240,6 +264,7 @@ class RingPainter(
         const val BAND_SIZE = 118f
         val WORD_SIZES = listOf(1f, 104 / BAND_SIZE, 90 / BAND_SIZE, 76 / BAND_SIZE)
         const val STRIPES = 6
+        const val MIDNIGHT = HOURS_A_DAY * 4
         const val MIDDLE = 390f
         const val TINY = 0.01
         const val PER_RADIAN = 8192 / (2 * PI)

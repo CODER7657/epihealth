@@ -16,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withRotation
 import androidx.core.graphics.withTranslation
+import io.github.coder7657.epihealth.core.HOURS_A_DAY
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Pictures
 import io.github.coder7657.epihealth.core.Run
@@ -48,6 +49,7 @@ data class Scene(
     val spot: Spot,
     /** A mild hour is only "cooler" then. */
     val isHeatDay: Boolean,
+    val isHeatTomorrow: Boolean = false,
 )
 
 /** What changes from frame to frame. */
@@ -159,7 +161,7 @@ class ScenePainter(
         pictures: DayPictures?,
         wiped: Path?,
     ) {
-        val hour = moment.hour
+        val hour = moment.hour % HOURS_A_DAY
         canvas.withTranslation(390f, 1262f) {
             scale(552f, 236f)
             drawCircle(0f, 0f, 1f, floor)
@@ -169,9 +171,9 @@ class ScenePainter(
         val isClear = scene.overlay == Overlay.NONE
         if (hasWorld && isClear) pictures.kite?.let { drawKite(canvas, it, hour) }
         // Without a picture the ring is always light.
-        scene.runs?.let { ring.draw(canvas, it, hour, moment.now, hasWorld && nightness(hour) > DARK_RING) }
+        scene.runs?.let { ring.draw(canvas, it, moment.hour, moment.now, hasWorld && nightness(hour) > DARK_RING) }
         if (!hasWorld) return
-        if (scene.overlay != Overlay.FOG) pictures.person?.let { drawPerson(canvas, it, moment) }
+        if (scene.overlay != Overlay.FOG) pictures.person?.let { drawPerson(canvas, it, moment, hour) }
         if (moment.cubes > 0) drawCubes(canvas, pictures, moment)
         if (scene.overlay == Overlay.SMOKE) drawSmoke(canvas, moment.smoke)
         if (scene.overlay == Overlay.FOG) pictures.fog?.let { drawFog(canvas, it, wiped) }
@@ -185,7 +187,7 @@ class ScenePainter(
         val position = Pictures.positionAt(hour)
         val index = position.toInt()
         val first = pictures.world(index)
-        val second = pictures.world(minOf(index + 1, Pictures.COUNT - 1))
+        val second = pictures.world((index + 1) % Pictures.COUNT)
         val below = first ?: second ?: pictures.nearest(index) ?: return false
         canvas.drawBitmap(below, null, world, picture)
         val share = (position - index).toFloat()
@@ -224,11 +226,12 @@ class ScenePainter(
         canvas: Canvas,
         person: Bitmap,
         moment: Moment,
+        hour: Double,
     ) {
         val width = person.width / PERSON_COUNT
-        val index = (Math.round(moment.hour).toInt() - PERSON_FIRST_HOUR).coerceIn(0, PERSON_COUNT - 1)
+        val index = (Math.round(hour).toInt() - PERSON_FIRST_HOUR).coerceIn(0, PERSON_COUNT - 1)
         val half = moment.height * width / person.height / 2
-        val side = sign(moment.hour - 12.5).toFloat() * 9
+        val side = sign(hour - 12.5).toFloat() * 9
         place.set(
             moment.x + side - half * 1.24f,
             moment.y - 5 - moment.height * SHADOW,

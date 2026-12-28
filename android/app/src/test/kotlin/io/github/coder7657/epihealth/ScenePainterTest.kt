@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -26,7 +27,16 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScenePainterTest {
-    private val words = RingWords(mapOf(Band.DANGER to "Danger", Band.CAUTION to "Take care"), "am", "pm")
+    private companion object {
+        val TOMORROW =
+            mapOf(
+                Band.DANGER to listOf("Tomorrow: Danger", "Danger"),
+                Band.BELOW to listOf("Tomorrow: Cooler"),
+            )
+        const val INK = 0xFF1F1615.toInt()
+    }
+
+    private val words = RingWords(mapOf(Band.DANGER to "Danger", Band.CAUTION to "Take care"), "am", "pm", TOMORROW)
     private val painter = ScenePainter(RingPainter(words, null))
     private val target = Bitmap.createBitmap(780, 1560, Bitmap.Config.ARGB_8888)
     private val hot =
@@ -100,6 +110,26 @@ class ScenePainterTest {
                 }
             assertEquals("$hour", expected.toInt(), bandColourAt(0.0))
         }
+    }
+
+    @Test
+    fun `tomorrow has its own bands, a line at midnight, and its name`() {
+        val bands = List(24) { Band.BELOW } + List(12) { Band.BELOW } + List(3) { Band.DANGER }
+        for ((hour, colour) in mapOf(30.5 to 0xFF9BA392, 37.5 to 0xFFA3283B)) {
+            draw(hour, bands = bands)
+            assertEquals("$hour", colour.toInt(), bandColourAt(0.0))
+        }
+
+        fun ink() =
+            (0 until target.height).sumOf { y -> (0 until target.width).count { target.getPixel(it, y) == INK } }
+        draw(24.0, bands = bands)
+        assertEquals("the line", INK, pixel(Ring.x(0.0, 0.27), Ring.y(0.0, 0.27)))
+        draw(30.0, bands = bands)
+        val named = ink()
+        draw(30.0, bands = List(39) { Band.CAUTION }) // no name for it here
+        assertTrue("$named ${ink()}", named > ink() + 100)
+        draw(38.5, bands = bands)
+        assertEquals("behind the end the ring is empty", plainRing(), pixel(Ring.x(1.0, 0.15), Ring.y(1.0, 0.15)))
     }
 
     @Test

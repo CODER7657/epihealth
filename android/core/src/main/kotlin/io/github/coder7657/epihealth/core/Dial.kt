@@ -1,22 +1,29 @@
 package io.github.coder7657.epihealth.core
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.tan
+
+/** The dial counts on after midnight, so 33 is 9 am tomorrow. */
+const val HOURS_A_DAY = 24
 
 /** One run of hours with the same band. */
 data class Run(
     val band: Band,
     val from: Int,
     val to: Int,
-)
+) {
+    val isTomorrow get() = from >= HOURS_A_DAY
+}
 
-fun List<Band>.runs(): List<Run> =
-    indices.filter { it == 0 || this[it] != this[it - 1] }.map { from ->
-        Run(this[from], from, (from until size).firstOrNull { this[it] != this[from] } ?: size)
-    }
+/** Midnight always begins a new one. */
+fun List<Band>.runs(): List<Run> {
+    val starts = indices.filter { it == 0 || it == HOURS_A_DAY || this[it] != this[it - 1] }
+    return starts.mapIndexed { index, from -> Run(this[from], from, starts.getOrElse(index + 1) { size }) }
+}
 
 /** 0 by day, 1 at night, and between them while the sun rises or sets. */
 fun nightness(hour: Double): Double {
@@ -87,12 +94,28 @@ object Pictures {
     const val COUNT = 52
     private const val FIRST_HOUR = 5
     private const val PER_HOUR = 3
+    private const val LAST_HOUR = 23
 
-    /** For example 27.25: a quarter of the way from picture 27 to picture 28. */
+    /**
+     * For example 27.25: a quarter of the way from picture 27 to picture 28. In the last hour of the day the last
+     * picture becomes the first, which stays until the morning.
+     */
     fun positionAt(hour: Double): Double {
-        val position = ((hour - FIRST_HOUR) * PER_HOUR).coerceIn(0.0, COUNT - 1.0)
+        val ofDay = hour % HOURS_A_DAY
+        val position =
+            if (ofDay > LAST_HOUR) {
+                COUNT - 1 + ofDay - LAST_HOUR
+            } else {
+                ((ofDay - FIRST_HOUR) * PER_HOUR).coerceIn(0.0, COUNT - 1.0)
+            }
         val nearest = floor(position + 0.5)
         // So close to one picture, a second one can't be seen but costs time.
-        return if (kotlin.math.abs(position - nearest) < 0.02) nearest else position
+        return if (abs(position - nearest) < 0.02) nearest % COUNT else position
     }
+
+    /** The way from one picture to another, around midnight too. */
+    fun between(
+        one: Int,
+        other: Int,
+    ) = abs(one - other).let { minOf(it, COUNT - it) }
 }

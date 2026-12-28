@@ -81,6 +81,7 @@ class EveryMomentTest {
         val age: Long = 0,
         val isOffline: Boolean = false,
         val isLoading: Boolean = false,
+        val tomorrow: ((Int) -> HeatLevel)? = null,
     )
 
     /** The zone of the samples is open from 1:30 pm to 5:30 pm. */
@@ -95,6 +96,11 @@ class EveryMomentTest {
             "dangerous air" to Case(listOf(badAir)),
             "care for the air and care" to Case(listOf(warm, careAir), ::care),
             "smoke and danger" to Case(listOf(heat, air), ::hot),
+            "danger tomorrow" to Case(tomorrow = ::hot),
+            "danger today alone" to Case(listOf(heat), ::hot, tomorrow = { HeatLevel.BELOW }),
+            "danger on both days" to Case(listOf(heat, careAir), ::hot, tomorrow = ::hot),
+            "smoke and danger tomorrow" to Case(listOf(air), tomorrow = ::hot),
+            "holes tomorrow" to Case(tomorrow = { if (it % 3 == 0) HeatLevel.UNKNOWN else HeatLevel.BELOW }),
             "holes" to Case(level = { if (it % 3 == 0) HeatLevel.UNKNOWN else HeatLevel.BELOW }),
             "danger with holes" to Case(listOf(heat), { if (it % 3 == 0) HeatLevel.UNKNOWN else hot(it) }),
             "inside a zone" to Case(zones = Answers.ZONES),
@@ -107,6 +113,9 @@ class EveryMomentTest {
             "loading" to Case(isLoading = true),
         )
 
+    private fun hoursOfTomorrow(level: (Int) -> HeatLevel) =
+        List(24) { HeatHour(midnight.plusSeconds((24 + it) * 3600L), level(it), 38.1) }
+
     private fun Case.at(nowStep: Int): ScreenState {
         val now = time(nowStep)
         val hours = List(24) { HeatHour(midnight.plusSeconds(it * 3600L), level(it), 38.1) }
@@ -114,7 +123,12 @@ class EveryMomentTest {
             calm.copy(
                 nothingFound = warnings.isEmpty(),
                 warnings = warnings,
-                weather = calm.weather.copy(observedAt = now, hours = hours),
+                weather =
+                    calm.weather.copy(
+                        observedAt = now,
+                        hours = hours,
+                        tomorrow = tomorrow?.let(::hoursOfTomorrow),
+                    ),
                 air = calm.air.copy(observedAt = now),
             )
 
@@ -140,7 +154,7 @@ class EveryMomentTest {
     /** Now at every fifth minute, and from four different hours every later moment. */
     private fun collect() {
         val nows =
-            (0 until STEPS).associateWith { listOf(it) } + listOf(0, 78, 114, 170).associateWith { it until STEPS }
+            (0 until STEPS).associateWith { listOf(it) } + listOf(0, 78, 114, 170).associateWith { it until 2 * STEPS }
         compose.setContent {
             for ((name, case) in cases) {
                 for ((nowStep, steps) in nows) {
@@ -174,7 +188,7 @@ class EveryMomentTest {
         check("care is never calm") { it.day.severity != Severity.CAUTION || it.day.mood == Mood.CAUTION }
         check("no heat warning only when all is known and nothing was found") {
             !it.title.startsWith("No heat warning") ||
-                (it.day.heat == Band.BELOW && it.day.severity == null && it.day.heatWarning == null)
+                (it.day.heat == Band.BELOW && it.day.severity == null && !it.day.isHeatDay)
         }
         check("cooler only on a day with a warning, and it says so") {
             it.day.headline !is Headline.Cooler || ("Cooler" in it.title && "heat warning" in it.words.lead)
@@ -187,7 +201,21 @@ class EveryMomentTest {
         }
         check("later says later, and now says now") {
             // Without the server's time there is no later.
-            it.words.time.startsWith(if (it.step > it.nowStep && it.day.at != null) "Later today, " else "Now")
+            val isLater = it.step > it.nowStep && it.day.at != null
+            val word =
+                if (it.day.isTomorrow) {
+                    "Tomorrow, "
+                } else if (isLater) {
+                    "Later today, "
+                } else {
+                    "Now"
+                }
+            it.words.time.startsWith(word) &&
+                it.day.isTomorrow == (it.step >= STEPS && cases.getValue(it.name).tomorrow != null)
+        }
+        check("the words of tomorrow never speak of today") {
+            val said = it.title + it.words.lead
+            !it.day.isTomorrow || ("oday" !in said.replace("today’s forecast", "") && "onight" !in said)
         }
         check("words can be read") { contrast(it.paint.back, it.paint.text) >= 5.3f }
         // Behind the dial it is lighter. The words stand on the darker part, except with very large letters.
@@ -221,7 +249,7 @@ class EveryMomentTest {
             it.step <= it.nowStep || it.day.at == null || isShort
         }
         check("the picture is one that exists") {
-            Pictures.positionAt(it.day.hour ?: 12.0) in 0.0..(Pictures.COUNT - 1).toDouble()
+            Pictures.positionAt(it.day.hour ?: 12.0).let { at -> at >= 0 && at < Pictures.COUNT }
         }
         for (name in listOf("old", "offline", "loading")) {
             check("$name never shows a danger or care") { it.name != name || it.day.severity == null }

@@ -14,7 +14,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -58,16 +57,16 @@ class DayPictures(
 
     fun world(index: Int): Bitmap? = worlds[index]
 
-    fun nearest(index: Int): Bitmap? = worlds.minByOrNull { abs(it.key - index) }?.value
+    fun nearest(index: Int): Bitmap? = worlds.minByOrNull { Pictures.between(it.key, index) }?.value
 
     /** Loads what the hour at this [position] needs, and first what lies ahead in the direction of turning. */
     fun aim(
         position: Double,
         isBackwards: Boolean = false,
     ) {
-        center = position.roundToInt().coerceIn(0, Pictures.COUNT - 1)
+        center = position.roundToInt().mod(Pictures.COUNT)
         val side = if (isBackwards) -1 else 1
-        wanted = order.map { center + it * side }.filter { it in 0 until Pictures.COUNT }
+        wanted = order.map { (center + it * side).mod(Pictures.COUNT) }
         load()
     }
 
@@ -122,7 +121,7 @@ class DayPictures(
             // Never one that is still wanted, because it would be loaded again and again.
             val far =
                 (worlds.keys - wanted.toSet())
-                    .sortedByDescending { abs(it - center) }
+                    .sortedByDescending { Pictures.between(it, center) }
                     .take(spare)
                     .toSet()
             forget { it in far }

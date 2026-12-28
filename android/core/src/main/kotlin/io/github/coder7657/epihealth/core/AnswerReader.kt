@@ -185,8 +185,6 @@ object AnswerReader {
     private fun weather(raw: JsonObject): Weather {
         val sent = raw["hours"]?.let(::hours)
         val isWholeDay = sent == null || isWholeDay(sent)
-        // Of a broken day only a danger is sure.
-        val hours = if (isWholeDay) sent?.filterNotNull() else sent.orEmpty().dangers()
         val weather =
             Weather(
                 available = raw.flag("available"),
@@ -197,7 +195,7 @@ object AnswerReader {
                 uvIndex = raw.numberOrNull("uv_index"),
                 observedAt = raw.timeOrNull("observed_at"),
                 source = dataSource(raw),
-                hours = hours,
+                hours = sent?.sure(),
                 measuredLevel =
                     when (raw["measured_level"].textOrNull()) {
                         "none" -> HeatLevel.BELOW
@@ -205,6 +203,8 @@ object AnswerReader {
                         "danger" -> HeatLevel.DANGER
                         else -> null
                     },
+                // A fault in it says nothing about today, so it changes nothing else.
+                tomorrow = raw["hours_tomorrow"]?.let(::hours)?.sure(),
             )
         val values = listOf(weather.temperatureC, weather.maxTodayC, weather.uvIndex, weather.observedAt)
         if (weather.complete && null in values) throw BadAnswer("the weather is not as complete as it says")
@@ -224,8 +224,12 @@ object AnswerReader {
             }
         }
 
-    private fun List<HeatHour?>.dangers() =
-        filterNotNull().filter { it.level == HeatLevel.DANGER }.distinctBy { it.at }.sortedBy { it.at }
+    /** Of a broken day only a danger is sure. */
+    private fun List<HeatHour?>.sure(): List<HeatHour> {
+        val known = filterNotNull()
+        if (isWholeDay(this)) return known
+        return known.filter { it.level == HeatLevel.DANGER }.distinctBy { it.at }.sortedBy { it.at }
+    }
 
     /** Each hour of one day in the city, in order. A hole or a strange word could hide a hot hour. */
     private fun isWholeDay(hours: List<HeatHour?>): Boolean {

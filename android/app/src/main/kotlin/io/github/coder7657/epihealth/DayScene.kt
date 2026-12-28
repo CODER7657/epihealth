@@ -87,6 +87,7 @@ fun DayView.scene(): Scene {
                 else -> Spot.OUTSIDE
             },
         isHeatDay = heatWarning != null,
+        isHeatTomorrow = isHeatTomorrow,
     )
 }
 
@@ -117,7 +118,7 @@ fun DayScene(
     onWiped: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val painter = rememberPainter(scene.isHeatDay)
+    val painter = rememberPainter(scene.isHeatDay, scene.isHeatTomorrow)
     val moment = remember { Moment() }
     val wiped = remember { Path() }
     var wipes by remember { mutableIntStateOf(0) }
@@ -135,8 +136,9 @@ fun DayScene(
         var last = 0.0
         if (shown == null) return@LaunchedEffect
         snapshotFlow { Pictures.positionAt(dial.hour) }.collect {
-            shown.aim(it, isBackwards = it < last)
-            last = it
+            val hour = dial.hour
+            shown.aim(it, isBackwards = hour < last)
+            last = hour
         }
     }
     LaunchedEffect(Unit) {
@@ -197,23 +199,31 @@ fun WorldCanvas(
 )
 
 @Composable
-fun rememberPainter(isHeatDay: Boolean): ScenePainter {
+fun rememberPainter(
+    isHeatDay: Boolean,
+    isHeatTomorrow: Boolean = false,
+): ScenePainter {
     val context = LocalContext.current
     val words =
         RingWords(
-            mapOf(
-                Band.DANGER to stringResource(R.string.severity_danger),
-                Band.CAUTION to stringResource(R.string.severity_caution),
-                Band.BELOW to stringResource(if (isHeatDay) R.string.heat_cooler else R.string.no_warning),
-                Band.UNKNOWN to stringResource(R.string.not_known),
-            ),
+            bandWords(isHeatDay),
             stringResource(R.string.am),
             stringResource(R.string.pm),
+            bandWords(isHeatTomorrow).mapValues { listOf(stringResource(R.string.ring_tomorrow, it.value), it.value) },
         )
     return remember(context, words) {
         ScenePainter(RingPainter(words, ResourcesCompat.getFont(context, R.font.archivo)))
     }
 }
+
+@Composable
+private fun bandWords(isHeatDay: Boolean) =
+    mapOf(
+        Band.DANGER to stringResource(R.string.severity_danger),
+        Band.CAUTION to stringResource(R.string.severity_caution),
+        Band.BELOW to stringResource(if (isHeatDay) R.string.heat_cooler else R.string.no_warning),
+        Band.UNKNOWN to stringResource(R.string.not_known),
+    )
 
 /** The person looks a little smaller farther back. */
 private fun heightAt(feet: Offset): Float {

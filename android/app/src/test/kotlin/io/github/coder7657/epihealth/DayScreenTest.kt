@@ -103,17 +103,27 @@ class DayScreenTest {
         at: Long = 0,
         temperature: Double? = 38.1,
         hidesDanger: Boolean = false,
+        tomorrow: ((Int) -> HeatLevel)? = null,
         level: (Int) -> HeatLevel = ::hotDay,
     ): ScreenState {
         val time = moment(now)
-        val hours = List(24) { HeatHour(moment("00:00").plusSeconds(it * 3600L), level(it), temperature) }
+
+        fun hours(
+            first: Int,
+            level: (Int) -> HeatLevel,
+        ) = List(24) { HeatHour(moment("00:00").plusSeconds((first + it) * 3600L), level(it), temperature) }
         val conditions =
             calm.copy(
                 nothingFound = warnings.isEmpty(),
                 warnings = warnings,
                 isUnsure = hidesDanger,
                 hidesDanger = hidesDanger,
-                weather = calm.weather.copy(observedAt = time, hours = hours),
+                weather =
+                    calm.weather.copy(
+                        observedAt = time,
+                        hours = hours(0, level),
+                        tomorrow = tomorrow?.let { hours(24, it) },
+                    ),
                 air = calm.air.copy(observedAt = time),
             )
         val known =
@@ -225,6 +235,30 @@ class DayScreenTest {
         dial().requestFocus().performKeyInput { pressKey(Key.DirectionRight) }
         assertSaid("Later today, 7:00 pm.")
         dial().performKeyInput { repeat(9) { pressKey(Key.DirectionLeft) } }
+        assertSaid("Now. Heat danger until 5 pm.")
+    }
+
+    @Test
+    fun `a screen reader and a key go around once, and hear that it is tomorrow`() {
+        show(state("14:10", tomorrow = ::hotDay))
+        dial().requestFocus().performKeyInput { repeat(9) { pressKey(Key.DirectionRight) } }
+        assertSaid("Later today, 11:00 pm. Cooler tonight.")
+        dial().performKeyInput { pressKey(Key.DirectionRight) }
+        assertSaid("Tomorrow, 12 am. Cooler until 11 am. Tomorrow has a heat warning.")
+        val range = dial().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(24f, range.range.endInclusive, 0f)
+        dial().performSemanticsAction(SemanticsActions.SetProgress) { turnTo -> assertTrue(turnTo(19f)) }
+        assertSaid("Tomorrow, 9 am. Cooler until 11 am.")
+        assertEquals(
+            "Tomorrow, 9 am",
+            dial()
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.StateDescription]
+                .replace('\u00A0', ' '),
+        )
+        dial().performKeyInput { repeat(9) { pressKey(Key.DirectionRight) } }
+        assertSaid("Tomorrow, 2 pm. Heat danger until 5 pm.") // the end of the circle
+        compose.onNodeWithText("Back to now").performClick()
         assertSaid("Now. Heat danger until 5 pm.")
     }
 
@@ -487,7 +521,7 @@ class DayScreenTest {
                 844 to 382,
             )
         var size by mutableStateOf(sizes[0])
-        val state = state("08:00", listOf(warning("heat"), warning("air", Severity.CAUTION)))
+        val state = state("08:00", listOf(warning("heat"), warning("air", Severity.CAUTION)), tomorrow = ::hotDay)
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(size.first.dp, size.second.dp))) {
                 EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) }
@@ -498,7 +532,7 @@ class DayScreenTest {
             compose.runOnIdle { tools.dial.reset() }
             val dial = dial().getBoundsInRoot()
             assertTrue("$next $dial", dial.height >= 170.dp)
-            for (hour in 9..23) {
+            for (hour in 9..32) {
                 compose.runOnIdle { tools.dial.set(hour.toDouble()) }
                 val page = compose.onNodeWithTag("page").fetchSemanticsNode()
                 assertEquals(

@@ -18,6 +18,8 @@
     <!-- %1$s is a time, for example 2:05 pm -->
     <string name="now_at">Now, %1$s</string>
     <string name="later_at">Later today, %1$s</string>
+    <!-- %1$s is a full hour like 9 am -->
+    <string name="tomorrow_at">Tomorrow, %1$s</string>
     <string name="now">Now</string>
 
     <!-- The large words. After them comes a second line: until 5 pm, today, tonight or right now -->
@@ -35,11 +37,14 @@
     <string name="noon">noon</string>
     <string name="today">today</string>
     <string name="tonight">tonight</string>
+    <string name="tomorrow">tomorrow</string>
+    <string name="later_tomorrow">later tomorrow</string>
     <string name="right_now">right now</string>
 
     <!-- Under the large words -->
     <string name="could_be_dangerous">It could still be dangerous outside.</string>
     <string name="still_heat_warning">Today still has a heat warning.</string>
+    <string name="tomorrow_heat_warning">Tomorrow has a heat warning.</string>
     <string name="also_heat_warning">Today also has a heat warning.</string>
     <string name="also_air_care">Take care with the air too.</string>
     <string name="also_bad_air">The air is bad too.</string>
@@ -181,6 +186,8 @@
     <string name="sun_now">Sun now</string>
     <string name="air_now">Air now</string>
     <string name="no_warning">No warning</string>
+    <!-- On the ring. %1$s is one of the short words, such as Danger or Take care -->
+    <string name="ring_tomorrow">Tomorrow: %1$s</string>
     <string name="sun_low">Low</string>
     <string name="sun_moderate">Moderate</string>
     <string name="sun_high">High</string>

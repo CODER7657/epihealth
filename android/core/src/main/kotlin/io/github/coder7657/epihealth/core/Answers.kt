@@ -102,6 +102,8 @@ data class Weather(
     val hours: List<HeatHour>? = null,
     /** Of the last measurement alone. Null when there is none, or when the server doesn't say it. */
     val measuredLevel: HeatLevel? = null,
+    /** The hours of the next day. Null from an older server. Whatever is missing in it can't be checked. */
+    val tomorrow: List<HeatHour>? = null,
 ) {
     companion object {
         val UNREADABLE = Weather(false, false, false, null, null, null, null, Source("", null))
