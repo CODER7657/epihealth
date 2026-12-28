@@ -22,7 +22,18 @@ class RingText(
     val length: Double,
     /** Where each repeat begins, in radians after midnight. */
     val starts: List<Double>,
-)
+) {
+    /** Whether a repeat stands here, with a little room around it. Both in radians after midnight. */
+    fun isAt(
+        from: Double,
+        to: Double,
+    ): Boolean {
+        for (index in starts.indices) {
+            if (to > starts[index] - MARGIN && from < starts[index] + length + MARGIN) return true
+        }
+        return false
+    }
+}
 
 /**
  * The first of the [words] that fits, in the largest of the [sizes]. A long run repeats it evenly, and only so often

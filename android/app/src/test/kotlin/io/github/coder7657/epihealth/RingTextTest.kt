@@ -91,12 +91,15 @@ class RingTextTest {
         return found
     }
 
-    private fun angleAt(x: Double): Double {
-        var low = -1.3
-        var high = 1.3
+    private fun angleAt(
+        x: Double,
+        depth: Double = DEPTH,
+    ): Double {
+        var low = -1.5
+        var high = 1.5
         repeat(40) {
             val middle = (low + high) / 2
-            if (Ring.x(middle, DEPTH) < x) low = middle else high = middle
+            if (Ring.x(middle, depth) < x) low = middle else high = middle
         }
         return (low + high) / 2
     }
@@ -143,6 +146,42 @@ class RingTextTest {
             val edge = all.filter { abs(it.at - 12) * Ring.HOUR > 1.26 }
             assertTrue(inside.isNotEmpty() && inside.all { it.alpha == 255 })
             assertTrue("${edge.map { it.alpha }}", edge.isNotEmpty() && edge.all { it.alpha < 255 })
+        }
+    }
+
+    @Test
+    fun `no stripe of not known runs through its word`() {
+        for (length in 1..24) {
+            val run = Run(Band.UNKNOWN, 24, 24 + length)
+            val painter = painter(isHeatDay = false)
+            val text = painter.textsOn(listOf(run)).singleOrNull()
+            var count = 0
+            for (hour in 24..24 + length) {
+                val canvas =
+                    object : Canvas(target) {
+                        override fun drawLine(
+                            startX: Float,
+                            startY: Float,
+                            stopX: Float,
+                            stopY: Float,
+                            paint: Paint,
+                        ) {
+                            if (paint.strokeWidth != 3f) return
+                            val start = angleAt(startX.toDouble(), 0.0)
+                            val end = angleAt(stopX.toDouble(), 0.3)
+                            // The ring turns away there, and the place can't be measured.
+                            if (abs(start) > 1.2 || abs(end) > 1.2) return
+                            count++
+                            val from = hour * Ring.HOUR + start
+                            val to = hour * Ring.HOUR + end
+                            val about = "$length hours at $hour: $from to $to"
+                            text?.starts?.forEach { assertTrue(about, to < it || from > it + text.length) }
+                        }
+                    }
+                painter.draw(canvas, listOf(run), hour.toDouble(), 0.0, isPaperText = false)
+            }
+            // Beside the word, or alone where no word fits.
+            if (text == null || length >= 6) assertTrue("$length hours: no stripes", count > 0)
         }
     }
 
