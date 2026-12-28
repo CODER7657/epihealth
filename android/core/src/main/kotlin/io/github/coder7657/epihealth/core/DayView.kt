@@ -276,7 +276,12 @@ private class DayMaker(
         if (hour == nowHour && couldBeAsHot(start)) return Band.UNKNOWN
         // Each day has only its own hours. So after midnight an old answer about tomorrow says nothing about today.
         val sent = if (hour < HOURS_A_DAY) hours else tomorrow
-        return when (sent.orEmpty().find { it.at == start }?.level) {
+        var level = sent.orEmpty().find { it.at == start }?.level
+        // Only a danger is taken over from there: it names this very hour. Anything milder stays unknown.
+        if (level == null && tomorrow.orEmpty().any { it.at == start && it.level == HeatLevel.DANGER }) {
+            level = HeatLevel.DANGER
+        }
+        return when (level) {
             HeatLevel.DANGER -> Band.DANGER
 
             HeatLevel.CAUTION -> Band.CAUTION
@@ -406,4 +411,16 @@ private class DayMaker(
     private companion object {
         val FOGGY = setOf(Headline.AskLocation, Headline.Checking, Headline.NotCovered, Headline.CantCheck)
     }
+}
+
+/** Until the next day begins in the city, when an answer about today is of no more use. Null without the time. */
+fun Report.msUntilTomorrow(): Long? {
+    val now = serverNow ?: return null
+    val next =
+        now
+            .atZone(CITY_TIME)
+            .toLocalDate()
+            .plusDays(1)
+            .atStartOfDay(CITY_TIME)
+    return Duration.between(now, next).toMillis()
 }
