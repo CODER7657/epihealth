@@ -21,7 +21,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from .auth import find_official, parse_officials
 from .city import AHMEDABAD, City
 from .conditions import assess, grade, read_air, read_weather, stamp
-from .feeds import Clock, air_feed, utc_now, weather_feed
+from .feeds import Clock, Reading, air_feed, utc_now, weather_feed
 from .hours import add_hours
 from .postgis import PostgisStore, PostgresSyncStore
 from .sync import MAX_SYNC_BODY, SYNC_PATH, MemorySyncStore, SyncStore, sync_router
@@ -112,7 +112,16 @@ def create_app(
 ) -> FastAPI:
     zones: ZoneStore = store or MemoryStore()
     client = httpx.AsyncClient(timeout=8, transport=transport)
-    weather = weather_feed(client, lambda got, now: grade(read_weather(got, now)), clock)
+
+    def weather_check(got: Reading, now: datetime) -> tuple[bool, bool]:
+        # The hours count too: they can hold the only hot value, and an answer with holes in
+        # them must not replace the earlier one.
+        found = add_hours(city, got, read_weather(got, now), now)
+        hours = found["hours"] + found["hours_tomorrow"]
+        whole = all(hour["temperature_c"] is not None for hour in hours)
+        return found["available"], found["complete"] and whole
+
+    weather = weather_feed(client, weather_check, clock)
     air = air_feed(client, lambda got, now: grade(read_air(got, now)), clock)
 
     @asynccontextmanager
