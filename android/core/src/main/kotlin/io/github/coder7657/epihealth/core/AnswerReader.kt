@@ -86,7 +86,7 @@ object AnswerReader {
             warnings = found,
             hasBrokenWarnings = null in warnings,
             isUnsure = isContradiction(status, weather, air, found),
-            hidesDanger = status == "danger" && found.none { it.severity == Severity.DANGER },
+            hidesDanger = (status == "danger" || weather.measuredLevel == HeatLevel.DANGER) && found.none { it.severity == Severity.DANGER },
             serverNow = orNull { root.need("now").asTime("now") },
         )
     }
@@ -126,7 +126,8 @@ object AnswerReader {
                 .maxOrNull()
         val hasAir = warnings.any { it.hazard == "air" }
         return said isWorseThan warnings.maxOfOrNull { it.severity } ||
-            hottest isWorseThan warnings.filter { it.hazard == "heat" }.maxOfOrNull { it.severity } ||
+            listOfNotNull(hottest, weather.measuredLevel?.severity).maxOrNull() isWorseThan
+            warnings.filter { it.hazard == "heat" }.maxOfOrNull { it.severity } ||
             (!hasAir && !air.stale && air.worst != null && airLevel(air.worst) >= AirLevel.MODERATE)
     }
 

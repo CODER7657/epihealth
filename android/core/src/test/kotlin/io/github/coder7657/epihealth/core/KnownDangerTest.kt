@@ -1,0 +1,55 @@
+package io.github.coder7657.epihealth.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.Instant
+
+/** A danger that is known is never hidden or lowered by missing, older or conflicting data. */
+class KnownDangerTest {
+    /** Each hour of 10 May in the city, all under the limits. */
+    private val calmDay =
+        List(24) {
+            """{"at":"${Instant.parse("2026-05-09T18:30:00Z").plusSeconds(it * 3600L)}","level":"below"}"""
+        }.joinToString(",", "[", "]")
+
+    /** 14:10 in the city, with a measured danger from [observed] that nothing else in the answer speaks of. */
+    private fun measured(
+        observed: String,
+        status: String = "none",
+        warnings: String = "",
+    ): Report {
+        val raw =
+            Samples.CONDITIONS
+                .replace("\"status\":\"caution\"", "\"status\":\"$status\"")
+                .replace("\"temperature_c\":41.2", "\"temperature_c\":44.0,\"measured_level\":\"danger\"")
+                .replace("2026-05-10T08:45:00Z", observed)
+                .replace("\"stale\":false", "\"stale\":false,\"hours\":$calmDay")
+                .replaceAfter("\"warnings\":[", "$warnings]}")
+        val known =
+            Known(
+                Loading(Loaded(Samples.CITY_READ, 0)),
+                Loading(Loaded(ZoneList(Instant.parse("2026-05-10T08:40:00Z"), emptyList()), 0)),
+                Loading(Loaded(AnswerReader.conditions(raw, Samples.AREA), 0)),
+                where = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!),
+            )
+        return known.copy(conditionsArea = known.weatherPlace()).reportAt(0)
+    }
+
+    private val dangerWarning =
+        """{"hazard":"heat","severity":"danger","title":"Heat","advice":${Samples.ADVICE}}"""
+
+    @Test
+    fun `a measured danger of this hour counts over a calm forecast`() {
+        val day = measured("2026-05-10T08:35:00Z").dayAt()
+        assertEquals(Headline.Heat(Severity.DANGER, null), day.headline)
+        assertEquals(Band.DANGER, day.heat)
+        val warned = measured("2026-05-10T08:35:00Z", "danger", dangerWarning).dayAt()
+        assertEquals(Headline.Heat(Severity.DANGER, null), warned.headline)
+    }
+
+    @Test
+    fun `a measured danger of an earlier hour without its warning is never calm`() {
+        val day = measured("2026-05-10T08:00:00Z").dayAt()
+        assertEquals(Headline.CantCheck, day.headline)
+    }
+}
