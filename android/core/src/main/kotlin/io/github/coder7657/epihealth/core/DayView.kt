@@ -253,6 +253,13 @@ private class DayMaker(
         return isAboveForecast && before.level.severity != null && (level == null || level > before.level)
     }
 
+    /** A danger that was measured in this hour counts, whatever the forecast says about the hour. */
+    private fun isMeasuredDanger(start: Instant): Boolean {
+        val weather = report.conditions?.weather ?: return false
+        val at = weather.observedAt ?: return false
+        return weather.measuredLevel == HeatLevel.DANGER && at >= start && at < start.plus(HOUR)
+    }
+
     private fun startOf(hour: Int) =
         today
             ?.plusDays(hour / HOURS_A_DAY.toLong())
@@ -264,10 +271,17 @@ private class DayMaker(
 
     private fun heatBandOf(hour: Int): Band {
         val start = startOf(hour) ?: return Band.UNKNOWN
-        if (!report.conditionsAreHere || (hour == nowHour && couldBeAsHot(start))) return Band.UNKNOWN
+        if (!report.conditionsAreHere) return Band.UNKNOWN
+        if (hour == nowHour && isMeasuredDanger(start)) return Band.DANGER
+        if (hour == nowHour && couldBeAsHot(start)) return Band.UNKNOWN
         // Each day has only its own hours. So after midnight an old answer about tomorrow says nothing about today.
         val sent = if (hour < HOURS_A_DAY) hours else tomorrow
-        return when (sent.orEmpty().find { it.at == start }?.level) {
+        var level = sent.orEmpty().find { it.at == start }?.level
+        // Only a danger is taken over from there: it names this very hour. Anything milder stays unknown.
+        if (level == null && tomorrow.orEmpty().any { it.at == start && it.level == HeatLevel.DANGER }) {
+            level = HeatLevel.DANGER
+        }
+        return when (level) {
             HeatLevel.DANGER -> Band.DANGER
 
             HeatLevel.CAUTION -> Band.CAUTION
@@ -313,7 +327,11 @@ private class DayMaker(
 
     private fun heat(): Found? {
         val severity = heatSeverity(band, hour ?: 0) ?: return null
-        val end = endOfRun()?.takeIf { band != Band.UNKNOWN && heatBands[it] != Band.UNKNOWN }
+        // A forecast that the measurement has proved wrong can't say when the danger ends.
+        val isAgainstForecast =
+            hour == nowHour && band == Band.DANGER &&
+                hours.orEmpty().find { it.at == startOf(nowHour) }?.level != HeatLevel.DANGER
+        val end = endOfRun()?.takeIf { !isAgainstForecast && band != Band.UNKNOWN && heatBands[it] != Band.UNKNOWN }
         return Found(Headline.Heat(severity, end?.let(::startOf)), heatWarning?.advice)
     }
 
@@ -393,4 +411,16 @@ private class DayMaker(
     private companion object {
         val FOGGY = setOf(Headline.AskLocation, Headline.Checking, Headline.NotCovered, Headline.CantCheck)
     }
+}
+
+/** Until the next day begins in the city, when an answer about today is of no more use. Null without the time. */
+fun Report.msUntilTomorrow(): Long? {
+    val now = serverNow ?: return null
+    val next =
+        now
+            .atZone(CITY_TIME)
+            .toLocalDate()
+            .plusDays(1)
+            .atStartOfDay(CITY_TIME)
+    return Duration.between(now, next).toMillis()
 }

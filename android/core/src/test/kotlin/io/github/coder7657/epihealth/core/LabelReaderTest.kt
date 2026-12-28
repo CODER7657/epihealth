@@ -239,6 +239,7 @@ class LabelReaderTest {
         repeat(5000) {
             val first = random.nextInt(10, 99)
             val second = random.nextInt(1, first)
+
             fun printed(n: Int): String = "${n / 10}.${n % 10}"
 
             val cells = mutableListOf(printed(first), printed(second))
@@ -265,7 +266,7 @@ class LabelReaderTest {
                     when (entry.per) {
                         HUNDRED_ML -> first
                         SERVING -> second
-                        HUNDRED_G, null -> error(text)
+                        HUNDRED_G, Per.PACK, null -> error(text)
                     }
                 assertEquals(text, expected / 10.0, entry.value, 0.0)
             }
@@ -322,9 +323,10 @@ class LabelReaderTest {
                 "Price per kg Rs 450",
             )
 
-        fun word(): String = buildString {
-            repeat(random.nextInt(5, 12)) { append(('a'..'z').random(random)) }
-        }
+        fun word(): String =
+            buildString {
+                repeat(random.nextInt(5, 12)) { append(('a'..'z').random(random)) }
+            }
 
         repeat(1500) {
             val first = random.nextInt(2, 9)

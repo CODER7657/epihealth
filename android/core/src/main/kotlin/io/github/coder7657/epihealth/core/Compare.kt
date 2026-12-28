@@ -4,9 +4,16 @@ import java.math.BigDecimal
 import java.math.MathContext
 
 /** A confirmed decimal amount. Keep trailing zeroes so its printed precision is available. */
-data class ConfirmedAmount(val value: String, val unit: LabelUnit, val per: Per)
+data class ConfirmedAmount(
+    val value: String,
+    val unit: LabelUnit,
+    val per: Per,
+)
 
-data class ConfirmedSize(val value: Double, val measure: Measure)
+data class ConfirmedSize(
+    val value: Double,
+    val measure: Measure,
+)
 
 data class ConfirmedLabel(
     val amounts: Map<Nutrient, ConfirmedAmount>,
@@ -33,7 +40,13 @@ data class NutrientPortions(
 enum class CompareField { AMOUNT, SERVING, PACK }
 
 enum class CompareProblem {
-    NOT_A_NUMBER, NEGATIVE, NOT_ABOVE_ZERO, TOO_LARGE, LARGER_THAN_PACK, WRONG_UNIT, MORE_THAN_FITS,
+    NOT_A_NUMBER,
+    NEGATIVE,
+    NOT_ABOVE_ZERO,
+    TOO_LARGE,
+    LARGER_THAN_PACK,
+    WRONG_UNIT,
+    MORE_THAN_FITS,
 }
 
 enum class ProductSide { A, B }
@@ -46,8 +59,13 @@ data class CompareIssue(
 )
 
 sealed interface CompareResult<out T> {
-    data class Valid<T>(val value: T) : CompareResult<T>
-    data class Invalid(val issue: CompareIssue) : CompareResult<Nothing>
+    data class Valid<T>(
+        val value: T,
+    ) : CompareResult<T>
+
+    data class Invalid(
+        val issue: CompareIssue,
+    ) : CompareResult<Nothing>
 }
 
 enum class Comparison { LOWER, HIGHER, SAME, CANNOT_COMPARE, NOT_ON_LABEL }
@@ -71,10 +89,18 @@ data class NutrientComparison(
     val perServing: AmountComparison?,
 )
 
-private val comparisonOrder = listOf(
-    Nutrient.ADDED_SUGAR, Nutrient.TOTAL_SUGAR, Nutrient.SATURATED_FAT, Nutrient.TRANS_FAT,
-    Nutrient.TOTAL_FAT, Nutrient.SODIUM, Nutrient.ENERGY, Nutrient.PROTEIN, Nutrient.CARBOHYDRATE,
-)
+private val comparisonOrder =
+    listOf(
+        Nutrient.ADDED_SUGAR,
+        Nutrient.TOTAL_SUGAR,
+        Nutrient.SATURATED_FAT,
+        Nutrient.TRANS_FAT,
+        Nutrient.TOTAL_FAT,
+        Nutrient.SODIUM,
+        Nutrient.ENERGY,
+        Nutrient.PROTEIN,
+        Nutrient.CARBOHYDRATE,
+    )
 private val portionOrder = comparisonOrder + Nutrient.SALT
 private val largestSize = BigDecimal("10000")
 private val hundred = BigDecimal("100")
@@ -94,7 +120,10 @@ fun calculatePortions(label: ConfirmedLabel): CompareResult<List<NutrientPortion
     )
 }
 
-/** Compares matching bases. Include salt as a separate row when the caller needs every nutrient. */
+/**
+ * Compares the same nutrient on matching bases. Salt contributes through its sodium equivalent;
+ * include it as a separate row when the caller needs every nutrient.
+ */
 fun compareProducts(
     a: ConfirmedLabel,
     b: ConfirmedLabel,
@@ -109,11 +138,12 @@ fun compareProducts(
         (if (includeSalt) portionOrder else comparisonOrder).map { nutrient ->
             val first = left[nutrient]
             val second = right[nutrient]
-            val unit = when (nutrient) {
-                Nutrient.SODIUM -> LabelUnit.MG
-                Nutrient.ENERGY -> LabelUnit.KCAL
-                else -> LabelUnit.G
-            }
+            val unit =
+                when (nutrient) {
+                    Nutrient.SODIUM -> LabelUnit.MG
+                    Nutrient.ENERGY -> LabelUnit.KCAL
+                    else -> LabelUnit.G
+                }
             NutrientComparison(
                 nutrient,
                 compare(first, second, first?.per100, second?.per100, unit),
@@ -126,12 +156,13 @@ fun compareProducts(
 private fun validate(label: ConfirmedLabel): CompareIssue? {
     for ((field, size) in listOf(CompareField.SERVING to label.serving, CompareField.PACK to label.pack)) {
         if (size == null) continue
-        val problem = when {
-            !size.value.isFinite() -> CompareProblem.NOT_A_NUMBER
-            size.value <= 0 -> CompareProblem.NOT_ABOVE_ZERO
-            size.decimal() > largestSize -> CompareProblem.TOO_LARGE
-            else -> continue
-        }
+        val problem =
+            when {
+                !size.value.isFinite() -> CompareProblem.NOT_A_NUMBER
+                size.value <= 0 -> CompareProblem.NOT_ABOVE_ZERO
+                size.decimal() > largestSize -> CompareProblem.TOO_LARGE
+                else -> continue
+            }
         return CompareIssue(field, problem)
     }
     val serving = label.serving
@@ -142,20 +173,22 @@ private fun validate(label: ConfirmedLabel): CompareIssue? {
     for (nutrient in portionOrder) {
         val amount = label.amounts[nutrient] ?: continue
         val value = amount.decimal()
-        val size = if (amount.per == Per.SERVING) serving?.decimal() ?: largestSize else hundred
+        val size = label.sizeOf(amount.per)?.decimal() ?: largestSize
         // Follow Sugar's size ceiling for grams, including for labels based on millilitres.
-        val limit = when (amount.unit) {
-            LabelUnit.G -> size
-            LabelUnit.MG -> size.movePointRight(3)
-            LabelUnit.KCAL -> size * BigDecimal("9")
-        }
-        val problem = when {
-            value == null -> CompareProblem.NOT_A_NUMBER
-            value.signum() < 0 -> CompareProblem.NEGATIVE
-            (nutrient == Nutrient.ENERGY) != (amount.unit == LabelUnit.KCAL) -> CompareProblem.WRONG_UNIT
-            value > limit -> CompareProblem.MORE_THAN_FITS
-            else -> continue
-        }
+        val limit =
+            when (amount.unit) {
+                LabelUnit.G -> size
+                LabelUnit.MG -> size.movePointRight(3)
+                LabelUnit.KCAL -> size * BigDecimal("9")
+            }
+        val problem =
+            when {
+                value == null -> CompareProblem.NOT_A_NUMBER
+                value.signum() < 0 -> CompareProblem.NEGATIVE
+                (nutrient == Nutrient.ENERGY) != (amount.unit == LabelUnit.KCAL) -> CompareProblem.WRONG_UNIT
+                value > limit -> CompareProblem.MORE_THAN_FITS
+                else -> continue
+            }
         return CompareIssue(CompareField.AMOUNT, problem, nutrient)
     }
     return null
@@ -168,8 +201,15 @@ private fun ConfirmedAmount.decimal(): BigDecimal? {
 
 private fun ConfirmedSize.decimal(): BigDecimal = BigDecimal.valueOf(value)
 
-private data class Portions(val per100: Portion?, val perServing: Portion?, val perPack: Portion?) {
-    fun equivalent(unit: LabelUnit, factor: BigDecimal): Portions =
+private data class Portions(
+    val per100: Portion?,
+    val perServing: Portion?,
+    val perPack: Portion?,
+) {
+    fun equivalent(
+        unit: LabelUnit,
+        factor: BigDecimal,
+    ): Portions =
         Portions(
             per100?.equivalent(unit, factor),
             perServing?.equivalent(unit, factor),
@@ -188,31 +228,47 @@ private data class Portion(
 ) {
     fun display(): PortionAmount = PortionAmount(quotient(numerator, divisor), unit, measure, calculated)
 
-    fun equivalent(unit: LabelUnit, factor: BigDecimal): Portion =
-        copy(numerator = numerator * factor, halfStep = halfStep * factor, unit = unit, calculated = true)
+    fun equivalent(
+        unit: LabelUnit,
+        factor: BigDecimal,
+    ): Portion = copy(numerator = numerator * factor, halfStep = halfStep * factor, unit = unit, calculated = true)
 }
 
+/** What an amount is printed for. Null when that size isn't known. */
+private fun ConfirmedLabel.sizeOf(per: Per): ConfirmedSize? =
+    when (per) {
+        Per.HUNDRED_ML, Per.HUNDRED_G -> ConfirmedSize(100.0, checkNotNull(per.hundredOf))
+        Per.SERVING -> serving
+        Per.PACK -> pack
+    }
+
 private fun portionsOf(label: ConfirmedLabel): Map<Nutrient, Portions> {
-    val portions = label.amounts.mapValuesTo(mutableMapOf()) { (_, amount) ->
-        val value = checkNotNull(amount.decimal())
-        val measure = amount.per.hundredOf ?: label.serving?.measure
-        val printed = Portion(value, value.ulp() * half, BigDecimal.ONE, amount.unit, measure, calculated = false)
-        val base = if (amount.per == Per.SERVING) label.serving?.decimal() else hundred
-        fun scale(size: BigDecimal?, targetMeasure: Measure?): Portion? {
-            if (base == null || size == null || measure != targetMeasure) return null
-            return printed.copy(
-                numerator = printed.numerator * size,
-                halfStep = printed.halfStep * size,
-                divisor = base,
-                calculated = true,
+    val portions =
+        label.amounts.mapValuesTo(mutableMapOf()) { (_, amount) ->
+            val value = checkNotNull(amount.decimal())
+            val own = label.sizeOf(amount.per)
+            val measure = own?.measure
+            val printed = Portion(value, value.ulp() * half, BigDecimal.ONE, amount.unit, measure, calculated = false)
+            val base = own?.decimal()
+
+            fun scale(
+                size: BigDecimal?,
+                targetMeasure: Measure?,
+            ): Portion? {
+                if (base == null || size == null || measure != targetMeasure) return null
+                return printed.copy(
+                    numerator = printed.numerator * size,
+                    halfStep = printed.halfStep * size,
+                    divisor = base,
+                    calculated = true,
+                )
+            }
+            Portions(
+                if (amount.per.hundredOf != null) printed else scale(hundred, measure),
+                if (amount.per == Per.SERVING) printed else scale(label.serving?.decimal(), label.serving?.measure),
+                if (amount.per == Per.PACK) printed else scale(label.pack?.decimal(), label.pack?.measure),
             )
         }
-        Portions(
-            if (amount.per == Per.SERVING) scale(hundred, measure) else printed,
-            if (amount.per == Per.SERVING) printed else scale(label.serving?.decimal(), label.serving?.measure),
-            scale(label.pack?.decimal(), label.pack?.measure),
-        )
-    }
     if (Nutrient.SODIUM !in portions) {
         val salt = portions[Nutrient.SALT]
         if (salt != null) {
@@ -229,7 +285,13 @@ private fun portionsOf(label: ConfirmedLabel): Map<Nutrient, Portions> {
     return portions
 }
 
-private fun compare(first: Portions?, second: Portions?, a: Portion?, b: Portion?, unit: LabelUnit): AmountComparison {
+private fun compare(
+    first: Portions?,
+    second: Portions?,
+    a: Portion?,
+    b: Portion?,
+    unit: LabelUnit,
+): AmountComparison {
     val shownA = a?.display()
     val shownB = b?.display()
     if (first == null || second == null) {
@@ -243,13 +305,20 @@ private fun compare(first: Portions?, second: Portions?, a: Portion?, b: Portion
     val difference = left.numerator * right.divisor - right.numerator * left.divisor
     val tolerance = left.halfStep * right.divisor + right.halfStep * left.divisor
     // Half-open rounding intervals must overlap. A shared endpoint alone is insufficient.
-    val outcome = when {
-        difference.abs() < tolerance -> Comparison.SAME
-        difference.signum() < 0 -> Comparison.LOWER
-        else -> Comparison.HIGHER
-    }
+    val outcome =
+        when {
+            difference.abs() < tolerance -> Comparison.SAME
+            difference.signum() < 0 -> Comparison.LOWER
+            else -> Comparison.HIGHER
+        }
     return AmountComparison(
-        outcome, shownA, shownB, quotient(difference, left.divisor * right.divisor), unit, hasA = true, hasB = true,
+        outcome,
+        shownA,
+        shownB,
+        quotient(difference, left.divisor * right.divisor),
+        unit,
+        hasA = true,
+        hasB = true,
     )
 }
 
@@ -260,7 +329,10 @@ private fun Portion.inUnit(target: LabelUnit): Portion =
         else -> equivalent(target, BigDecimal("0.001"))
     }
 
-private fun quotient(numerator: BigDecimal, divisor: BigDecimal): BigDecimal =
+private fun quotient(
+    numerator: BigDecimal,
+    divisor: BigDecimal,
+): BigDecimal =
     try {
         numerator.divide(divisor)
     } catch (_: ArithmeticException) {

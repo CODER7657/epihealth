@@ -19,6 +19,7 @@ from shapely import from_wkb, to_wkb
 
 from . import zones
 from .advice import ADVICE
+from .sync import Preferences, State, cutoff
 from .zones import AlreadySaved, StoreDown, Zone, ZoneError
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ LOCK = 7_020_260_510  # any fixed number: one writer at a time, across all app p
 WAIT_SECONDS = 3
 MAX_CONNECTIONS = 4
 LIMIT_SECONDS = 8  # more than the database's own limits, less than the page waits
+# For the whole process: the zones and the sync spaces share these.
+_SLOTS = threading.BoundedSemaphore(MAX_CONNECTIONS)
 COLUMNS = (
     "id, title, hazard, severity, ST_AsBinary(shape), created_by, created_at, starts_at, expires_at"
 )
@@ -87,10 +90,11 @@ class LimitedConnection(psycopg.Connection[Any]):
         return super().wait(*args, **kwargs)
 
 
-class PostgisStore:
+class _Database:
+    label = "Zone"
     def __init__(self, url: str) -> None:
         self._url = check_address(url)
-        self._free = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self._free = _SLOTS
 
     @contextmanager
     def _transaction(self) -> Iterator[psycopg.Connection[Any]]:
@@ -100,7 +104,7 @@ class PostgisStore:
         dead connection can be left over when the database comes back.
         """
         if not self._free.acquire(timeout=WAIT_SECONDS):
-            log.warning("Zone database problem: too many requests are waiting")
+            log.warning("%s database problem: too many requests are waiting", self.label)
             raise StoreDown
         try:
             with closing(
@@ -121,11 +125,13 @@ class PostgisStore:
                     raise NotAsExpected
         except (psycopg.Error, NotAsExpected) as error:
             # The kind of error only: the full text can hold the address or a zone's data.
-            log.warning("Zone database problem: %s", type(error).__name__)
+            log.warning("%s database problem: %s", self.label, type(error).__name__)
             raise StoreDown from None
         finally:
             self._free.release()
 
+
+class PostgisStore(_Database):
     def add(self, zone: Zone, now: datetime) -> Zone:
         with self._transaction() as connection:
             # Held until the commit, so two requests can't both take the last free place.
@@ -205,3 +211,73 @@ def _zone(row: Sequence[Any]) -> Zone:
         starts_at=starts_at,
         expires_at=expires_at,
     )
+
+
+SYNC_TABLE = """
+CREATE TABLE IF NOT EXISTS sync_spaces (
+    code_hash text PRIMARY KEY CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+    version bigint NOT NULL CHECK (version >= 1),
+    read_aloud boolean NOT NULL,
+    picture_3d boolean NOT NULL,
+    dial_clicks boolean NOT NULL,
+    language text NOT NULL CHECK (language = 'en'),
+    last_used timestamptz NOT NULL
+);
+"""
+
+
+class PostgresSyncStore(_Database):
+    label = "Sync"
+
+    def create(self, key: str, preferences: Preferences, now: datetime) -> bool:
+        with self._transaction() as db:
+            return db.execute(
+                "INSERT INTO sync_spaces"
+                " (code_hash, version, read_aloud, picture_3d, dial_clicks, language, last_used)"
+                " VALUES (%s, 1, %s, %s, %s, %s, %s)"
+                " ON CONFLICT (code_hash) DO NOTHING",
+                (key, preferences.read_aloud, preferences.picture_3d,
+                 preferences.dial_clicks, preferences.language, now),
+            ).rowcount == 1
+
+    def access(
+        self, key: str, now: datetime, update: State | None
+    ) -> tuple[State, bool] | None:
+        with self._transaction() as db:
+            # Touching the row also locks it through the version check and replacement.
+            row = db.execute(
+                "UPDATE sync_spaces SET last_used = greatest(last_used, %s) WHERE code_hash = %s"
+                " AND last_used > %s"
+                " RETURNING version, read_aloud, picture_3d, dial_clicks, language",
+                (now, key, cutoff(now)),
+            ).fetchone()
+            if row is None:
+                return None
+            version, aloud, picture, clicks, language = row
+            if update is None or update.version != version:
+                try:
+                    prefs = Preferences(
+                        read_aloud=aloud, picture_3d=picture, dial_clicks=clicks, language=language
+                    )
+                    return State(version=version, preferences=prefs), update is not None
+                except ValueError:
+                    raise NotAsExpected from None
+            prefs = update.preferences
+            saved = db.execute(
+                "UPDATE sync_spaces SET version = version + 1, read_aloud = %s,"
+                " picture_3d = %s, dial_clicks = %s, language = %s WHERE code_hash = %s",
+                (prefs.read_aloud, prefs.picture_3d, prefs.dial_clicks, prefs.language, key),
+            )
+            if saved.rowcount != 1:
+                raise NotAsExpected
+            return State(version=version + 1, preferences=prefs), False
+
+    def delete(self, key: str) -> bool:
+        with self._transaction() as db:
+            return db.execute("DELETE FROM sync_spaces WHERE code_hash = %s", (key,)).rowcount == 1
+
+    def expire(self, now: datetime) -> int:
+        with self._transaction() as db:
+            return db.execute(
+                "DELETE FROM sync_spaces WHERE last_used <= %s", (cutoff(now),)
+            ).rowcount

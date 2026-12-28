@@ -50,7 +50,7 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 
 `GET /api/conditions?lat=23.0&lon=72.6` -> 
 ```json
-{"status": "none|caution|danger|unknown",
+{"now": "...Z", "status": "none|caution|danger|unknown",
  "area": {"lat": 23.0, "lon": 72.6},
  "weather": {"available": true, "complete": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."},
   "hours": [{"at": "...Z", "temperature_c": 38.4, "level": "danger|caution|below|unknown"}], "hours_tomorrow": [], "measured_level": "none|caution|danger"},
@@ -99,6 +99,7 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 - **The words on the rim are printed there,** like the numbers: they turn with the ring, keep one size in their band and go out at its edge. A long band repeats its word evenly, only so often that one can always be read. A word that doesn't fit is left out. The colour, the stripes and the large words still say it.
 - **A heat danger of tomorrow stands on the first page,** in the place of the hint about the dial: "Heat danger tomorrow from 11 am". It counts for all of tomorrow, also for hours that the dial can't reach yet. It names no hour when an earlier one isn't known, or when the danger begins at midnight. Only the level "danger" is said there. Official zones that begin tomorrow are on the dial and behind "More".
 - **A fresh start has an opening of 1.2 seconds,** and never more than 1.5: the glass comes in, the kite rises, and the ring turns once and clicks into now. It runs while the first answers are on their way, and nothing waits for it. The words are there from the first frame, and a danger is said as soon as it is known. Until then the glass is fogged and the page has its neutral colour. The ring gets its hours when the server's time comes within 0.8 seconds. Otherwise it stays empty and doesn't click. Any touch or key ends it. It doesn't play after a return, a turn of the phone or a restore, without animations or pictures, or with a screen reader.
+- **The glass glides when a new answer needs more or less room,** for 0.3 seconds, while the words stand there at once. Without animations, or when the screen changes its size, it is at its new place directly.
 - **Each hour clicks:** a short sound that we made ourselves (`res/raw/click.wav`) and a light tap, at most 11 in a second. It is silent when the phone is on silent or vibrate, when the system or media volume is off, and while anything speaks. The tap follows the phone's own touch feedback setting. "Dial clicks" in Settings switches both off.
 - **A later hour is short:** no advice there, because its button leads back to now.
 - **Behind the button** only the main warning has a row for each piece of advice. Every other warning has one row, which opens all of its official words.
@@ -115,6 +116,8 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 - **Each zone's shape remembers where the last place lies in it.** The longest list the server can make then costs no visible wait when you come back to the app.
 - **No map.** A list works with a screen reader, and tells no map server where you look.
 - **Sugar is never guessed.** Added and total sugar, ml and g, and 100 ml and one serving are kept apart. The app asks about anything missing or unclear, such as "1,000". One cube is 4 g. It gives no verdict and no daily limit, because the official limits differ. During a heat warning, the Health Ministry's line about drinks stands next to it.
+- **A photo only fills the fields.** The phone's own camera app takes it, so the app needs no camera permission. Its copy is deleted as soon as it is open. A number that could be wrong needs its own "Yes, it's right", and nothing counts before "These are right". Total sugar comes before added sugar, because "0 g added" on a juice would look like no sugar.
+- **The text reader comes from JitPack and GitHub,** so both checksums stand in `android/gradle/verification-metadata.xml`. The build leaves out its word dictionary: labels are read just as well, and the app is 1.6 MB smaller. It works on ARM phones. On others the app says that photos can't be read.
 - **Only the choices in Settings are stored** on the phone. So after a restart without internet, a zone that was seen before is not shown. The app says so.
 
 ## Not in this prototype

@@ -213,7 +213,7 @@ data class Known(
         val fix = (where as? Whereabouts.Found)?.fix
         val place = fix?.placeAt(now)
         val fixIsOld = fix != null && now - fix.takenAt !in 0..TRUST_FIX_MS
-        val time = zones.last?.serverTime(now)
+        val time = serverTime(now)
         val all =
             zones.last
                 ?.value
@@ -223,10 +223,10 @@ data class Known(
         val active = all.filter { time != null && it.isActive(time) }.map { checked(it, place, isSure) }
         val affecting = active.filter { it.position == Position.INSIDE || it.position == Position.MAYBE }
         val isCovered = fix != null && city.last?.value?.covers(fix.place) == true
+        val answer = conditions.last?.let { it.withoutOldHeat(now, time?.latest) }
         val warnings =
             if (isCovered) {
-                conditions.last
-                    ?.value
+                answer
                     ?.warnings
                     .orEmpty()
             } else {
@@ -271,15 +271,37 @@ data class Known(
                     .filter { time != null && it.isLater(time) }
                     .sortedBy { it.startsAt }
                     .map { checked(it, place, isSure) },
-            conditions = conditions.last?.value,
+            conditions = answer,
             conditionsAreHere = isCovered,
             accuracyMetres = fix?.place?.reachMetres,
             serverNow = time?.latest,
         )
     }
 
-    private fun Loaded<ZoneList>.serverTime(now: Long) =
-        ServerTime(value.serverNow.plusMillis(now - at), value.serverNow.plusMillis(now - askedAt))
+    /**
+     * The weather's own time counts only after the zones have failed, so that a danger is still found. While they are
+     * on their way, an hour could look calm before its zone is known.
+     */
+    private fun serverTime(now: Long): ServerTime? {
+        zones.last?.run { return serverTime(value.serverNow, now) }
+        return if (zones.failed) conditions.last?.run { value.serverNow?.let { serverTime(it, now) } } else null
+    }
+
+    private fun Loaded<*>.serverTime(
+        sent: Instant,
+        now: Long,
+    ) = ServerTime(sent.plusMillis(now - at), sent.plusMillis(now - askedAt))
+
+    /** A heat warning is about one day of the city. After midnight it isn't the new day's. */
+    private fun Loaded<Conditions>.withoutOldHeat(
+        now: Long,
+        serverNow: Instant?,
+    ) = value.copy(
+        warnings =
+            value.warnings.filterNot {
+                it.hazard == "heat" && !isFromToday(now - (it.keptFrom ?: askedAt), serverNow)
+            },
+    )
 
     private fun isWaiting(isCovered: Boolean) =
         where == Whereabouts.Finding || city.isWaiting || zones.isWaiting || (isCovered && conditions.isWaiting)

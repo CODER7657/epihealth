@@ -17,8 +17,9 @@ def fail():
     raise httpx.ConnectTimeout("down")
 
 
-def test_calm_day(client):
+def test_calm_day(client, world):
     body = ask(client)
+    assert body["now"] == world.now.strftime("%Y-%m-%dT%H:%M:%SZ")
     assert (body["status"], body["warnings"]) == ("none", [])
     assert body["air"]["overall"] == {"index": 40, "category": "Good", "dominant": "PM10"}
     assert "not from CPCB stations" in body["air"]["note"]

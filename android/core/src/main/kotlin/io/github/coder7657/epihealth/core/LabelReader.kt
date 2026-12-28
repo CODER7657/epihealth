@@ -112,14 +112,41 @@ object LabelReader {
 
     // Fold only the name. A digit in the amount must never be consumed to fix a word.
     private fun fold(text: String): String =
-        text.replace('l', 'i').replace('1', 'i').replace('0', 'o').replace('5', 's')
+        text
+            .replace('l', 'i')
+            .replace('1', 'i')
+            .replace('0', 'o')
+            .replace('5', 's')
 
     private val spellings =
         listOf(
-            "energy", "energy value", "calories", "protein", "proteins", "carbohydrate", "carbohydrates",
-            "total carbohydrate", "total carbohydrates", "sugar", "sugars", "total sugar", "total sugars",
-            "added sugar", "added sugars", "fat", "fats", "total fat", "total fats", "saturates", "saturated fat",
-            "saturated fatty acids", "trans fat", "trans fatty acids", "sodium", "dietary sodium", "salt",
+            "energy",
+            "energy value",
+            "calories",
+            "protein",
+            "proteins",
+            "carbohydrate",
+            "carbohydrates",
+            "total carbohydrate",
+            "total carbohydrates",
+            "sugar",
+            "sugars",
+            "total sugar",
+            "total sugars",
+            "added sugar",
+            "added sugars",
+            "fat",
+            "fats",
+            "total fat",
+            "total fats",
+            "saturates",
+            "saturated fat",
+            "saturated fatty acids",
+            "trans fat",
+            "trans fatty acids",
+            "sodium",
+            "dietary sodium",
+            "salt",
         ).associateWith { name -> names.first { (pattern, _) -> pattern.matches(name) }.second }
 
     private fun repairName(text: String): String {
@@ -136,7 +163,7 @@ object LabelReader {
             val letters = fold(printed)
             val wanted = fold(name)
             val differences = wanted.indices.count { letters[it] != wanted[it] }
-            if (differences > 1 || differences == 1 && name.count { it.isLetter() } < 6) continue
+            if (differences > 1 || (differences == 1 && name.count { it.isLetter() } < 6)) continue
             if (printed.last().isWhitespace() || (differences != 0 && printed.last().isDigit())) continue
             if (body.getOrNull(name.length)?.isLetter() == true) continue
             if (best != null && best != nutrient) return text
@@ -152,7 +179,11 @@ object LabelReader {
             if (mark.contains("erv") || mark.contains("rt")) {
                 fold(mark)
             } else {
-                mark.replace('i', '1').replace('l', '1').replace('o', '0').replace("m1", "ml")
+                mark
+                    .replace('i', '1')
+                    .replace('l', '1')
+                    .replace('o', '0')
+                    .replace("m1", "ml")
             }
         }
 
@@ -189,8 +220,18 @@ object LabelReader {
                 items.append(line.substring(start.value.length))
                 continue
             }
-            val plain = line.lowercase().replace('é', 'e').replace('≤', '<').replace('\u00a0', ' ')
-            val clean = spaces.replace(foreign.replace(plain, " "), " ").trim().trimEnd('*').trimEnd()
+            val plain =
+                line
+                    .lowercase()
+                    .replace('é', 'e')
+                    .replace('≤', '<')
+                    .replace('\u00a0', ' ')
+            val clean =
+                spaces
+                    .replace(foreign.replace(plain, " "), " ")
+                    .trim()
+                    .trimEnd('*')
+                    .trimEnd()
             val unnumbered = listNumber.replaceFirst(clean, "")
             val lower = repairMarks(unnumbered)
             if (lower.isEmpty()) continue
@@ -378,8 +419,14 @@ object LabelReader {
                 if (mark.startsWith('%') && "per" in mark) qualifiedRda = true
                 next.add(
                     when {
-                        mark.startsWith('%') -> Column(null)
-                        servingMark.matches(mark) -> Column(Per.SERVING, packMark.containsMatchIn(mark))
+                        mark.startsWith('%') -> {
+                            Column(null)
+                        }
+
+                        servingMark.matches(mark) -> {
+                            Column(Per.SERVING, packMark.containsMatchIn(mark))
+                        }
+
                         sized.matches(mark) -> {
                             val pack = mark.endsWith("pack")
                             val quantity = mark.removePrefix("per").substringBefore("pack").substringBefore("serv")
@@ -391,8 +438,14 @@ object LabelReader {
                                 Column(Per.SERVING, pack)
                             }
                         }
-                        mark.endsWith("ml") -> Column(Per.HUNDRED_ML)
-                        else -> Column(Per.HUNDRED_G)
+
+                        mark.endsWith("ml") -> {
+                            Column(Per.HUNDRED_ML)
+                        }
+
+                        else -> {
+                            Column(Per.HUNDRED_G)
+                        }
                     },
                 )
             }
@@ -425,7 +478,12 @@ object LabelReader {
         ) {
             val dash = columns.size <= 1 && rest.startsWith(" - ") && '|' !in rest
             val label = if (dash) rest.drop(3) else rest
-            val start = label.trimStart(' ', ':').replaceFirst(commaUnit, "").removePrefix("|").trimStart()
+            val start =
+                label
+                    .trimStart(' ', ':')
+                    .replaceFirst(commaUnit, "")
+                    .removePrefix("|")
+                    .trimStart()
             val unit = before.find(start)
             val common = unit?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
             val tail = start.drop(unit?.value?.length ?: 0).trimStart(' ', ':')
@@ -433,7 +491,13 @@ object LabelReader {
             val energy = nutrient == Nutrient.ENERGY && "kj" in data
             val body =
                 if (energy) {
-                    joules.replace(data, "").trimEnd().removeSuffix("/").trimEnd().removeSurrounding("(", ")").trim()
+                    joules
+                        .replace(data, "")
+                        .trimEnd()
+                        .removeSuffix("/")
+                        .trimEnd()
+                        .removeSurrounding("(", ")")
+                        .trim()
                 } else {
                     data
                 }
@@ -457,15 +521,17 @@ object LabelReader {
                     missingRda || all.size == columns.size -> columns
                     else -> emptyList()
                 }
-            val fits = mapped.isNotEmpty() && all.indices.all { i ->
-                val suffix = all[i]?.groupValues?.get(2).orEmpty()
-                val mark = mapped[i]
-                when {
-                    mark == null -> true
-                    mark.per == null -> suffix.isEmpty() || suffix == "%"
-                    else -> suffix != "%"
-                }
-            }
+            val fits =
+                mapped.isNotEmpty() &&
+                    all.indices.all { i ->
+                        val suffix = all[i]?.groupValues?.get(2).orEmpty()
+                        val mark = mapped[i]
+                        when {
+                            mark == null -> true
+                            mark.per == null -> suffix.isEmpty() || suffix == "%"
+                            else -> suffix != "%"
+                        }
+                    }
             val implicitServing =
                 dailyTable && columns.isEmpty() && servings.isNotEmpty() &&
                     all.count { it != null && !it.value.endsWith('%') } == 1
@@ -546,8 +612,13 @@ object LabelReader {
     private fun decimal(text: String): Double? {
         if (text == "nil") return 0.0
         val plain =
-            text.removePrefix("<").trimStart()
-                .replace('o', '0').replace('l', '1').replace('s', '5').replace('b', '8')
+            text
+                .removePrefix("<")
+                .trimStart()
+                .replace('o', '0')
+                .replace('l', '1')
+                .replace('s', '5')
+                .replace('b', '8')
                 .replace(',', '.')
         val digits = if (plain.startsWith('.')) "0$plain" else plain
         if (!number.matches(digits)) return null
@@ -600,11 +671,18 @@ object LabelReader {
         var start = 0
         for ((index, ch) in text.withIndex()) {
             when (ch) {
-                '(', '[', '{' -> depth++
-                ')', ']', '}' -> if (depth > 0) depth--
+                '(', '[', '{' -> {
+                    depth++
+                }
+
+                ')', ']', '}' -> {
+                    if (depth > 0) depth--
+                }
+
                 ',', ';' -> {
-                    val decimal = ch == ',' && text.getOrNull(index - 1)?.isDigit() == true &&
-                        text.getOrNull(index + 1)?.isDigit() == true
+                    val decimal =
+                        ch == ',' && text.getOrNull(index - 1)?.isDigit() == true &&
+                            text.getOrNull(index + 1)?.isDigit() == true
                     if (depth == 0 && !decimal) {
                         result.add(text.substring(start, index).trim())
                         start = index + 1
@@ -624,8 +702,10 @@ object LabelReader {
         )
 
     private fun codes(text: String): List<String> =
-        additive.findAll(text).flatMap { match ->
-            val group = match.groupValues[1]
-            if (group.isEmpty()) listOf(match.value) else group.split(',').map { it.trim() }
-        }.toList()
+        additive
+            .findAll(text)
+            .flatMap { match ->
+                val group = match.groupValues[1]
+                if (group.isEmpty()) listOf(match.value) else group.split(',').map { it.trim() }
+            }.toList()
 }

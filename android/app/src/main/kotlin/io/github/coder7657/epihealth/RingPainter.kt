@@ -154,17 +154,25 @@ class RingPainter(
     /** Everything on the ring goes out at its ends. */
     private fun paleness(angle: Double) = minOf(1.0, (MAX - abs(angle)) / FADE)
 
-    /** Stripes, so that "not known" can't be taken for a cooler hour, also when its word doesn't fit. */
+    /**
+     * Stripes, so that "not known" can't be taken for a cooler hour, also when its word doesn't fit. None runs through
+     * the word.
+     */
     private fun hatch(
         canvas: Canvas,
         run: Run,
         hour: Double,
     ) {
+        var text: RingText? = null
+        for (index in texts.indices) if (texts[index].run === run) text = texts[index]
         line.color = STRIPE
         line.strokeWidth = 3f
         for (index in run.from * STRIPES until run.to * STRIPES) {
-            val start = (index.toDouble() / STRIPES - hour) * Ring.HOUR
-            val end = start + 0.7 / STRIPES * Ring.HOUR
+            val from = index.toDouble() / STRIPES * Ring.HOUR
+            val length = 0.7 / STRIPES * Ring.HOUR
+            if (text?.isAt(from, from + length) == true) continue
+            val start = from - hour * Ring.HOUR
+            val end = start + length
             if (start > -MAX && end < MAX) drawLine(canvas, start, 0.0, end, BAND)
         }
     }

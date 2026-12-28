@@ -5,11 +5,16 @@ import android.animation.ValueAnimator
 import android.app.Application
 import android.os.Bundle
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -50,6 +56,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.time.OffsetDateTime
+import kotlin.math.abs
 
 /** The opening on the real page, while the first answers are fast, slow, missing or broken. */
 @RunWith(AndroidJUnit4::class)
@@ -60,7 +67,10 @@ class OpeningScreenTest {
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private var ticks = 0
-    private val tools = DayTools(clicks = DialClicks({ true }, { ticks * 1_000L }) { ticks++ })
+    private var tools by mutableStateOf(newTools())
+
+    private fun newTools() = DayTools(clicks = DialClicks({ true }, { ticks * 1_000L }) { ticks++ })
+
     private val here = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!)
     private val nothing = Known(where = Whereabouts.Finding)
     private val timeOnly =
@@ -104,16 +114,28 @@ class OpeningScreenTest {
         first: Known,
         frames: Int = 1,
     ) {
+        showAt({ 1f }, first, frames)
+    }
+
+    private fun showAt(
+        textSize: () -> Float,
+        first: Known,
+        frames: Int = 1,
+    ) {
         known = first
         compose.mainClock.autoAdvance = false
         tools.opening.prepare()
         compose.setContent {
-            EpiHealthTheme {
-                EpiHealthScreen(
-                    ScreenState(known.reportAt(0), "Ahmedabad", Access.PRECISE, isBlocked = false),
-                    Actions(),
-                    tools,
-                )
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize())) {
+                key(tools) {
+                    EpiHealthTheme {
+                        EpiHealthScreen(
+                            ScreenState(known.reportAt(0), "Ahmedabad", Access.PRECISE, isBlocked = false),
+                            Actions(),
+                            tools,
+                        )
+                    }
+                }
             }
         }
         repeat(frames) { compose.mainClock.advanceTimeByFrame() }
@@ -197,6 +219,62 @@ class OpeningScreenTest {
         assertFalse(tools.opening.isShown)
         compose.onAllNodesWithTag("dial").assertCountEquals(1)
         assertEquals("no second click", 1, ticks)
+    }
+
+    private fun glass() = compose.onNodeWithTag("dial").fetchSemanticsNode().run { boundsInRoot }
+
+    /** The places of the glass in each frame after an answer. */
+    private fun placesAfter(next: Known): List<Rect> {
+        val before = glass()
+        answer(next)
+        return listOf(before) + List(40) { compose.mainClock.advanceTimeByFrame().run { glass() } }
+    }
+
+    private fun assertGlides(
+        about: String,
+        places: List<Rect>,
+    ) {
+        for (edge in listOf(Rect::top, Rect::bottom)) {
+            val whole = edge(places.last()) - edge(places.first())
+            val steps = places.zipWithNext { one, next -> (edge(next) - edge(one)) }
+            val largest = steps.maxOf { abs(it) }
+            assertTrue("$about: $largest of $whole in one frame", largest <= maxOf(2f, abs(whole) * 0.2f))
+            assertTrue("$about: always the same way, $steps", steps.all { it * whole >= 0 })
+        }
+        assertEquals("$about: it has arrived", places[25], places.last())
+    }
+
+    @Test
+    fun `the glass never jumps when the words of the answer need more room`() {
+        var textSize by mutableFloatStateOf(1f)
+        val failed = Known(Loading(failed = true), Loading(failed = true), Loading(failed = true), where = here)
+        val noAnswer = failed.copy(conditionsArea = failed.weatherPlace())
+        showAt({ textSize }, timeOnly)
+        val ways = mutableListOf<Float>()
+        for (size in listOf(1f, 1.3f, 2f)) {
+            for (next in listOf(danger, noAnswer)) {
+                compose.runOnUiThread {
+                    textSize = size
+                    tools = newTools().apply { opening.prepare() }
+                }
+                answer(timeOnly)
+                later(2_000)
+                assertTrue(said(), said().startsWith("Now. Checking the heat"))
+                val places = placesAfter(next)
+                assertGlides("$size ${said()}", places)
+                ways += abs(places.last().top - places.first().top)
+            }
+        }
+        assertTrue("it has a way to go: $ways", ways.max() > 20)
+    }
+
+    @Test
+    fun `without animations the glass stands at its new place at once`() {
+        show(timeOnly)
+        later(1_600)
+        animations(0f)
+        val places = placesAfter(danger).distinct()
+        assertTrue("$places", places.size <= 2)
     }
 
     @Test
