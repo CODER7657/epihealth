@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -206,7 +207,8 @@ private fun UnderDial(
     shown: Shown,
     look: Look,
 ) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (look.isLow) 12.dp else 16.dp)) {
-    if (shown.day.canTurn || shown.day.mood != Mood.UNKNOWN) NowLine(shown, look)
+    val day = shown.day
+    if (day.canTurn || day.mood != Mood.UNKNOWN || day.dangerTomorrow != null) NowLine(shown, look)
     Buttons(shown, look)
     if (shown.day.headline == Headline.Checking && shown.tools.opening.isShown) RoomForAnswer(shown, look)
 }
@@ -248,19 +250,32 @@ private fun NowLine(
             Text(readings.air?.word?.sentence() ?: stringResource(R.string.line_air_unknown), style = look.line)
         }
     }
-    if (look.isLow) return@Column
-    val isNew = shown.tools.choices.showPicture && shown.day.canTurn && !shown.tools.dial.wasTurned
-    Text(
-        stringResource(R.string.turn_dial),
-        Modifier
-            .fillMaxWidth()
-            .padding(
-                top = 4.dp,
-            ).then(if (isNew) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}),
-        textAlign = if (look.isWide) TextAlign.Start else TextAlign.Center,
-        style = look.hint,
-    )
+    val danger = shown.day.dangerTomorrow
+    if (danger != null) {
+        UnderLine(danger.words(), look.lead, look, !shown.day.isLater, Modifier.testTag("tomorrow"))
+    } else if (!look.isLow) {
+        val isNew = shown.tools.choices.showPicture && shown.day.canTurn && !shown.tools.dial.wasTurned
+        UnderLine(stringResource(R.string.turn_dial), look.hint, look, isNew)
+    }
 }
+
+/** Its room stays when it isn't shown. */
+@Composable
+private fun UnderLine(
+    text: String,
+    style: TextStyle,
+    look: Look,
+    isShown: Boolean,
+    modifier: Modifier = Modifier,
+) = Text(
+    text,
+    modifier
+        .fillMaxWidth()
+        .padding(top = 4.dp)
+        .then(if (isShown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}),
+    textAlign = if (look.isWide) TextAlign.Start else TextAlign.Center,
+    style = style,
+)
 
 @Composable
 private fun Buttons(

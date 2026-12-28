@@ -250,6 +250,92 @@ class TomorrowTest {
         }
     }
 
+    @Test
+    fun `tells the first hour of a danger tomorrow, whatever today is like`() {
+        val from11 = day(24) { if (it in 11..16) HeatLevel.DANGER else HeatLevel.BELOW }
+        val expected = DangerTomorrow(time(35.0))
+        // At 0 and 9 am the dial doesn't reach it yet.
+        for (now in listOf(0.0, 9.0, 14.0, 23 + 11 / 12.0)) {
+            assertEquals("$now", expected, report(now, tomorrow = from11).dayAt().dangerTomorrow)
+            val hot = report(now, ::hot, from11, listOf(heat))
+            assertEquals("$now with a warning today", expected, hot.dayAt().dangerTomorrow)
+            for (hour in listOf(now, 23.95, 35.0)) assertEquals(expected, hot.at(hour).dangerTomorrow)
+        }
+        assertEquals("care comes before it", DangerTomorrow(time(36.0)), danger(14.0, ::hot))
+    }
+
+    private fun danger(
+        now: Double,
+        tomorrow: (Int) -> HeatLevel,
+    ) = report(now, tomorrow = day(24, tomorrow)).dayAt().dangerTomorrow
+
+    @Test
+    fun `a danger tomorrow has no hour when it could begin earlier`() {
+        fun hole(at: Int): (Int) -> HeatLevel = { if (it == at) HeatLevel.UNKNOWN else hot(it) }
+        val unknownStart = DangerTomorrow(null)
+        for (hour in listOf(0, 5, 11)) assertEquals("$hour", unknownStart, danger(14.0, hole(hour)))
+        assertEquals("a hole after its start", DangerTomorrow(time(36.0)), danger(14.0, hole(13)))
+        assertEquals("the hole hides the first hour", unknownStart, danger(14.0, hole(12)))
+        assertEquals("only the danger is known", unknownStart, danger(14.0) { hole(-1)(it).orUnknown() })
+        assertEquals("from midnight on", unknownStart, danger(14.0) { HeatLevel.DANGER })
+        val old = report(14.0, tomorrow = day(24, ::hot), isStale = true)
+        assertEquals("an old answer keeps its danger", unknownStart, old.dayAt().dangerTomorrow)
+    }
+
+    private fun HeatLevel.orUnknown() = if (this == HeatLevel.DANGER) this else HeatLevel.UNKNOWN
+
+    @Test
+    fun `nothing is said about tomorrow without a danger in its own hours`() {
+        val cases =
+            mapOf(
+                "calm" to report(14.0),
+                "only care" to report(14.0, tomorrow = day(24) { HeatLevel.CAUTION }),
+                "unknown" to report(14.0, tomorrow = day(24) { HeatLevel.UNKNOWN }),
+                "none" to report(14.0, tomorrow = emptyList()),
+                "an older server" to report(14.0, ::hot, null, listOf(heat)),
+                "danger today alone" to report(14.0, ::hot, warnings = listOf(heat)),
+                "of another day" to report(14.0, tomorrow = day(48, ::hot)),
+            )
+        for ((name, report) in cases) assertNull(name, report.dayAt().dangerTomorrow)
+    }
+
+    @Test
+    fun `at midnight the danger of tomorrow is the one of today, and never of the day after`() {
+        val answer = day(24, ::hot)
+        assertEquals(DangerTomorrow(time(36.0)), report(23 + 11 / 12.0, tomorrow = answer).dayAt().dangerTomorrow)
+        assertNull("the old answer", report(24.0, tomorrow = answer).dayAt().dangerTomorrow)
+        val renewed = report(24.1, ::hot, day(48, ::hot), listOf(heat), dayOfAnswer = 24)
+        assertEquals(DangerTomorrow(time(60.0)), renewed.dayAt().dangerTomorrow)
+    }
+
+    @Test
+    fun `away from the place of the answer nothing is said about tomorrow`() {
+        val known =
+            Known(
+                Loading(Loaded(CITY_READ, 0)),
+                Loading(Loaded(ZoneList(time(14.0), emptyList()), 0)),
+                Loading(
+                    Loaded(
+                        Conditions(
+                            true,
+                            WEATHER.copy(observedAt = time(14.0), hours = day(0, ::calm), tomorrow = day(24, ::hot)),
+                            AIR.copy(observedAt = time(14.0)),
+                            emptyList(),
+                        ),
+                        0,
+                    ),
+                ),
+                where = Whereabouts.Found(Fix.of(10.0, 10.0, 5.0, 0)!!),
+            )
+        assertNull(
+            known
+                .copy(conditionsArea = known.weatherPlace())
+                .reportAt(0)
+                .dayAt()
+                .dangerTomorrow,
+        )
+    }
+
     private fun read(raw: String) =
         AnswerReader
             .conditions(

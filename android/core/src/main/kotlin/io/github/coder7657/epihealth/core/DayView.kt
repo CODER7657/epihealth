@@ -51,6 +51,12 @@ sealed interface Headline {
     data object CantCheck : Headline
 }
 
+/** At least one hour of tomorrow is a heat danger. */
+data class DangerTomorrow(
+    /** Null when it could begin earlier than what is known, or when the night before is as hot. */
+    val from: Instant?,
+)
+
 /** The day as the dial shows it, at the present moment or at a later one that the person chose. */
 class DayView(
     /** In steps of 5 minutes. Null when the server's time isn't known. */
@@ -81,6 +87,8 @@ class DayView(
     val isHeatTomorrow: Boolean = false,
     /** Every hour of the day on the dial has the same band. */
     val isWholeDay: Boolean = false,
+    /** For the whole of tomorrow, also for hours that the dial can't reach yet. */
+    val dangerTomorrow: DangerTomorrow? = null,
 ) {
     val severity get() = headline.severity
 
@@ -183,7 +191,14 @@ private class DayMaker(
             isTomorrow = isTomorrow,
             isHeatTomorrow = heatTomorrow != null,
             isWholeDay = dayOf(hour ?: 0).map(bands::get).distinct().size == 1,
+            dangerTomorrow = dangerTomorrow(),
         )
+    }
+
+    private fun dangerTomorrow(): DangerTomorrow? {
+        val first = (HOURS_A_DAY until heatBands.size).find { heatBands[it] == Band.DANGER } ?: return null
+        val isStart = first > HOURS_A_DAY && Band.UNKNOWN !in heatBands.subList(HOURS_A_DAY, first)
+        return DangerTomorrow(if (isStart) startOf(first) else null)
     }
 
     /** The server speaks of a danger that no warning explains. Anything milder would hide it. */

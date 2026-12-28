@@ -193,6 +193,11 @@ class EveryMomentTest {
         check("cooler only on a day with a warning, and it says so") {
             it.day.headline !is Headline.Cooler || ("Cooler" in it.title && "heat warning" in it.words.lead)
         }
+        check("a danger of tomorrow is said now, and never at a later hour") {
+            val isHot = it.name in setOf("danger tomorrow", "danger on both days", "smoke and danger tomorrow")
+            val isSaid = "Heat danger tomorrow from noon." in it.words.spoken.replace('\u00A0', ' ')
+            isSaid == (isHot && it.step == it.nowStep) && isSaid == (it.words.tomorrow != null)
+        }
         check("what isn't known is never calm") {
             it.day.headline != Headline.CantCheck || (it.day.mood == Mood.UNKNOWN && "can’t check" in it.title)
         }

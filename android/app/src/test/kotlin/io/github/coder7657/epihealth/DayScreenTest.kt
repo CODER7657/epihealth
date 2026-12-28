@@ -493,6 +493,57 @@ class DayScreenTest {
     }
 
     @Test
+    fun `a heat danger of tomorrow stands on the first page, and nothing moves`() {
+        // The dial doesn't reach it yet.
+        show(state("08:00", tomorrow = ::hotDay))
+        compose.onNodeWithTag("tomorrow").assertIsDisplayed()
+        compose.onNodeWithText("Heat danger tomorrow from noon").assertIsDisplayed()
+        assertTrue(said(), said().endsWith(" Heat danger tomorrow from noon."))
+        compose.onAllNodesWithText("Turn the dial to see later").assertCountEquals(0)
+        val before = dial().getBoundsInRoot()
+        dial().performTouchInput { swipeLeft(durationMillis = 400) }
+        assertFalse("later it is about the hour of the dial", "danger tomorrow" in said())
+        compose.onAllNodesWithText("Heat danger tomorrow from noon").assertCountEquals(0)
+        assertEquals(before, dial().getBoundsInRoot())
+        compose.onNodeWithText("Back to now").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Heat danger tomorrow from noon").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the danger of tomorrow is said on every kind of day, and only when there is one`() {
+        fun calm(
+            @Suppress("UNUSED_PARAMETER") hour: Int,
+        ) = HeatLevel.BELOW
+
+        fun hole(hour: Int) = if (hour == 3) HeatLevel.UNKNOWN else hotDay(hour)
+        val from = "Heat danger tomorrow from noon"
+        val expected =
+            listOf(
+                state("14:00", emptyList(), tomorrow = ::hotDay, level = ::calm) to from,
+                state("14:00", listOf(warning("air")), tomorrow = ::hotDay, level = ::calm) to from,
+                state("14:00", zones = Answers.ZONES, tomorrow = ::hotDay) to from,
+                state("23:55", tomorrow = ::hotDay) to from,
+                state("14:00", tomorrow = ::hole) to "Heat danger tomorrow",
+                // The zones are old and today isn't known, but the danger still stands.
+                state("08:00", emptyList(), at = 4 * 60_000, tomorrow = ::hotDay) { HeatLevel.UNKNOWN } to
+                    "Heat danger tomorrow",
+                state("14:00", tomorrow = ::calm) to null,
+                state("14:00") to null,
+            )
+        var state by mutableStateOf(expected[0].first)
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
+        for ((index, case) in expected.withIndex()) {
+            state = case.first
+            compose.waitForIdle()
+            val nodes = compose.onAllNodesWithTag("tomorrow").fetchSemanticsNodes()
+            val shown = nodes.map { it.config[SemanticsProperties.Text].single().text }
+            assertEquals("$index", listOfNotNull(case.second), shown)
+            assertEquals("$index", case.second != null, "Heat danger tomorrow" in said())
+        }
+    }
+
+    @Test
     fun `one button, and it follows the moment`() {
         show(state("14:00"))
         compose.onNodeWithText("What to do").performClick()
@@ -521,7 +572,11 @@ class DayScreenTest {
                 844 to 382,
             )
         var size by mutableStateOf(sizes[0])
-        val state = state("08:00", listOf(warning("heat"), warning("air", Severity.CAUTION)), tomorrow = ::hotDay)
+        // Dangerous from 11 am on, which is longer than noon.
+        val state =
+            state("08:00", listOf(warning("heat"), warning("air", Severity.CAUTION)), tomorrow = {
+                hotDay(it + 1)
+            })
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(size.first.dp, size.second.dp))) {
                 EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) }
@@ -532,6 +587,11 @@ class DayScreenTest {
             compose.runOnIdle { tools.dial.reset() }
             val dial = dial().getBoundsInRoot()
             assertTrue("$next $dial", dial.height >= 170.dp)
+            val line = compose.onNodeWithTag("tomorrow").assertIsDisplayed().getBoundsInRoot()
+            val more = compose.onNodeWithText("What to do").assertIsDisplayed().getBoundsInRoot()
+            assertTrue("$next: $line $more", line.bottom <= more.top && line.height < 45.dp)
+            val still = compose.onNodeWithTag("page").fetchSemanticsNode()
+            assertEquals("$next", 0f, still.config[SemanticsProperties.VerticalScrollAxisRange].maxValue())
             for (hour in 9..32) {
                 compose.runOnIdle { tools.dial.set(hour.toDouble()) }
                 val page = compose.onNodeWithTag("page").fetchSemanticsNode()

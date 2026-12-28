@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
 import io.github.coder7657.epihealth.core.Advice
 import io.github.coder7657.epihealth.core.AirTrouble
+import io.github.coder7657.epihealth.core.DangerTomorrow
 import io.github.coder7657.epihealth.core.DayView
 import io.github.coder7657.epihealth.core.Gap
 import io.github.coder7657.epihealth.core.Headline
@@ -44,6 +45,8 @@ data class DayWords(
     val source: String?,
     /** For a screen reader. Without the clock, because that would be read aloud every few minutes. */
     val spoken: String,
+    /** A heat danger of tomorrow, only beside the words of now. */
+    val tomorrow: String? = null,
 ) {
     val sentence get() = listOfNotNull(title, titleEnd).joinToString(" ")
 }
@@ -66,11 +69,18 @@ fun ScreenState.words(
             else -> stringResource(R.string.now_at, clock(at))
         }
     val first = if (day.isLater || day.headline == Headline.AskLocation) time else stringResource(R.string.now)
+    val tomorrow = day.dangerTomorrow?.takeIf { !day.isLater }?.words()
     val spoken =
-        listOfNotNull(first, listOfNotNull(title, end).joinToString(" "), lead.replace('\n', ' '), source)
+        listOfNotNull(first, listOfNotNull(title, end).joinToString(" "), lead.replace('\n', ' '), source, tomorrow)
             .filter { it.isNotEmpty() }
             .joinToString(" ") { if (it.last() in ".?") it else "$it." }
-    return DayWords(time, title, end, lead, source, spoken)
+    return DayWords(time, title, end, lead, source, spoken, tomorrow)
+}
+
+@Composable
+fun DangerTomorrow.words(): String {
+    val from = from ?: return stringResource(R.string.danger_tomorrow)
+    return stringResource(R.string.danger_tomorrow_from, fullHour(from))
 }
 
 @Composable

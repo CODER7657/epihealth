@@ -44,6 +44,9 @@
     <!-- Under the large words -->
     <string name="could_be_dangerous">It could still be dangerous outside.</string>
     <string name="still_heat_warning">Today still has a heat warning.</string>
+    <string name="danger_tomorrow">Heat danger tomorrow</string>
+    <!-- %1$s is a full hour like 11 am -->
+    <string name="danger_tomorrow_from">Heat danger tomorrow from %1$s</string>
     <string name="tomorrow_heat_warning">Tomorrow has a heat warning.</string>
     <string name="also_heat_warning">Today also has a heat warning.</string>
     <string name="also_air_care">Take care with the air too.</string>
