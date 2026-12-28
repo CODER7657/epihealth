@@ -100,16 +100,17 @@ class LabelPhotoTest {
     @Test
     fun `phone sized photo can go through every step`() {
         val size = 2400
-        val picture = GreyPicture(
-            size,
-            size,
-            ByteArray(size * size) { index ->
-                val x = index % size
-                val y = index / size
-                val stroke = x in 100..2300 && y in 100..2300 && (y + x / 10) % 92 < 20 && x % 33 < 16
-                (if (stroke) 35 else 170 + x / 32).toByte()
-            },
-        )
+        val picture =
+            GreyPicture(
+                size,
+                size,
+                ByteArray(size * size) { index ->
+                    val x = index % size
+                    val y = index / size
+                    val stroke = x in 100..2300 && y in 100..2300 && (y + x / 10) % 92 < 20 && x % 33 < 16
+                    (if (stroke) 35 else 170 + x / 32).toByte()
+                },
+            )
         assertNull(picture.problem())
         val even = picture.evenLight()
         val tilt = even.tilt()
@@ -139,8 +140,9 @@ class LabelPhotoTest {
                 val x = index % width
                 val y = index / width
                 val line = (y - 30) / 25
-                val stroke = y in 30..211 && (y - 30) % 25 < 7 &&
-                    x in 30 until 354 - line * 6 && (x - 30) % 12 < 6
+                val stroke =
+                    y in 30..211 && (y - 30) % 25 < 7 &&
+                        x in 30 until 354 - line * 6 && (x - 30) % 12 < 6
                 (if (stroke) ink(x, y) else paper(x, y)).toByte()
             },
         )
@@ -164,5 +166,8 @@ class LabelPhotoTest {
             },
         )
 
-    private fun GreyPicture.grey(x: Int, y: Int): Int = pixels[y * width + x].toInt() and 255
+    private fun GreyPicture.grey(
+        x: Int,
+        y: Int,
+    ): Int = pixels[y * width + x].toInt() and 255
 }

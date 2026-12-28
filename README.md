@@ -57,7 +57,7 @@ The debug app reads the server on your computer at port 8010. For another addres
 
 The first page says how the heat, the air and the open zones are where you are, with one line of official advice. Turn the dial to see later hours of today. The button opens the full advice in the source's own words, the numbers and the sources. The app checks on the phone if you are inside, maybe inside, or outside each zone.
 
-**Check a food label** shows how much sugar a packaged drink has, as cubes. You type the numbers from the label and say that they are right. The app doesn't read photos. **Settings** can read the warning aloud when you open the app, turn off the picture, and delete your choices.
+**Check a food label** shows how much sugar a packaged drink has, as cubes. You take a photo of the label, choose one, or type the numbers, and you say that they are right. The photo is read on the phone, with [Tesseract](https://github.com/adaptech-cz/Tesseract4Android). It isn't sent or kept. **Settings** can read the warning aloud when you open the app, turn off the picture, and delete your choices.
 
 It has no accounts, map, push alerts or background tracking, and it can't draw zones.
 
@@ -115,6 +115,7 @@ uv run --env-file .env.test pytest
 - No push alerts or background tracking.
 - The Android app stores only your choices in Settings. If it is closed and opened again without internet, it can't show the zones you saw before, and says so.
 - In the Android app you can't choose a place by hand, or add a second one.
+- Photos of labels were tested only with made-up English labels, not with real packs. The app doesn't read a very blurred or badly curved one. It asks about each number that it isn't sure of.
 - The Android app draws at most seven sugar cubes. The words give the right number.
 - No health expert has reviewed the advice yet. The Android app says so.
 - The Android app is in English only. Hindi and Gujarati need someone who can check the health wording.
