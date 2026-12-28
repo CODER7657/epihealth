@@ -8,6 +8,7 @@ import io.github.coder7657.epihealth.core.Loading
 import io.github.coder7657.epihealth.core.Report
 import io.github.coder7657.epihealth.core.TRUST_FIX_MS
 import io.github.coder7657.epihealth.core.Whereabouts
+import io.github.coder7657.epihealth.core.msUntilTomorrow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -141,13 +142,15 @@ class AppModel(
                     answer?.map { new -> new.keeping(it.lastConditions.last, clock()) }
                 it.copy(lastConditions = it.lastConditions.after(merged))
             }
-            waitAtMost(
+            val wait =
                 when {
                     answer == null -> AFTER_FAILURE_MS
                     answer.value.isComplete -> WEATHER_EVERY_MS
                     else -> WEATHER_RETRY_MS
-                },
-            )
+                }
+            // At midnight the answer's day is over, so it is asked for again at once.
+            val tomorrow = known.value.reportAt(clock()).msUntilTomorrow()
+            waitAtMost(minOf(wait, tomorrow?.plus(AFTER_MIDNIGHT_MS) ?: wait))
         }
     }
 
@@ -215,5 +218,8 @@ class AppModel(
         const val WEATHER_EVERY_MS = 10 * 60_000L
         const val WEATHER_RETRY_MS = 65_000L
         const val GIVE_UP_MS = 30_000L
+
+        /** A little after, so that the server's day has surely changed too. */
+        const val AFTER_MIDNIGHT_MS = 5_000L
     }
 }

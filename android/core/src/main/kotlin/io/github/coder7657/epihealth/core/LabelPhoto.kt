@@ -8,7 +8,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 
-class GreyPicture(val width: Int, val height: Int, val pixels: ByteArray) {
+class GreyPicture(
+    val width: Int,
+    val height: Int,
+    val pixels: ByteArray,
+) {
     init {
         require(width > 0 && height > 0 && width.toLong() * height == pixels.size.toLong())
     }
@@ -137,6 +141,7 @@ private fun GreyPicture.lineAngle(): Double {
     // Signed vertical differences cancel slow lighting changes and reinforce aligned stroke edges.
     val projection = DoubleArray(height + width + 2)
     val shift = DoubleArray(width)
+
     fun score(degrees: Double): Double {
         projection.fill(0.0)
         val slope = tan(Math.toRadians(degrees))
@@ -200,7 +205,10 @@ fun GreyPicture.turned(degrees: Double): GreyPicture {
     return GreyPicture(outWidth, outHeight, result)
 }
 
-private fun GreyPicture.sample(x: Double, y: Double): Byte {
+private fun GreyPicture.sample(
+    x: Double,
+    y: Double,
+): Byte {
     if (x <= -1 || x >= width || y <= -1 || y >= height) return WHITE.toByte()
     val left = floor(x).toInt()
     val top = floor(y).toInt()
@@ -209,8 +217,10 @@ private fun GreyPicture.sample(x: Double, y: Double): Byte {
     return (upper + (lower - upper) * (y - top)).roundToInt().toByte()
 }
 
-private fun GreyPicture.levelOrWhite(x: Int, y: Int): Int =
-    if (x in 0 until width && y in 0 until height) level(y * width + x) else WHITE
+private fun GreyPicture.levelOrWhite(
+    x: Int,
+    y: Int,
+): Int = if (x in 0 until width && y in 0 until height) level(y * width + x) else WHITE
 
 private fun GreyPicture.reduced(limit: Int): GreyPicture {
     val step = 1 + (maxOf(width, height) - 1) / limit
@@ -236,7 +246,10 @@ private fun GreyPicture.reduced(limit: Int): GreyPicture {
 
 private fun GreyPicture.level(index: Int): Int = pixels[index].toInt() and WHITE
 
-private fun IntArray.percentile(count: Int, fraction: Double): Int {
+private fun IntArray.percentile(
+    count: Int,
+    fraction: Double,
+): Int {
     var rank = ((count - 1) * fraction).toInt()
     for (value in indices) {
         rank -= this[value]
@@ -245,6 +258,10 @@ private fun IntArray.percentile(count: Int, fraction: Double): Int {
     return lastIndex
 }
 
-private fun mix(a: Int, b: Int, fraction: Double): Double = a + (b - a) * fraction
+private fun mix(
+    a: Int,
+    b: Int,
+    fraction: Double,
+): Double = a + (b - a) * fraction
 
 private fun Double.snapAxis(): Double = if (abs(this) < 1e-12) 0.0 else this
