@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) today.open()
+        if (savedInstanceState == null) today.open() else today.restore(savedInstanceState)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.state.collect { state = it } }
@@ -105,6 +105,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             EpiHealthTheme { InTextDirection { state?.let { EpiHealthScreen(it, actions, today.tools) } } }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        today.save(outState)
     }
 
     override fun onStart() {

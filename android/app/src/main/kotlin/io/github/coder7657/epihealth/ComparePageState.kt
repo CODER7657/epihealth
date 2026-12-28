@@ -1,5 +1,6 @@
 package io.github.coder7657.epihealth
 
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -240,6 +241,32 @@ class Comparing {
         offered = null
     }
 
+    /** For Android's saved state, so the comparison outlives an app that is ended behind the camera. */
+    fun save() =
+        Bundle().also { out ->
+            out.putString("editing", editing?.name)
+            offered?.let { out.putBundle("offered", it.save()) }
+            for (side in ProductSide.entries) {
+                drafts[side]?.let { out.putBundle("draft$side", it.save()) }
+                confirmed[side]?.let { out.putBundle("confirmed$side", it.save()) }
+                out.putString("name$side", products.product(side).name)
+            }
+        }
+
+    fun restore(from: Bundle) {
+        for (side in ProductSide.entries) {
+            from.getBundle("draft$side")?.let { drafts = drafts + (side to draftFrom(it)) }
+            val kept = from.getBundle("confirmed$side")?.let(::draftFrom) ?: continue
+            val basis = kept.per ?: continue
+            val label = confirmManualLabel(kept.entries, basis, kept.size, kept.measure) as? CompareResult.Valid
+            if (label == null) continue
+            confirmed = confirmed + (side to kept)
+            products = products.withLabel(side, label.value, from.getString("name$side").orEmpty())
+        }
+        offered = from.getBundle("offered")?.let(::draftFrom)
+        editing = ProductSide.entries.firstOrNull { it.name == from.getString("editing") }
+    }
+
     private fun takeFirst(first: ProductDraft) {
         products = ComparePageState()
         drafts = mapOf(ProductSide.A to first)
@@ -253,6 +280,36 @@ class Comparing {
         photo = PhotoStep.None
         problem = null
     }
+}
+
+/** The size has no nutrient, and is saved as an empty name. */
+private fun ProductDraft.save() =
+    Bundle().also { out ->
+        out.putString("per", per?.name)
+        out.putString("measure", measure?.name)
+        out.putString("size", size)
+        for ((nutrient, text) in entries) out.putString("entry${nutrient.name}", text)
+        out.putStringArray("fromPhoto", fromPhoto.map { it?.name.orEmpty() }.toTypedArray())
+        out.putStringArray("unsure", unsure.map { it?.name.orEmpty() }.toTypedArray())
+        out.putBoolean("isNew", isNew)
+    }
+
+private fun draftFrom(from: Bundle): ProductDraft {
+    fun boxes(key: String): Set<Nutrient?> =
+        from
+            .getStringArray(key)
+            .orEmpty()
+            .map { name -> Nutrient.entries.firstOrNull { it.name == name } }
+            .toSet()
+    return ProductDraft(
+        Per.entries.firstOrNull { it.name == from.getString("per") },
+        Measure.entries.firstOrNull { it.name == from.getString("measure") },
+        from.getString("size").orEmpty(),
+        Nutrient.entries.mapNotNull { n -> from.getString("entry${n.name}")?.let { n to it } }.toMap(),
+        boxes("fromPhoto"),
+        boxes("unsure"),
+        from.getBoolean("isNew"),
+    )
 }
 
 /** The numbers of one column of the photo. Without [wanted] it is the column with the most numbers. */
