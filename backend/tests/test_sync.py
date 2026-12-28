@@ -176,6 +176,49 @@ def test_expiry(device, spaces, world):
     assert device.get(URL, headers=active).status_code == 200
 
 
+def saved(spaces):
+    if isinstance(spaces, sync.MemorySyncStore):
+        return len(spaces._rows)
+    with spaces._transaction() as db:
+        return db.execute("SELECT count(*) FROM sync_spaces").fetchone()[0]
+
+
+def test_an_expired_space_reads_as_gone(device, world):
+    old, _ = create(device)
+    end = world.now.replace(year=world.now.year + 1)
+    world.now = end - timedelta(hours=1)
+    create(device)  # the cleanup of this day runs now, before the old space expires
+    world.now = end
+    assert device.get(URL, headers=old).status_code == 404
+    assert device.put(URL, headers=old, json=UPDATE).status_code == 404
+    assert device.get(URL, headers=old).status_code == 404
+
+
+@pytest.mark.parametrize("use", ["create", "read"])
+def test_normal_use_removes_untouched_spaces(device, spaces, world, use):
+    create(device)
+    world.now += timedelta(days=200)
+    active, _ = create(device)
+    world.now += timedelta(days=200)
+    if use == "create":
+        create(device)
+    else:
+        assert device.get(URL, headers=active).status_code == 200
+    assert saved(spaces) == (2 if use == "create" else 1)
+
+
+def test_a_failed_cleanup_does_not_fail_the_request(world, monkeypatch):
+    store = sync.MemorySyncStore()
+
+    def down(now):
+        raise sync.StoreDown
+
+    monkeypatch.setattr(store, "expire", down)
+    with browser(create_app({}, sync_store=store, clock=lambda: world.now)) as client:
+        headers, _ = create(client)
+        assert client.get(URL, headers=headers).status_code == 200
+
+
 @pytest.fixture
 def local(world):
     with browser(create_app({}, clock=lambda: world.now)) as client:

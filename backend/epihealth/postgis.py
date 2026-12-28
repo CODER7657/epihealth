@@ -245,8 +245,9 @@ class PostgresSyncStore(_Database):
             # Touching the row also locks it through the version check and replacement.
             row = db.execute(
                 "UPDATE sync_spaces SET last_used = greatest(last_used, %s) WHERE code_hash = %s"
+                " AND last_used > %s"
                 " RETURNING version, read_aloud, picture_3d, dial_clicks, language",
-                (now, key),
+                (now, key, cutoff(now)),
             ).fetchone()
             if row is None:
                 return None

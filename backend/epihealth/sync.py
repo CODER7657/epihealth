@@ -5,7 +5,7 @@ import secrets
 import threading
 from collections import OrderedDict
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime, timedelta
 from typing import Annotated, Literal, Protocol
 
@@ -23,6 +23,7 @@ MAX_CLIENTS = 4096
 WINDOW = timedelta(minutes=10)
 CREATE_LIMIT = 5
 MISS_LIMIT = 20
+SWEEP_EVERY = timedelta(days=1)  # how often normal use removes expired spaces
 
 
 def new_code() -> str:
@@ -95,6 +96,9 @@ class MemorySyncStore:
             if key not in self._rows:
                 return None
             state, used = self._rows[key]
+            if used <= cutoff(now):
+                del self._rows[key]
+                return None
             conflict = update is not None and update.version != state.version
             if update is not None and not conflict:
                 state = State(version=state.version + 1, preferences=update.preferences)
@@ -170,11 +174,22 @@ def sync_router(store: SyncStore, clock: Clock) -> APIRouter:
     router = APIRouter()
     creates, misses = Limits(CREATE_LIMIT), Limits(MISS_LIMIT)
 
+    swept: datetime | None = None
+
+    def sweep(now: datetime) -> None:
+        """Removes untouched spaces. A failure waits for the next day and breaks nothing."""
+        nonlocal swept
+        if swept is None or now - swept >= SWEEP_EVERY:
+            swept = now
+            with suppress(StoreDown):
+                store.expire(now)
+
     @router.post(SYNC_PATH, status_code=201)
     def create(request: Request, sent: Annotated[Creation, Depends(creation)]) -> dict[str, object]:
         # Validate before reserving so rejected bodies don't count against the creation limit.
         now = clock()
         creates.reserve(request, now)
+        sweep(now)
         for _ in range(3):
             code = new_code()
             key = code_hash(code)
@@ -204,6 +219,7 @@ def sync_router(store: SyncStore, clock: Clock) -> APIRouter:
             result = store.access(key, now, update)
             if result is None:
                 raise HTTPException(404, "Sync space not found.")
+        sweep(now)
         state, conflict = result
         if conflict:
             response.status_code = 409
