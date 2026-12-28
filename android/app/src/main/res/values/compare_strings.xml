@@ -52,4 +52,8 @@
     <string name="compare_size_hint">If the pack doesn\'t show the size, leave it empty.</string>
     <string name="compare_no_number">Type at least one number from the label.</string>
     <string name="compare_not_checked">Look at each number marked “We are not sure”, and press “Yes, it’s right” or correct it.</string>
+    <string name="compare_photo_no_sugar">We read some numbers, but no sugar or pack size. Check each one on the pack.</string>
+    <string name="compare_photo_numbers">Numbers read from the photo</string>
+    <string name="compare_photo_number">%1$s: %2$s %3$s, %4$s</string>
+    <string name="compare_basis_unread">we could not read for what amount</string>
 </resources>

@@ -45,13 +45,16 @@ import io.github.coder7657.epihealth.core.CompareIssue
 import io.github.coder7657.epihealth.core.CompareProblem
 import io.github.coder7657.epihealth.core.CompareResult
 import io.github.coder7657.epihealth.core.Comparison
+import io.github.coder7657.epihealth.core.LabelField
 import io.github.coder7657.epihealth.core.LabelUnit
+import io.github.coder7657.epihealth.core.LabelValue
 import io.github.coder7657.epihealth.core.Measure
 import io.github.coder7657.epihealth.core.Nutrient
 import io.github.coder7657.epihealth.core.NutrientComparison
 import io.github.coder7657.epihealth.core.Per
 import io.github.coder7657.epihealth.core.PortionAmount
 import io.github.coder7657.epihealth.core.ProductSide
+import io.github.coder7657.epihealth.core.fill
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -119,6 +122,14 @@ private fun ProductBoxes(
         BigButton(R.string.compare_empty, look, COMPARE_PAINT, comparing::empty, isSecond = true)
     }
     PhotoPart(comparing.photo, COMPARE_PAINT, look, actions.takePhoto, actions.choosePhoto)
+    val read = ((comparing.photo as? PhotoStep.Done)?.result as? PhotoResult.Found)?.read
+    // The boxes hold one column. What else the photo showed is named here, so nothing read is lost.
+    PhotoNumbers(
+        read?.values.orEmpty().filter {
+            (if (it.perPack) Per.PACK else it.per) != draft.per || draft.entries[it.nutrient].isNullOrBlank()
+        },
+        look,
+    )
     Text(stringResource(R.string.compare_basis), style = look.lead)
     CompareChoices(
         listOf(
@@ -174,6 +185,56 @@ private fun ProductBoxes(
             comparing.confirm()
         },
     )
+}
+
+/** On the label page: the numbers of a photo that has no sugar, and the way to compare them. */
+@Composable
+internal fun PhotoNumbersWithoutSugar(
+    shown: Shown,
+    look: Look,
+) {
+    val read = shown.tools.drink.read
+    if (read.values.isEmpty() || LabelField.SUGAR in read.fill().found) return
+    PhotoNumbers(read.values, look)
+    BigButton(
+        R.string.compare_another,
+        look,
+        shown.paint,
+        {
+            shown.tools.comparing.start(draftOfPhoto(read))
+            shown.tools.open(Page.COMPARE)
+        },
+        isSecond = true,
+    )
+}
+
+@Composable
+private fun PhotoNumbers(
+    values: List<LabelValue>,
+    look: Look,
+) {
+    if (values.isEmpty()) return
+    Text(stringResource(R.string.compare_photo_numbers), style = look.row)
+    for (value in values) {
+        val basis =
+            when (if (value.perPack) Per.PACK else value.per) {
+                Per.HUNDRED_G -> R.string.per_100_g
+                Per.HUNDRED_ML -> R.string.per_100_ml
+                Per.SERVING -> R.string.per_serving
+                Per.PACK -> R.string.per_pack
+                null -> R.string.compare_basis_unread
+            }
+        Text(
+            stringResource(
+                R.string.compare_photo_number,
+                stringResource(value.nutrient.title()),
+                BigDecimal.valueOf(value.value).stripTrailingZeros().toPlainString(),
+                stringResource(value.unit.title()),
+                stringResource(basis),
+            ),
+            style = look.value,
+        )
+    }
 }
 
 @Composable

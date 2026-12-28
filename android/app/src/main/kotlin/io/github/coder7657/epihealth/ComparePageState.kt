@@ -24,6 +24,7 @@ import io.github.coder7657.epihealth.core.ReadLabel
 import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.calculatePortions
 import io.github.coder7657.epihealth.core.compareProducts
+import io.github.coder7657.epihealth.core.fill
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -361,8 +362,9 @@ internal fun draftOfLabel(drink: DrinkLabel): ProductDraft {
             Per.PACK -> label.pack to label.packIn
             else -> "" to null
         }
-    val found = (drink.photo as? PhotoStep.Done)?.result as? PhotoResult.Found
-    val read = found?.read?.takeIf { LabelField.SUGAR in drink.fromPhoto }?.let { draftOfPhoto(it, label.per) }
+    // A photo's numbers go with its own sugar, or with the sugar that was typed because the photo showed none.
+    val isSame = LabelField.SUGAR in drink.fromPhoto || LabelField.SUGAR !in drink.read.fill().found
+    val read = drink.read.takeIf { isSame }?.let { draftOfPhoto(it, label.per) }
     val others = read?.entries.orEmpty() - sugar
     return ProductDraft(
         label.per,

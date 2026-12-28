@@ -71,13 +71,15 @@ class PhotoReader(
             val read = LabelReader.read(texts.read(straight))
             val filled = read.fill()
             currentCoroutineContext().ensureActive()
-            if (filled.found.size > best.found.size) {
+            // The numbers are kept also when none of them is sugar or size.
+            val isMore = filled.found.size == best.found.size && read.values.size > numbers.values.size
+            if (filled.found.size > best.found.size || isMore) {
                 best = filled
                 numbers = read
             }
             if (best.found.size >= ENOUGH) break
         }
-        return if (best.found.isEmpty()) {
+        return if (best.found.isEmpty() && numbers.values.isEmpty()) {
             PhotoResult.Failed(
                 PhotoFailure.NOTHING_FOUND,
             )
