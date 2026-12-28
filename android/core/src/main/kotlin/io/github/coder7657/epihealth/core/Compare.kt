@@ -94,15 +94,19 @@ fun calculatePortions(label: ConfirmedLabel): CompareResult<List<NutrientPortion
     )
 }
 
-/** Compares the same nutrient on matching bases. Salt contributes only through its sodium equivalent. */
-fun compareProducts(a: ConfirmedLabel, b: ConfirmedLabel): CompareResult<List<NutrientComparison>> {
+/** Compares matching bases. Include salt as a separate row when the caller needs every nutrient. */
+fun compareProducts(
+    a: ConfirmedLabel,
+    b: ConfirmedLabel,
+    includeSalt: Boolean = false,
+): CompareResult<List<NutrientComparison>> {
     validate(a)?.let { return CompareResult.Invalid(it.copy(side = ProductSide.A)) }
     validate(b)?.let { return CompareResult.Invalid(it.copy(side = ProductSide.B)) }
     val left = portionsOf(a)
     val right = portionsOf(b)
     val sameServing = a.serving != null && a.serving == b.serving
     return CompareResult.Valid(
-        comparisonOrder.map { nutrient ->
+        (if (includeSalt) portionOrder else comparisonOrder).map { nutrient ->
             val first = left[nutrient]
             val second = right[nutrient]
             val unit = when (nutrient) {
