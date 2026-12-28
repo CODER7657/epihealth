@@ -169,6 +169,7 @@ fun LabelPage(
                 Per.HUNDRED_ML to R.string.per_100_ml,
                 Per.HUNDRED_G to R.string.per_100_g,
                 Per.SERVING to R.string.per_serving,
+                Per.PACK to R.string.per_pack,
             )
         Pick(pers, label.per, paint, look) { drink.change(label.copy(per = it)) }
     }

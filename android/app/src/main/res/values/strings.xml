@@ -267,6 +267,7 @@
     <string name="per_100_ml">100 ml</string>
     <string name="per_100_g">100 g</string>
     <string name="per_serving">One serving</string>
+    <string name="per_pack">The whole pack</string>
     <string name="label_serving">Size of one serving</string>
     <string name="label_serving_note">Leave it empty if the label has none</string>
     <string name="label_pack">Size of the whole pack</string>
@@ -276,7 +277,7 @@
     <string name="ask_about">%1$s: %2$s</string>
     <string name="ask_kind">is it added or total sugar?</string>
     <string name="ask_sugar">how many grams does the label say?</string>
-    <string name="ask_per">100 ml, 100 g or one serving?</string>
+    <string name="ask_per">100 ml, 100 g, one serving or the whole pack?</string>
     <string name="ask_serving">it is needed to work out the whole pack.</string>
     <string name="ask_pack">it is needed to work out the sugar.</string>
     <string name="ask_number">please type only a number, for example 10.6</string>

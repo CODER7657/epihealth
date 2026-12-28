@@ -15,6 +15,7 @@ enum class Per(
     HUNDRED_ML(Measure.ML),
     HUNDRED_G(Measure.G),
     SERVING(null),
+    PACK(null),
 }
 
 /** What the person typed and chose, exactly as it is. Nothing is filled in for them. */
@@ -102,13 +103,13 @@ private fun Label.sum(): LabelAnswer.Sugar {
     if (serving != null && pack != null && serving.measure == pack.measure && serving.value > pack.value) {
         ask(LabelField.SERVING, LabelProblem.LARGER_THAN_PACK)
     }
-    val base = per.hundredOf?.let { Amount(100.0, it) } ?: serving
+    val base = per.hundredOf?.let { Amount(100.0, it) } ?: if (per == Per.PACK) pack else serving
     // Nothing holds more grams of sugar than its own size, also not in millilitres.
     if (sugar > (base?.value ?: LARGEST)) ask(LabelField.SUGAR, LabelProblem.MORE_THAN_FITS)
     val grams =
         when {
             // The label says it already.
-            per == Per.SERVING && pack == null -> sugar
+            per == Per.PACK || (per == Per.SERVING && pack == null) -> sugar
 
             pack == null -> ask(LabelField.PACK, LabelProblem.MISSING)
 
@@ -118,7 +119,7 @@ private fun Label.sum(): LabelAnswer.Sugar {
 
             else -> sugar * pack.value / base.value
         }
-    return LabelAnswer.Sugar(grams, kind, isWholePack = pack != null)
+    return LabelAnswer.Sugar(grams, kind, isWholePack = per == Per.PACK || pack != null)
 }
 
 private fun amount(

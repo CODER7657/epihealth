@@ -13,17 +13,20 @@ import io.github.coder7657.epihealth.core.Nutrient.TOTAL_SUGAR
 import io.github.coder7657.epihealth.core.Per.HUNDRED_G
 import io.github.coder7657.epihealth.core.Per.HUNDRED_ML
 import io.github.coder7657.epihealth.core.Per.SERVING
-import java.math.BigDecimal
-import java.math.MathContext
-import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
+import java.math.MathContext
+import kotlin.random.Random
 
 class CompareTest {
-    private fun size(value: Double, measure: Measure = Measure.G): ConfirmedSize = ConfirmedSize(value, measure)
+    private fun size(
+        value: Double,
+        measure: Measure = Measure.G,
+    ): ConfirmedSize = ConfirmedSize(value, measure)
 
     private fun label(
         value: String,
@@ -36,14 +39,36 @@ class CompareTest {
 
     private fun <T> CompareResult<T>.valid(): T = (this as CompareResult.Valid<T>).value
 
-    private fun portion(label: ConfirmedLabel, nutrient: Nutrient = PROTEIN): NutrientPortions =
-        calculatePortions(label).valid().single { it.nutrient == nutrient }
+    private fun portion(
+        label: ConfirmedLabel,
+        nutrient: Nutrient = PROTEIN,
+    ): NutrientPortions = calculatePortions(label).valid().single { it.nutrient == nutrient }
 
-    private fun compare(a: ConfirmedLabel, b: ConfirmedLabel, nutrient: Nutrient = PROTEIN): NutrientComparison =
-        compareProducts(a, b).valid().single { it.nutrient == nutrient }
+    private fun compare(
+        a: ConfirmedLabel,
+        b: ConfirmedLabel,
+        nutrient: Nutrient = PROTEIN,
+    ): NutrientComparison = compareProducts(a, b).valid().single { it.nutrient == nutrient }
 
-    private fun assertValue(expected: String, actual: BigDecimal?) {
+    private fun assertValue(
+        expected: String,
+        actual: BigDecimal?,
+    ) {
         assertEquals("Expected $expected, got $actual", 0, BigDecimal(expected).compareTo(checkNotNull(actual)))
+    }
+
+    @Test
+    fun `an amount for the whole pack is never taken for 100 g`() {
+        val known = portion(label("30", Per.PACK, serving = size(50.0), pack = size(200.0)))
+        assertValue("15", known.per100?.value)
+        assertValue("7.5", known.perServing?.value)
+        assertValue("30", known.perPack?.value)
+        assertTrue(checkNotNull(known.per100).calculated)
+        assertFalse(checkNotNull(known.perPack).calculated)
+        val unknown = portion(label("30", Per.PACK))
+        assertNull(unknown.per100)
+        assertValue("30", unknown.perPack?.value)
+        assertEquals(CANNOT_COMPARE, compare(label("30", Per.PACK), label("20")).per100.outcome)
     }
 
     @Test
@@ -122,8 +147,15 @@ class CompareTest {
         val rows = compareProducts(added, total).valid()
         assertEquals(
             listOf(
-                ADDED_SUGAR, TOTAL_SUGAR, Nutrient.SATURATED_FAT, Nutrient.TRANS_FAT, Nutrient.TOTAL_FAT,
-                SODIUM, Nutrient.ENERGY, PROTEIN, Nutrient.CARBOHYDRATE,
+                ADDED_SUGAR,
+                TOTAL_SUGAR,
+                Nutrient.SATURATED_FAT,
+                Nutrient.TRANS_FAT,
+                Nutrient.TOTAL_FAT,
+                SODIUM,
+                Nutrient.ENERGY,
+                PROTEIN,
+                Nutrient.CARBOHYDRATE,
             ),
             rows.map { it.nutrient },
         )
@@ -151,9 +183,10 @@ class CompareTest {
         assertEquals(CANNOT_COMPARE, unknown.outcome)
         assertTrue(unknown.hasA)
         assertNull(unknown.a)
-        val mixedRows = label("2", SERVING, size(25.0, Measure.ML)).let {
-            it.copy(amounts = it.amounts + (TOTAL_SUGAR to ConfirmedAmount("5", LabelUnit.G, HUNDRED_G)))
-        }
+        val mixedRows =
+            label("2", SERVING, size(25.0, Measure.ML)).let {
+                it.copy(amounts = it.amounts + (TOTAL_SUGAR to ConfirmedAmount("5", LabelUnit.G, HUNDRED_G)))
+            }
         assertEquals(Measure.ML, portion(mixedRows).per100?.measure)
         assertEquals(Measure.G, portion(mixedRows, TOTAL_SUGAR).per100?.measure)
         assertNull(portion(mixedRows, TOTAL_SUGAR).perServing)
@@ -254,26 +287,29 @@ class CompareTest {
             val upperA = (valueA + valueA.ulp().multiply(BigDecimal("0.5"))) * sizeB.toBigDecimal()
             val lowerB = (valueB - valueB.ulp().multiply(BigDecimal("0.5"))) * sizeA.toBigDecimal()
             val upperB = (valueB + valueB.ulp().multiply(BigDecimal("0.5"))) * sizeA.toBigDecimal()
-            val expected = when {
-                lowerA < upperB && lowerB < upperA -> SAME
-                left < right -> LOWER
-                else -> HIGHER
-            }
+            val expected =
+                when {
+                    lowerA < upperB && lowerB < upperA -> SAME
+                    left < right -> LOWER
+                    else -> HIGHER
+                }
 
             val ab = compare(a, b).per100
             val ba = compare(b, a).per100
             assertEquals(expected, ab.outcome)
-            val mirror = when (expected) {
-                LOWER -> HIGHER
-                HIGHER -> LOWER
-                else -> expected
-            }
+            val mirror =
+                when (expected) {
+                    LOWER -> HIGHER
+                    HIGHER -> LOWER
+                    else -> expected
+                }
             assertEquals(mirror, ba.outcome)
             assertEquals(ab.a, ba.b)
             assertEquals(ab.b, ba.a)
             assertEquals(ab.difference?.negate(), ba.difference)
-            val expectedDifference = ((left - right) * BigDecimal("100"))
-                .divide((sizeA * sizeB).toBigDecimal(), MathContext.DECIMAL128)
+            val expectedDifference =
+                ((left - right) * BigDecimal("100"))
+                    .divide((sizeA * sizeB).toBigDecimal(), MathContext.DECIMAL128)
             val difference = checkNotNull(ab.difference)
             assertEquals(0, expectedDifference.compareTo(difference.round(MathContext.DECIMAL128)))
         }

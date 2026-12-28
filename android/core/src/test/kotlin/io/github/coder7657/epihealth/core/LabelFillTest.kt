@@ -59,12 +59,15 @@ class LabelFillTest {
     }
 
     @Test
-    fun `a column for the whole pack is one serving of that size`() {
+    fun `a column for the whole pack is not one serving`() {
         val whole = listOf(sugar(35.0, Per.SERVING, perPack = true, confidence = Confidence.CHECK))
         val read = ReadLabel(whole, serving = size(100.0), pack = size(330.0))
         assertEquals(35.0, read.grams(), 1e-9)
         assertTrue(LabelField.SUGAR in read.fill().unsure)
-        assertTrue("without its size it would look like one serving", ReadLabel(whole).fill().found.isEmpty())
+        assertEquals(Per.PACK, read.fill().label.per)
+        assertEquals("the serving stays what it was", "100", read.fill().label.serving)
+        val sum = ReadLabel(whole).fill().label.answer() as LabelAnswer.Sugar
+        assertTrue("its size isn't needed", sum.isWholePack && sum.grams == 35.0)
     }
 
     @Test

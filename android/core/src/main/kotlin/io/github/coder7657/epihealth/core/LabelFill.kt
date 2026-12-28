@@ -19,10 +19,8 @@ fun ReadLabel.fill(): FilledLabel {
     val sugar =
         values
             .filter { it.nutrient == Nutrient.TOTAL_SUGAR || it.nutrient == Nutrient.ADDED_SUGAR }
-            .filter { it.unit != LabelUnit.KCAL && (!it.perPack || pack != null) }
+            .filter { it.unit != LabelUnit.KCAL }
             .minWithOrNull(compareBy({ it.nutrient != Nutrient.TOTAL_SUGAR }, ::steps, { it.position }))
-    // A pack is one serving of its own size.
-    val serving = if (sugar?.perPack == true) pack else serving
     val found =
         buildMap {
             sugar?.let {
@@ -43,7 +41,7 @@ fun ReadLabel.fill(): FilledLabel {
                     else -> null
                 },
             sugar = sugar?.run { if (unit == LabelUnit.MG) value / 1000 else value }.typed(),
-            per = sugar?.per,
+            per = if (sugar?.perPack == true) Per.PACK else sugar?.per,
             serving = serving?.value.typed(),
             servingIn = serving?.measure,
             pack = pack?.value.typed(),
