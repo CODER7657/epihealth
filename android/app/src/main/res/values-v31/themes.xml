@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android's own first screen has only the colour, because the opening follows at once. -->
+    <style name="Theme.EpiHealth" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/not_known_yet</item>
+        <item name="android:windowSplashScreenBackground">@color/not_known_yet</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

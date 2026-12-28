@@ -43,6 +43,8 @@ class DayPictures(
     var version by mutableIntStateOf(0)
         private set
 
+    /** The world and the fog that hides it. */
+    val isReady get() = worlds.isNotEmpty() && fog != null
     val person get() = others[PERSON]
     val kite get() = others[KITE]
     val fog get() = others[FOG]
@@ -160,7 +162,7 @@ class DayPictures(
         private const val FOG = "fog"
         private const val CUBE = "cube"
         const val CUBES = 7
-        private val OTHERS = listOf(PERSON, KITE, FOG)
+        private val OTHERS = listOf(FOG, PERSON, KITE)
 
         fun nameOf(index: Int) = "w" + index.toString().padStart(2, '0')
 

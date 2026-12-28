@@ -95,7 +95,7 @@ class RingPainter(
         val colour = if (isPaperText) PAPER_COLOUR else INK_COLOUR
         val seen = MAX / Ring.HOUR
         val first = maxOf(0, ceil((hour - seen) * 4).toInt())
-        val last = minOf(runs.last().to * 4 - 1, floor((hour + seen) * 4).toInt())
+        val last = minOf((runs.lastOrNull()?.to ?: (2 * HOURS_A_DAY)) * 4 - 1, floor((hour + seen) * 4).toInt())
         for (quarter in first..last) {
             val angle = (quarter / 4.0 - hour) * Ring.HOUR
             drawMark(canvas, quarter, angle, colour, isPast = quarter / 4.0 < now - 0.01)

@@ -1,6 +1,7 @@
 package io.github.coder7657.epihealth
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
@@ -30,6 +31,13 @@ class TodayModel(
             // A screen reader says the same words already.
             reader = ReadAloud(voice::stop) { if (!screenReader.isTouchExplorationEnabled) voice.say(it) },
         )
+
+    /** A fresh start, and not a return or a turn of the phone. */
+    fun open() {
+        if (choices.showPicture && ValueAnimator.areAnimatorsEnabled() && !screenReader.isSpeaking()) {
+            tools.opening.prepare()
+        }
+    }
 
     /** A switch that is on but silent would be a false promise. */
     private fun switchOff() {

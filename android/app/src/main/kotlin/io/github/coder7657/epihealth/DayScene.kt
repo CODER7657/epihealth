@@ -2,10 +2,11 @@ package io.github.coder7657.epihealth
 
 import android.graphics.Canvas
 import android.graphics.Path
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateValueAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -60,6 +62,7 @@ import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.Overlay
 import io.github.coder7657.epihealth.core.Pictures
 import io.github.coder7657.epihealth.core.Ring
+import io.github.coder7657.epihealth.core.Run
 import io.github.coder7657.epihealth.core.runs
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -70,10 +73,17 @@ private const val ENOUGH_WIPED = 260f
 private const val FOG_AGAIN_MS = 1_600L
 private const val SMOKE_SECONDS = 20f
 
+/** From the glass of the opening to the first answer. */
+const val FOG_LIFTS_MS = 300
+private const val COMES_FROM = 60f
+
+/** The time is known, also while the first answer is on its way. */
+fun DayView.hasHours() = hour != null && (canTurn || headline == Headline.Checking)
+
 fun DayView.scene(): Scene {
     val isNight = hour?.let { it >= 20.5 || it < 5 } == true
     return Scene(
-        runs = bands.runs().takeIf { canTurn },
+        runs = if (canTurn) bands.runs() else emptyList<Run>().takeIf { hasHours() },
         overlay = overlay,
         spot =
             when {
@@ -116,6 +126,7 @@ fun DayScene(
     clicks: DialClicks,
     /** Null when there is nothing to try again. */
     onWiped: (() -> Unit)?,
+    opening: Opening,
     modifier: Modifier = Modifier,
 ) {
     val painter = rememberPainter(scene.isHeatDay, scene.isHeatTomorrow)
@@ -128,8 +139,7 @@ fun DayScene(
 
     val view = LocalView.current
     DisposableEffect(dial, clicks, view) {
-        // Android leaves the tap out when the person switched off touch feedback.
-        dial.onHour = { clicks.click { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
+        dial.onHour = { clicks.click(view) }
         onDispose { dial.onHour = {} }
     }
     LaunchedEffect(shown) {
@@ -154,15 +164,34 @@ fun DayScene(
         wipes = 0
     }
 
-    val turning = if (scene.runs == null) Modifier else Modifier.turning(dial, time)
+    val lifting by animateFloatAsState(if (scene.overlay == Overlay.FOG) 1f else 0f, tween(FOG_LIFTS_MS))
+    val turning = if (scene.runs.isNullOrEmpty()) Modifier else Modifier.turning(dial, time)
     val wiping =
         if (scene.runs == null && scene.overlay == Overlay.FOG && onWiped != null) {
             Modifier.wiping(wiped, onWiped) { wipes++ }
         } else {
             Modifier
         }
-    WorldCanvas(modifier.testTag("dial").then(turning).then(wiping), pace::giveUp) {
+    WorldCanvas(
+        modifier
+            .testTag("dial")
+            .comingIn(opening)
+            .then(turning)
+            .then(wiping),
+        pace::giveUp,
+    ) {
         moment.hour = dial.hour
+        moment.turn = opening.turn(dial.now)
+        moment.rise = opening.rise
+        moment.kite = opening.kite
+        moment.fog =
+            if (scene.overlay == Overlay.FOG) {
+                1f
+            } else if (opening.isShown) {
+                lifting
+            } else {
+                0f
+            }
         moment.now = dial.now
         moment.x = feet.x
         moment.y = feet.y
@@ -172,6 +201,12 @@ fun DayScene(
         painter.draw(it, scene, moment, shown, wiped.takeIf { wipes > 0 })
     }
 }
+
+private fun Modifier.comingIn(opening: Opening) =
+    graphicsLayer {
+        alpha = opening.dome
+        translationY = (1 - opening.dome) * COMES_FROM
+    }
 
 /** A canvas with the units of the pictures. */
 @Composable

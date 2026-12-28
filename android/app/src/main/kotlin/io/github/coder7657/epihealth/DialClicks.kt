@@ -1,6 +1,8 @@
 package io.github.coder7657.epihealth
 
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import android.view.View
 
 /** A fast turn passes more hours than this allows. More clicks would run together into a rattle. */
 private const val APART_MS = 90L
@@ -12,6 +14,9 @@ class DialClicks(
     private val sound: () -> Unit = {},
 ) {
     private var last: Long? = null
+
+    /** Android leaves the tap out when the person switched off touch feedback. */
+    fun click(view: View) = click { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
 
     /** The [tap] needs the view that is on the screen. */
     fun click(tap: () -> Unit) {

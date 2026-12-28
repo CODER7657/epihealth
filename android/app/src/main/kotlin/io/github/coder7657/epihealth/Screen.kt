@@ -18,9 +18,14 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
@@ -34,6 +39,7 @@ import io.github.coder7657.epihealth.core.dayAt
 import io.github.coder7657.epihealth.core.nightness
 import io.github.coder7657.epihealth.core.readings
 import io.github.coder7657.epihealth.core.timeOf
+import kotlinx.coroutines.delay
 
 /** The hour of the picture before the first answer, and when the time is not known. */
 private const val NOON = 12.0
@@ -58,6 +64,7 @@ class DayTools(
     val reader: ReadAloud = ReadAloud(),
     val clicks: DialClicks = DialClicks(),
     val drink: DrinkLabel = DrinkLabel(),
+    val opening: Opening = Opening(),
 ) {
     private var pages by mutableStateOf(listOf(Page.MAIN))
     val page get() = pages.last()
@@ -129,12 +136,13 @@ fun EpiHealthScreen(
         val hazards = remember(report, now) { report.hazards(now) }
         LaunchedEffect(words, hazards, tools.reader.openings) { tools.reader.hear(now, words, hazards) }
     }
+    Play(tools, now)
     BackHandler(tools.page != Page.MAIN) {
         tools.back()
     }
     BoxWithConstraints(
         // The benchmarks find things by their tags.
-        Modifier.semantics { testTagsAsResourceId = true },
+        Modifier.semantics { testTagsAsResourceId = true }.skipping(tools.opening),
     ) {
         val look = rememberLook(maxWidth, maxHeight)
         Background(shown.paint, look.isWide) {
@@ -226,12 +234,47 @@ private fun ScreenState.wordsOfDay(now: DayView): List<DayWords> {
 }
 
 @Composable
+private fun Play(
+    tools: DayTools,
+    now: DayView,
+) {
+    val opening = tools.opening
+    val view = LocalView.current
+    // Before the first answer the ring may already show the hour, because the server's time comes first.
+    val hour by rememberUpdatedState(now.hour.takeIf { now.hasHours() })
+    LaunchedEffect(opening) {
+        opening.play({ tools.pictures?.isReady != false }, { hour }) { tools.clicks.click(view) }
+    }
+    val isOver = !opening.isRunning && now.headline != Headline.Checking
+    LaunchedEffect(isOver) {
+        if (!isOver || !opening.isShown) return@LaunchedEffect
+        delay(FOG_LIFTS_MS.toLong())
+        opening.close()
+    }
+}
+
+/** Any touch or key ends the opening, and still does what it is meant to do. */
+private fun Modifier.skipping(opening: Opening) =
+    pointerInput(opening) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent(PointerEventPass.Initial)
+                opening.skip()
+            }
+        }
+    }.onPreviewKeyEvent {
+        opening.skip()
+        false
+    }
+
+@Composable
 private fun Dial(
     shown: Shown,
     modifier: Modifier,
 ) {
-    // While the first answer is on its way there is nothing to show.
-    if (shown.day.headline == Headline.Checking || !shown.tools.choices.showPicture) return Spacer(modifier)
+    // While the first answer is on its way there is nothing to show, except the glass of the opening.
+    val isChecking = shown.day.headline == Headline.Checking
+    if ((isChecking && !shown.tools.opening.isShown) || !shown.tools.choices.showPicture) return Spacer(modifier)
     DayScene(
         shown.day.scene(),
         shown.words.time,
@@ -239,7 +282,8 @@ private fun Dial(
         shown.tools.pictures,
         shown.tools.pace,
         shown.tools.clicks,
-        shown.actions.tryAgain.takeIf { shown.day.canWipe(shown.state.report) },
+        shown.actions.tryAgain.takeIf { !isChecking && shown.day.canWipe(shown.state.report) },
+        shown.tools.opening,
         modifier,
     )
 }

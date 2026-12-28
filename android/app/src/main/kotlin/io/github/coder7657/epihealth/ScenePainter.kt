@@ -43,7 +43,7 @@ enum class Spot(
 /** What the drawing shows. Made from the same result as the words. */
 @Immutable
 data class Scene(
-    /** Null when turning would tell nothing. The ring is empty then. */
+    /** Null when turning would tell nothing. The ring is empty then. Without any run it has only its hours. */
     val runs: List<Run>?,
     val overlay: Overlay,
     val spot: Spot,
@@ -60,6 +60,14 @@ class Moment {
     var y = 0f
     var height = 0f
     var smoke = 0f
+
+    /** From 0 to 1. */
+    var fog = 0f
+
+    /** Of the opening: how many hours the ring is away, how far the kite has risen, and how clearly it is seen. */
+    var turn = 0.0
+    var rise = 1f
+    var kite = 0f
 
     /** Cubes of sugar, and how far they have fallen: from 0 to 1. */
     var cubes = 0.0
@@ -166,17 +174,30 @@ class ScenePainter(
             scale(552f, 236f)
             drawCircle(0f, 0f, 1f, floor)
         }
-        val hasWorld = pictures != null && drawWorld(canvas, pictures, hour)
+        // A clear world would look calm, so what must be fogged waits for its fog.
+        val isReady = pictures != null && (moment.fog == 0f || pictures.fog != null)
+        val hasWorld = isReady && drawWorld(canvas, pictures, hour)
         if (!hasWorld) ring.drawPlain(canvas)
-        val isClear = scene.overlay == Overlay.NONE
-        if (hasWorld && isClear) pictures.kite?.let { drawKite(canvas, it, hour) }
+        val kite = if (scene.overlay == Overlay.NONE) 1 - nightness(hour).toFloat() else 0f
+        if (hasWorld && moment.fog == 0f) drawKite(canvas, pictures, moment, hour, maxOf(kite, moment.kite), STRING)
         // Without a picture the ring is always light.
-        scene.runs?.let { ring.draw(canvas, it, moment.hour, moment.now, hasWorld && nightness(hour) > DARK_RING) }
+        scene.runs?.let {
+            ring.draw(
+                canvas,
+                it,
+                moment.hour + moment.turn,
+                moment.now,
+                hasWorld && nightness(hour) > DARK_RING,
+            )
+        }
         if (!hasWorld) return
         if (scene.overlay != Overlay.FOG) pictures.person?.let { drawPerson(canvas, it, moment, hour) }
         if (moment.cubes > 0) drawCubes(canvas, pictures, moment)
         if (scene.overlay == Overlay.SMOKE) drawSmoke(canvas, moment.smoke)
-        if (scene.overlay == Overlay.FOG) pictures.fog?.let { drawFog(canvas, it, wiped) }
+        if (moment.fog == 0f) return
+        pictures.fog?.let { drawFog(canvas, it, wiped, moment.fog) }
+        // The kite of the opening flies in front of the fog, which hides everything that isn't known yet.
+        drawKite(canvas, pictures, moment, hour, maxOf(kite * (1 - moment.fog), moment.kite), DARK_STRING)
     }
 
     private fun drawWorld(
@@ -201,17 +222,21 @@ class ScenePainter(
 
     private fun drawKite(
         canvas: Canvas,
-        kite: Bitmap,
+        pictures: DayPictures,
+        moment: Moment,
         hour: Double,
+        strength: Float,
+        colour: Int,
     ) {
-        val strength = 1 - nightness(hour).toFloat()
-        if (strength < 0.02f) return
-        val x = 345.5f + sin(hour * 2.6).toFloat() * 9
-        val y = 690.2f + sin(hour * 3.7).toFloat() * 8
+        val kite = pictures.kite ?: return
+        if (strength < 0.02f || moment.rise == 0f) return
+        val left = 1 - moment.rise
+        val x = 345.5f + sin(hour * 2.6).toFloat() * 9 - left * 15
+        val y = 690.2f + sin(hour * 3.7).toFloat() * 8 + left * KITE_RISES
         path.rewind()
         path.moveTo(x, y)
-        path.quadTo(x + 46, y + 130, 330f, 872f)
-        string.color = STRING
+        path.quadTo(x + 46 * moment.rise, y + 130 * moment.rise, 330f, 872f)
+        string.color = colour
         string.alpha = (strength * 204).toInt()
         canvas.drawPath(path, string)
         place.set(x - 34.5f, y - 38.2f, x + 34.5f, y + 52.8f)
@@ -297,13 +322,17 @@ class ScenePainter(
         canvas: Canvas,
         fog: Bitmap,
         wiped: Path?,
+        strength: Float,
     ) {
+        picture.alpha = (strength * 255).toInt()
         if (wiped == null || wiped.isEmpty) {
             canvas.drawBitmap(fog, null, fogged, picture)
+            picture.alpha = 255
             return
         }
         val saved = canvas.saveLayer(fogged, null)
         canvas.drawBitmap(fog, null, fogged, picture)
+        picture.alpha = 255
         canvas.drawPath(wiped, wipe)
         canvas.restoreToCount(saved)
     }
@@ -318,6 +347,9 @@ class ScenePainter(
         const val PART = 0.7f
         const val LEFT_OF_WORLD = 117f
         const val TOP_OF_WORLD = 372f
+
+        /** From the roof, where its string is held. */
+        private const val KITE_RISES = 150f
         private const val FALL_HEIGHT = 560f
         private const val CUBES_FALL = 8.4f
         private const val CUBE_FALLS = 1.4f
@@ -340,5 +372,8 @@ class ScenePainter(
         private const val SHADOW = 0.07f
         private const val PUFFS = 7
         private const val STRING = 0xFFF3EFE4.toInt()
+
+        /** In front of the pale fog. */
+        private const val DARK_STRING = 0xFF1F1615.toInt()
     }
 }

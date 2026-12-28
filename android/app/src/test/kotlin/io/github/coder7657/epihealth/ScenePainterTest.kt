@@ -52,11 +52,12 @@ class ScenePainterTest {
     private fun pictures(read: (String) -> Bitmap?) =
         DayPictures(CoroutineScope(Dispatchers.Unconfined), false, Dispatchers.Unconfined) { name, _ -> read(name) }
 
-    private val real =
-        DayPictures.reader(ApplicationProvider.getApplicationContext<Application>().assets).let { read ->
-            // A hardware picture can't be drawn on a picture in memory.
-            pictures { read(it, true)?.copy(Bitmap.Config.ARGB_8888, false) }
-        }
+    private val reader = DayPictures.reader(ApplicationProvider.getApplicationContext<Application>().assets)
+
+    /** A hardware picture can't be drawn on a picture in memory. */
+    private fun real(name: String) = reader(name, true)?.copy(Bitmap.Config.ARGB_8888, false)
+
+    private val real = pictures(::real)
 
     private fun draw(
         hour: Double,
@@ -64,6 +65,7 @@ class ScenePainterTest {
         pictures: DayPictures? = null,
         bands: List<Band>? = hot,
         wiped: Path? = null,
+        change: Moment.() -> Unit = {},
     ) {
         target.eraseColor(Color.TRANSPARENT)
         val moment =
@@ -73,6 +75,8 @@ class ScenePainterTest {
                 x = Spot.OUTSIDE.x
                 y = Spot.OUTSIDE.y
                 height = Spot.OUTSIDE.height
+                fog = if (overlay == Overlay.FOG) 1f else 0f
+                change()
             }
         val scene = Scene(bands?.runs(), overlay, Spot.OUTSIDE, isHeatDay = true)
         painter.draw(Canvas(target), scene, moment, pictures, wiped)
@@ -164,6 +168,56 @@ class ScenePainterTest {
         real.sleep()
         draw(12.0, Overlay.SMOKE, real)
         assertEquals("without pictures there is a plain ring", 0xFFE6D7B8.toInt(), plainRing())
+    }
+
+    @Test
+    fun `a world that must be fogged is never shown without its fog`() {
+        val noFog = pictures { if ("fog" in it) null else real(it) }
+        noFog.aim(21.0)
+        draw(12.0, Overlay.FOG, noFog, bands = null)
+        assertEquals("a plain ring instead", 0xFFE6D7B8.toInt(), plainRing())
+        draw(12.0, Overlay.NONE, noFog)
+        assertNotEquals("the pictures are there", 0xFFE6D7B8.toInt(), plainRing())
+    }
+
+    @Test
+    fun `the kite of the opening rises in front of the fog, and the fog lifts`() {
+        real.aim(21.0)
+
+        fun reds(
+            overlay: Overlay = Overlay.FOG,
+            change: Moment.() -> Unit,
+        ): List<Int> {
+            draw(12.0, overlay, real, bands = null, change = change)
+
+            fun isKite(pixel: Int) = Color.red(pixel) > 90 && Color.green(pixel) < 30
+            val rows = (800 until 1000).filter { y -> (200 until 500).any { isKite(target.getPixel(it, y)) } }
+            return listOf(rows.size, rows.firstOrNull() ?: 0)
+        }
+        val none = reds {}[0]
+        val low =
+            reds {
+                kite = 1f
+                rise = 0.3f
+            }
+        val high = reds { kite = 1f }
+        assertTrue("$none $low $high", low[0] > none + 10 && high[0] > none + 10 && high[1] < low[1] - 30)
+        val lifting = reds(Overlay.NONE) { fog = 0.1f }
+        assertTrue("a day with a kite keeps it while the fog lifts: $none $lifting", lifting[0] > none + 10)
+        draw(12.0, Overlay.FOG, real, bands = null)
+        val fogged = pixel(390.0, 900.0)
+        draw(12.0, Overlay.NONE, real) { fog = 0.5f }
+        val half = pixel(390.0, 900.0)
+        draw(12.0, Overlay.NONE, real)
+        assertEquals(3, setOf(fogged, half, pixel(390.0, 900.0)).size)
+    }
+
+    @Test
+    fun `before the first answer the ring has hours but no colours`() {
+        draw(14.0, bands = emptyList())
+        assertEquals(0xFFE6D7B8.toInt(), bandColourAt(0.5))
+        val dark = (-20..20).minOf { Color.red(pixel(Ring.x(0.0, 0.79) + it, Ring.y(0.0, 0.79) + 4)) }
+        assertTrue("$dark", dark < 60)
     }
 
     @Test

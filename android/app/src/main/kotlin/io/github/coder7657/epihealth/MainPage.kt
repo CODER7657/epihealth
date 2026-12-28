@@ -208,6 +208,17 @@ private fun UnderDial(
 ) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (look.isLow) 12.dp else 16.dp)) {
     if (shown.day.canTurn || shown.day.mood != Mood.UNKNOWN) NowLine(shown, look)
     Buttons(shown, look)
+    if (shown.day.headline == Headline.Checking && shown.tools.opening.isShown) RoomForAnswer(shown, look)
+}
+
+/** As high as what comes with the first answer, so that the glass doesn't move then. */
+@Composable
+private fun RoomForAnswer(
+    shown: Shown,
+    look: Look,
+) = Column(Modifier.alpha(0f).clearAndSetSemantics {}, Arrangement.spacedBy(16.dp)) {
+    NowLine(shown, look)
+    BigButton(R.string.more, look, shown.paint, {}, isEnabled = false)
 }
 
 /** The heat and the air in a few words. Its room stays the same, so that nothing moves while the dial turns. */
