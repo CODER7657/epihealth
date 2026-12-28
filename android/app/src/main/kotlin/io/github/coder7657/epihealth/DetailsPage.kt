@@ -47,6 +47,9 @@ val READABLE = 512.dp
 
 private val NUMBER_GAP = 12.dp
 
+/** On a very narrow phone, so that the four numbers still stand in one row. */
+private val SMALL_NUMBER_GAP = 6.dp
+
 /** The page behind the button: the official advice, the four numbers, and the way to the sources. */
 @Composable
 fun DetailsPage(
@@ -295,15 +298,15 @@ private fun Numbers(
     val needs = numbers.map { it.width(look) }
     BoxWithConstraints(Modifier.padding(top = 16.dp).testTag("numbers")) {
         // As many in a row as fit without breaking a word.
-        val columns =
-            listOf(4, 2, 1).first { count ->
-                val room = maxWidth - NUMBER_GAP * (count - 1)
+        val (columns, gap) =
+            listOf(4 to NUMBER_GAP, 4 to SMALL_NUMBER_GAP, 2 to NUMBER_GAP, 1 to NUMBER_GAP).first { (count, gap) ->
+                val room = maxWidth - gap * (count - 1)
                 count == 1 || needs.chunked(count).all { row -> row.fold(0.dp, Dp::plus) <= room }
             }
-        val isEven = needs.all { it <= (maxWidth - NUMBER_GAP * (columns - 1)) / columns }
+        val isEven = needs.all { it <= (maxWidth - gap * (columns - 1)) / columns }
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             numbers.zip(needs).chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(NUMBER_GAP)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     for ((number, need) in row) {
                         NumberColumn(number, look, Modifier.weight(if (isEven || columns == 1) 1f else need.value))
                     }
@@ -321,13 +324,12 @@ private fun <N, W> number(
     word: @Composable (W) -> String,
 ) = Number(name, reading?.let { value(it.value) }, reading?.let { word(it.word) })
 
-/** Of its widest word, because a line can only break between two words. */
+/** Its name stays on one line, so that the numbers stand level. The word under a number may break at a space. */
 @Composable
 private fun Number.width(look: Look): Dp {
     val measurer = rememberTextMeasurer()
     val words =
-        stringResource(name).split(' ').map { it to look.numberName } +
-            ((value ?: "\u2013") to look.number) +
+        listOf(stringResource(name) to look.numberName, (value ?: "\u2013") to look.number) +
             (word ?: stringResource(R.string.not_known)).split(' ').map { it to look.numberWord }
     val widest = words.maxOf { (text, style) -> measurer.measure(text, style, softWrap = false).size.width }
     return with(LocalDensity.current) { (widest + 1).toDp() }

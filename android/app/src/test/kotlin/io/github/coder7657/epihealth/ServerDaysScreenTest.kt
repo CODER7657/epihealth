@@ -339,6 +339,52 @@ class ServerDaysScreenTest {
         assertEquals(emptyList<String>(), broken)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the names of the four numbers stay on one line, and the numbers stand level`() {
+        var width by mutableStateOf(320)
+        var scale by mutableStateOf(1f)
+        name = "warm-air-100" // its sun index is 1
+        tools.open(Page.DETAILS)
+        compose.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(width.dp, 800.dp)) then
+                    DeviceConfigurationOverride.FontScale(scale),
+            ) { EpiHealthTheme { EpiHealthScreen(state(name), Actions(), tools) } }
+        }
+        val wrong = mutableListOf<String>()
+        for (day in listOf("warm-air-100", "fine", "hot", "both", "sun-extreme", "air-missing")) {
+            for (size in listOf(320, 360, 390, 412, 800)) {
+                for (letters in listOf(1f, 1.3f, 2f)) {
+                    compose.runOnIdle {
+                        name = day
+                        width = size
+                        scale = letters
+                    }
+                    val inNumbers = hasAnyAncestor(hasTestTag("numbers")) and hasText("", substring = true)
+                    val nodes = compose.onAllNodes(inNumbers, useUnmergedTree = true).fetchSemanticsNodes()
+                    val columns = nodes.chunked(3)
+                    val isWrapped =
+                        columns.any { (name, number) ->
+                            number.positionInRoot.y - name.positionInRoot.y >
+                                17 * letters * compose.density.density
+                        }
+                    // Only "Moderate" beside "Satisfactory" is too wide for one row there, so it has two.
+                    val most = if (day == "fine" && size == 320) 2 else 1
+                    val tops = columns.map { (_, number) -> number.positionInRoot.y }.toSet().size
+                    if (letters == 1f &&
+                        (isWrapped || tops > most)
+                    ) {
+                        wrong += "$day $size: wrapped $isWrapped, heights $tops"
+                    }
+                    val rows = columns.map { (name, _) -> name.positionInRoot.y }.toSet().size
+                    if (tops != rows) wrong += "$day $size $letters: not level"
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
     /** Only with real letters are the measurements real. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
