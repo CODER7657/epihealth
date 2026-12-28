@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
 import io.github.coder7657.epihealth.core.HOURS_A_DAY
+import io.github.coder7657.epihealth.core.STIFFNESS
 import io.github.coder7657.epihealth.core.Stops
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,7 +32,7 @@ private const val DECAY = 4.2
 
 /** So near to its stop, the dial clicks into it. */
 private const val NEAR = 0.35
-private const val FIRMNESS = 500f
+private const val FIRMNESS = (200 * STIFFNESS * STIFFNESS).toFloat()
 
 /** An hour is reached this much before the ring stands exactly on it, where nobody sees a difference. */
 private const val REACH = 0.03
@@ -64,7 +65,7 @@ class DialState {
 
     private var motion: Job? = null
 
-    /** The finger's own hour. The ring is pulled a little to the nearest stop. */
+    /** The finger's own hour. The nearest stop pulls the ring to itself. */
     private var finger: Double? = null
     private var clicked: Double? = null
 

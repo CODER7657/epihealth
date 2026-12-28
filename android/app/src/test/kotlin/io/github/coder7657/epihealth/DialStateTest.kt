@@ -92,6 +92,25 @@ class DialStateTest {
     }
 
     @Test
+    fun `it snaps firmly into the hour`() {
+        dial.turn(1.4)
+        assertTrue("${dial.hour}", dial.hour in 15.2..15.4)
+        dial.release(scope, 0.0)
+        frames(10)
+        assertEquals("nearly there after 0.16 seconds", 15.0, dial.hour, 0.02)
+    }
+
+    @Test
+    fun `a small push hardly moves it, and it falls back without a click`() {
+        repeat(30) { dial.turn(0.01) }
+        assertTrue("the hour holds it: ${dial.hour}", dial.hour in 14.05..14.15)
+        dial.release(scope, 0.0)
+        frames(60)
+        assertNull(dial.chosen)
+        assertEquals(0, clicks)
+    }
+
+    @Test
     fun `now lies between two hours and is a place to rest`() {
         val dial = dialAt(TEN_PAST_TWO)
         dial.turn(0.3)

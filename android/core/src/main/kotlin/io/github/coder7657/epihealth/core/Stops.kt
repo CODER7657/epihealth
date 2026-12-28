@@ -1,11 +1,13 @@
 package io.github.coder7657.epihealth.core
 
-import kotlin.math.PI
 import kotlin.math.floor
-import kotlin.math.sin
+import kotlin.math.pow
 
-/** How much slower the ring turns at a stop, and faster between two. Under 1, so that it never turns back. */
-private const val PULL = 0.6
+/**
+ * How stiff the dial feels: how hard an hour holds the ring, and how firmly it snaps into the next one. 1 has no stops
+ * at all, 1.6 is soft, 2.2 is like a metal dial, and from 3 on it feels stuck.
+ */
+const val STIFFNESS = 2.2
 
 /** Where the dial can rest: at [now], which is stop 0, and then at each full hour up to [last]. */
 data class Stops(
@@ -29,8 +31,8 @@ data class Stops(
     }
 
     /**
-     * Where the ring stands when the finger is at this [hour]. It lingers a little at each stop, but it is never
-     * more than 6 minutes away from the finger, and it never jumps.
+     * Where the ring stands when the finger is at this [hour]. Each stop holds it, and from the middle on it falls into
+     * the next one. It never jumps or turns back, and stays within 11 minutes of the finger.
      */
     fun pulled(hour: Double): Double {
         val before = before(hour)
@@ -38,7 +40,8 @@ data class Stops(
         val length = at(before + 1) - from
         if (length <= 0) return from
         val way = ((hour - from) / length).coerceIn(0.0, 1.0)
-        return from + length * (way - PULL * sin(2 * PI * way) / (2 * PI))
+        val held = way.pow(STIFFNESS)
+        return from + length * held / (held + (1 - way).pow(STIFFNESS))
     }
 
     /** Where a finger that takes hold of the ring at this [hour] is, so that the ring stays where it is. */

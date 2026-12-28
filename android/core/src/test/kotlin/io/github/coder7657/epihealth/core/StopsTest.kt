@@ -47,12 +47,32 @@ class StopsTest {
             for (step in 1..((23 - now) * 1000).toInt()) {
                 val finger = now + step / 1000.0
                 val ring = stops.pulled(finger)
-                assertTrue("$now $finger", ring >= last && ring - last < 0.0018)
-                assertTrue("$now $finger: $ring", abs(ring - finger) < 0.1)
+                assertTrue("$now $finger", ring >= last && ring - last < 0.0025)
+                assertTrue("$now $finger: $ring", abs(ring - finger) < 0.18)
                 assertEquals("$now $finger", ring, stops.pulled(stops.unpulled(ring)), 1e-6)
                 last = ring
             }
         }
-        assertTrue("it lingers at a stop", Stops(14.0, 23).pulled(15.1) < 15.05)
+    }
+
+    @Test
+    fun `it takes effort to leave an hour, and then the ring falls into the next one`() {
+        val stops = Stops(14.0, 38)
+        for (hour in listOf(14.0, 20.0, 23.0, 24.0, 37.0)) {
+            assertTrue("it holds", stops.pulled(hour + 0.2) < hour + 0.06)
+            assertEquals("the middle is the top of the hill", hour + 0.5, stops.pulled(hour + 0.5), 1e-9)
+            assertTrue("it falls", stops.pulled(hour + 0.8) > hour + 0.94)
+        }
+        val back = stops.pulled(20.0 - 0.2)
+        assertTrue("the same on the way back: $back", back > 20 - 0.06)
+    }
+
+    @Test
+    fun `a full circle needs no more way of the finger than without stops`() {
+        for (now in listOf(0.0, 14 + 1 / 6.0, 23.9)) {
+            val stops = Stops(now, now.toInt() + 24)
+            assertEquals(stops.end, stops.pulled(stops.end), 0.0)
+            for (hour in now.toInt() + 1..now.toInt() + 24) assertEquals(hour.toDouble(), stops.pulled(hour + 0.0), 0.0)
+        }
     }
 }
