@@ -41,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.Headline
 import kotlin.math.roundToInt
@@ -125,7 +126,7 @@ private fun Modifier.wider(side: Dp) =
 
 /**
  * The dial gets what is left of the [height]. The [longest] words of the day are only measured, so that the dial
- * keeps its size and place while it is turned and the words change.
+ * keeps its size and place while it is turned and the words change. A new answer can need more or less room.
  */
 @Composable
 private fun Stack(
@@ -135,18 +136,23 @@ private fun Stack(
     longest: @Composable () -> Unit,
     under: @Composable () -> Unit,
     dial: @Composable () -> Unit,
-) = Layout(listOf(words, longest, under, dial)) { (words, longest, under, dial), constraints ->
-    val natural = Constraints(maxWidth = constraints.maxWidth)
-    val above = words.map { it.measure(natural) }
-    val below = under.map { it.measure(natural) }
-    val top = (above + longest.map { it.measure(natural) }).maxOf { it.height }
-    val bottom = below.sumOf { it.height }
-    val size = maxOf(height.roundToPx() - top - bottom, smallest.roundToPx())
-    val middle = dial.map { it.measure(Constraints.fixed(constraints.maxWidth, size)) }
-    layout(constraints.maxWidth, top + size + bottom) {
-        middle.forEach { it.place(0, top) }
-        above.forEach { it.place(0, 0) }
-        below.forEach { it.place(0, top + size) }
+) {
+    val scope = rememberCoroutineScope()
+    val glide = remember { Glide(scope) }
+    Layout(listOf(words, longest, under, dial)) { (words, longest, under, dial), constraints ->
+        val natural = Constraints(maxWidth = constraints.maxWidth)
+        val above = words.map { it.measure(natural) }
+        val below = under.map { it.measure(natural) }
+        val top = (above + longest.map { it.measure(natural) }).maxOf { it.height }
+        val bottom = below.sumOf { it.height }
+        val size = maxOf(height.roundToPx() - top - bottom, smallest.roundToPx())
+        val place = glide.to(top, top + size, IntSize(constraints.maxWidth, height.roundToPx()))
+        val middle = dial.map { it.measure(Constraints.fixed(constraints.maxWidth, place.height)) }
+        layout(constraints.maxWidth, top + size + bottom) {
+            middle.forEach { it.place(0, place.top) }
+            above.forEach { it.place(0, 0) }
+            below.forEach { it.place(0, top + size) }
+        }
     }
 }
 
