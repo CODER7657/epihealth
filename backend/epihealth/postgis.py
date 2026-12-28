@@ -28,6 +28,8 @@ LOCK = 7_020_260_510  # any fixed number: one writer at a time, across all app p
 WAIT_SECONDS = 3
 MAX_CONNECTIONS = 4
 LIMIT_SECONDS = 8  # more than the database's own limits, less than the page waits
+# For the whole process: the zones and the sync spaces share these.
+_SLOTS = threading.BoundedSemaphore(MAX_CONNECTIONS)
 COLUMNS = (
     "id, title, hazard, severity, ST_AsBinary(shape), created_by, created_at, starts_at, expires_at"
 )
@@ -92,7 +94,7 @@ class _Database:
     label = "Zone"
     def __init__(self, url: str) -> None:
         self._url = check_address(url)
-        self._free = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self._free = _SLOTS
 
     @contextmanager
     def _transaction(self) -> Iterator[psycopg.Connection[Any]]:

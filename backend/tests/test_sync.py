@@ -17,7 +17,13 @@ from fastapi.testclient import TestClient
 from epihealth import sync
 from epihealth.app import create_app
 from epihealth.auth import token_hash
-from epihealth.postgis import SYNC_TABLE, LimitedConnection, PostgresSyncStore
+from epihealth.postgis import (
+    MAX_CONNECTIONS,
+    SYNC_TABLE,
+    LimitedConnection,
+    PostgisStore,
+    PostgresSyncStore,
+)
 
 URL = "/api/sync"
 PREFS = {"read_aloud": True, "picture_3d": True, "dial_clicks": False, "language": "en"}
@@ -328,3 +334,26 @@ def test_database_down(monkeypatch, caplog):
             assert code not in answer.text
     assert "Sync database problem" in caplog.text
     assert code not in caplog.text
+
+
+def test_both_stores_share_one_connection_limit(monkeypatch):
+    monkeypatch.setattr("epihealth.postgis.WAIT_SECONDS", 0.05)
+    connections = []
+
+    def connect(*args, **kwargs):
+        connections.append(args)
+        raise psycopg.OperationalError
+
+    monkeypatch.setattr(LimitedConnection, "connect", connect)
+    zones, spaces = PostgisStore("dbname=unused"), PostgresSyncStore("dbname=unused")
+    held = 0
+    try:
+        while held < MAX_CONNECTIONS:
+            assert zones._free.acquire(blocking=False)
+            held += 1
+        with pytest.raises(sync.StoreDown):
+            spaces.delete("0" * 64)
+        assert not connections, "a fifth connection was opened"
+    finally:
+        for _ in range(held):
+            zones._free.release()
