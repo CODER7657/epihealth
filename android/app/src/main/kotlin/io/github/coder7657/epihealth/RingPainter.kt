@@ -56,6 +56,8 @@ class RingPainter(
             .toSet()
             .associateWith { Stamp("$it", bandText, 0.375f) }
     private val lengths = letters.mapValues { it.value.sum() }
+    private var printed: List<Run>? = null
+    private var texts = emptyList<RingText>()
 
     private fun text(
         font: Typeface?,
@@ -91,7 +93,12 @@ class RingPainter(
         isPaperText: Boolean,
     ) {
         fill.alpha = 255
+        if (runs !== printed) {
+            printed = runs
+            texts = textsOn(runs)
+        }
         runs.forEach { drawRun(canvas, it, hour, if (isPaperText) 230 else 255) }
+        for (index in texts.indices) drawText(canvas, texts[index], hour)
         val colour = if (isPaperText) PAPER_COLOUR else INK_COLOUR
         val seen = MAX / Ring.HOUR
         val first = maxOf(0, ceil((hour - seen) * 4).toInt())
@@ -115,36 +122,37 @@ class RingPainter(
         if (to <= from) return
         fillArc(canvas, from, to, 0.0, BAND, colour)
         if (run.band == Band.UNKNOWN) hatch(canvas, run, hour)
-        val low = maxOf(from, -WORD_SPACE) + WORD_MARGIN
-        val high = minOf(to, WORD_SPACE) - WORD_MARGIN
-        for (word in (if (run.isTomorrow) words.tomorrow else today)[run.band].orEmpty()) {
-            // Smaller letters are better than none, because colour alone doesn't tell everybody something.
-            val size = WORD_SIZES.firstOrNull { lengths.getValue(word) * it <= high - low } ?: continue
-            drawWord(canvas, run, word, size, low, high, hour)
-            return
+    }
+
+    /** Smaller letters are better than none, because colour alone doesn't tell everybody something. */
+    fun textsOn(runs: List<Run>) =
+        runs.mapNotNull { run ->
+            val fitting = (if (run.isTomorrow) words.tomorrow else today)[run.band].orEmpty()
+            run.text(fitting, WORD_SIZES) { lengths.getValue(it).toDouble() }
+        }
+
+    private fun drawText(
+        canvas: Canvas,
+        text: RingText,
+        hour: Double,
+    ) {
+        val widths = letters.getValue(text.word)
+        ink.color = if (text.run.band == Band.DANGER) PAPER_COLOUR else INK_COLOUR
+        for (start in text.starts) {
+            var angle = start - hour * Ring.HOUR
+            for (index in text.word.indices) {
+                val width = widths[index] * text.size
+                val middle = angle + width / 2
+                angle += width
+                if (abs(middle) >= MAX) continue
+                ink.alpha = (255 * paleness(middle)).toInt()
+                stamp(canvas, stamps.getValue(text.word[index]), middle, BAND / 2, text.size, 1.25f)
+            }
         }
     }
 
-    private fun drawWord(
-        canvas: Canvas,
-        run: Run,
-        word: String,
-        size: Float,
-        low: Double,
-        high: Double,
-        hour: Double,
-    ) {
-        val widths = letters.getValue(word)
-        val length = lengths.getValue(word) * size
-        // In the middle of its hours, or as near to it as can be seen.
-        var angle = (((run.from + run.to) / 2.0 - hour) * Ring.HOUR - length / 2).coerceIn(low, high - length)
-        ink.color = if (run.band == Band.DANGER) PAPER_COLOUR else INK_COLOUR
-        for (index in word.indices) {
-            val width = widths[index] * size
-            stamp(canvas, stamps.getValue(word[index]), angle + width / 2, BAND / 2, size, 1.25f)
-            angle += width
-        }
-    }
+    /** Everything on the ring goes out at its ends. */
+    private fun paleness(angle: Double) = minOf(1.0, (MAX - abs(angle)) / FADE)
 
     /** Stripes, so that "not known" can't be taken for a cooler hour, also when its word doesn't fit. */
     private fun hatch(
@@ -174,7 +182,7 @@ class RingPainter(
                 isPast -> 82
                 isHour -> 255
                 else -> 128
-            } * minOf(1.0, (MAX - abs(angle)) / FADE)
+            } * paleness(angle)
         line.color = colour
         line.alpha = alpha.toInt()
         line.strokeWidth = if (isHour) 4.6f else 3.1f
@@ -254,13 +262,11 @@ class RingPainter(
         /** How far to each side the ring is drawn, in radians. */
         const val MAX = 1.5
 
-        /** The hours get paler over this much at both ends. */
+        /** The hours and words get paler over this much at both ends. */
         const val FADE = 0.25
 
         /** The outer part of the ring, which carries the colour and its word. */
         const val BAND = 0.3
-        const val WORD_SPACE = 0.95
-        const val WORD_MARGIN = 0.03
         const val BAND_SIZE = 118f
         val WORD_SIZES = listOf(1f, 104 / BAND_SIZE, 90 / BAND_SIZE, 76 / BAND_SIZE)
         const val STRIPES = 6
