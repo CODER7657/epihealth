@@ -38,7 +38,9 @@ class TodayModel(
 
     private fun synced() {
         if (!choices.readAloud) tools.reader.stop()
-        if (choices.showPicture) pictures.wake() else {
+        if (choices.showPicture) {
+            pictures.wake()
+        } else {
             tools.dial.reset()
             pictures.sleep()
         }

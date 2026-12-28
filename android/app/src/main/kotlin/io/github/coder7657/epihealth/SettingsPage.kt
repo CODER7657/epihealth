@@ -91,6 +91,7 @@ private fun DeleteChoices(
     if (isAsking && hasChoices) {
         Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.delete_question), style = look.lead)
+            if (tools.sync?.isLinked == true) Text(stringResource(R.string.sync_delete_note), style = look.row)
             BigButton(R.string.delete, look, shown.paint, {
                 choices.deleteAll()
                 tools.reader.stop()

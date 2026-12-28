@@ -27,4 +27,6 @@
     <string name="sync_storage">This device couldn’t save the sharing code. Try again.</string>
     <string name="sync_wait">Checking your shared choices…</string>
     <string name="sync_back">Back to Settings</string>
+    <string name="sync_delete_note">This also stops sharing on this device. The shared copy stays. To remove it too, first use “Delete the shared choices everywhere”.</string>
+    <string name="sync_privacy">If you share choices between two devices, only read aloud, the picture, dial clicks and the language are sent. They are kept until you delete them, or for 12 months without use.</string>
 </resources>

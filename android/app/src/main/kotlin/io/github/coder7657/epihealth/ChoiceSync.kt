@@ -1,7 +1,6 @@
 package io.github.coder7657.epihealth
 
 import android.content.Context
-import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,7 +10,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 internal class SyncLink(
     val code: SyncCode,
@@ -19,46 +22,58 @@ internal class SyncLink(
     val edits: Map<Choice, Boolean> = emptyMap(),
 )
 
-internal class SyncStorage(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "shared-choices"))
+internal class SyncStorage(
+    context: Context,
+) {
+    private val file = File(context.noBackupFilesDir, "shared-choices")
+    private val next = File(context.noBackupFilesDir, "shared-choices.new")
 
-    fun read(): SyncLink? = try {
-        val lines = file.readFully().decodeToString().lines()
-        val code = SyncCode.read(lines.first())
-        val madeHere = lines.getOrNull(1)?.toBooleanStrictOrNull()
-        val values = lines.getOrNull(2)
-        if (code == null || madeHere == null || values?.length != Choice.entries.size) null
-        else SyncLink(code, madeHere, Choice.entries.mapNotNull { choice ->
-            when (values[choice.ordinal]) {
-                '1' -> choice to true
-                '0' -> choice to false
-                else -> null
+    fun read(): SyncLink? =
+        try {
+            val lines = file.readText().lines()
+            val code = SyncCode.read(lines.first())
+            val madeHere = lines.getOrNull(1)?.toBooleanStrictOrNull()
+            val values = lines.getOrNull(2)
+            if (code == null || madeHere == null || values?.length != Choice.entries.size) {
+                null
+            } else {
+                SyncLink(
+                    code,
+                    madeHere,
+                    Choice.entries
+                        .mapNotNull { choice ->
+                            when (values[choice.ordinal]) {
+                                '1' -> choice to true
+                                '0' -> choice to false
+                                else -> null
+                            }
+                        }.toMap(),
+                )
             }
-        }.toMap())
-    } catch (_: IOException) {
-        null
-    }
+        } catch (_: IOException) {
+            null
+        }
 
     fun write(link: SyncLink?) {
         if (link == null) {
-            file.delete()
+            next.delete()
+            if (!file.delete() && file.exists()) throw IOException("Not deleted")
             return
         }
-        val values = Choice.entries.joinToString("") {
-            when (link.edits[it]) {
-                true -> "1"
-                false -> "0"
-                null -> "-"
+        val values =
+            Choice.entries.joinToString("") {
+                when (link.edits[it]) {
+                    true -> "1"
+                    false -> "0"
+                    null -> "-"
+                }
             }
+        // All of the new file or all of the old one, also when the phone stops in between.
+        FileOutputStream(next).use {
+            it.write("${link.code.grouped}\n${link.madeHere}\n$values".encodeToByteArray())
+            it.fd.sync()
         }
-        val stream = file.startWrite()
-        try {
-            stream.write("${link.code.grouped}\n${link.madeHere}\n$values".encodeToByteArray())
-            file.finishWrite(stream)
-        } catch (error: IOException) {
-            file.failWrite(stream)
-            throw error
-        }
+        Files.move(next.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
     }
 }
 
@@ -88,12 +103,15 @@ internal class ChoiceSync(
     init {
         if (edits.isNotEmpty()) choices.applySync(choices.forSync().with(edits))
         choices.onSyncChange = ::changed
-        choices.beforeDelete = { stop() }
+        choices.beforeDelete = ::forgetAll
     }
 
     fun opened() {
         foreground = true
         needsRead = isLinked
+        // Opening the app is a new chance, so nothing waits for the next retry.
+        retry?.cancel()
+        retry = null
         pump()
     }
 
@@ -115,15 +133,25 @@ internal class ChoiceSync(
             val reply = if (code == null) server.create(choices.forSync()) else server.read(code)
             if (reply is SyncReply.State) {
                 val key = code ?: reply.code
-                if (key != null && save(SyncLink(key, code == null, edits))) accept(reply.shared)
-                else if (key == null) message = R.string.sync_broken
+                if (key != null && save(SyncLink(key, code == null, edits))) {
+                    accept(reply.shared)
+                } else if (key == null) {
+                    message = R.string.sync_broken
+                }
             } else {
-                message = failureWords(reply, R.string.sync_no_code, R.string.sync_offline_setup)
+                // Making a code has no code to miss: a 404 there means the server can't share.
+                val missing = if (code == null) R.string.sync_unavailable else R.string.sync_no_code
+                message = failureWords(reply, missing, R.string.sync_offline_setup)
             }
         }
     }
 
     fun stop() = forget(R.string.sync_stopped)
+
+    /** "Delete my choices": the code goes too. Nothing is said about sharing that never started. */
+    private fun forgetAll() {
+        if (isLinked) stop() else forget(null)
+    }
 
     fun deleteShared() {
         val active = link ?: return
@@ -131,8 +159,14 @@ internal class ChoiceSync(
         cancelExchange()
         runExchange {
             when (val reply = server.delete(active.code)) {
-                SyncReply.Deleted -> forget(R.string.sync_deleted)
-                SyncReply.Failure.MISSING -> forget(R.string.sync_gone)
+                SyncReply.Deleted -> {
+                    forget(R.string.sync_deleted)
+                }
+
+                SyncReply.Failure.MISSING -> {
+                    forget(R.string.sync_gone)
+                }
+
                 else -> {
                     message = failureWords(reply, R.string.sync_gone, R.string.sync_offline_delete)
                     waitToRetry(reply)
@@ -141,7 +175,10 @@ internal class ChoiceSync(
         }
     }
 
-    private fun changed(choice: Choice, value: Boolean) {
+    private fun changed(
+        choice: Choice,
+        value: Boolean,
+    ) {
         if (!isLinked && !isBusy) return
         edits = edits + (choice to value)
         link?.let { save(SyncLink(it.code, it.madeHere, edits)) }
@@ -156,12 +193,13 @@ internal class ChoiceSync(
             repeat(4) {
                 val base = shared
                 val sent = if (needsRead || base == null) emptyMap() else edits
-                val reply = if (sent.isEmpty() || base == null) {
-                    needsRead = false
-                    server.read(active.code)
-                } else {
-                    server.update(active.code, base.version, base.choices.with(sent))
-                }
+                val reply =
+                    if (sent.isEmpty() || base == null) {
+                        needsRead = false
+                        server.read(active.code)
+                    } else {
+                        server.update(active.code, base.version, base.choices.with(sent))
+                    }
                 when (reply) {
                     is SyncReply.State -> {
                         if (!reply.conflict && sent.isNotEmpty()) {
@@ -170,10 +208,12 @@ internal class ChoiceSync(
                         accept(reply.shared)
                         save(SyncLink(active.code, active.madeHere, edits))
                     }
+
                     SyncReply.Failure.MISSING -> {
                         forget(R.string.sync_gone)
                         return@runExchange
                     }
+
                     else -> {
                         needsRead = true
                         message = failureWords(reply, R.string.sync_gone, null)
@@ -198,30 +238,32 @@ internal class ChoiceSync(
     }
 
     private fun waitToRetry(reply: SyncReply) {
-        retry = scope.launch {
-            delay(if (reply == SyncReply.Failure.LIMITED) 600_000 else 60_000)
-            retry = null
-            pump()
-        }
+        retry =
+            scope.launch {
+                delay(if (reply == SyncReply.Failure.LIMITED) 600_000 else 60_000)
+                retry = null
+                pump()
+            }
     }
 
-    private fun forget(words: Int) {
+    private fun forget(words: Int?) {
         cancelExchange()
-        save(null)
+        val isForgotten = save(null)
         shared = null
         edits = emptyMap()
         needsRead = false
-        message = words
+        message = if (isForgotten) words else R.string.sync_storage
     }
 
-    private fun save(next: SyncLink?): Boolean = try {
-        storage.write(next)
-        link = next
-        true
-    } catch (_: IOException) {
-        message = R.string.sync_storage
-        false
-    }
+    private fun save(next: SyncLink?): Boolean =
+        try {
+            storage.write(next)
+            link = next
+            true
+        } catch (_: IOException) {
+            message = R.string.sync_storage
+            false
+        }
 
     private fun cancelExchange() {
         work?.cancel()
@@ -234,24 +276,30 @@ internal class ChoiceSync(
     private fun runExchange(run: suspend () -> Unit) {
         message = null
         isBusy = true
-        val job = scope.launch(start = CoroutineStart.LAZY) {
-            run()
-            // A stopped exchange must leave any new exchange alone.
-            if (work === coroutineContext[Job]) {
-                work = null
-                isBusy = false
-                pump()
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
+                run()
+                // A stopped exchange must leave any new exchange alone.
+                if (work === coroutineContext[Job]) {
+                    work = null
+                    isBusy = false
+                    pump()
+                }
             }
-        }
         work = job
         job.start()
     }
 
-    private fun failureWords(reply: SyncReply, missing: Int, offline: Int?): Int? = when (reply) {
-        SyncReply.Failure.OFFLINE -> offline
-        SyncReply.Failure.MISSING -> missing
-        SyncReply.Failure.LIMITED -> R.string.sync_limited
-        SyncReply.Failure.UNAVAILABLE -> R.string.sync_unavailable
-        else -> R.string.sync_broken
-    }
+    private fun failureWords(
+        reply: SyncReply,
+        missing: Int,
+        offline: Int?,
+    ): Int? =
+        when (reply) {
+            SyncReply.Failure.OFFLINE -> offline
+            SyncReply.Failure.MISSING -> missing
+            SyncReply.Failure.LIMITED -> R.string.sync_limited
+            SyncReply.Failure.UNAVAILABLE -> R.string.sync_unavailable
+            else -> R.string.sync_broken
+        }
 }

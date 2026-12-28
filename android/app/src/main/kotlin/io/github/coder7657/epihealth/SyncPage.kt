@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,21 +30,27 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun SyncSetting(shown: Shown, look: Look, sync: ChoiceSync) {
+internal fun SyncSetting(
+    shown: Shown,
+    look: Look,
+    sync: ChoiceSync,
+) {
     PageLine(shown.paint)
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 62.5.dp)
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 62.5.dp)
             .clickable(role = Role.Button) { shown.tools.open(Page.SYNC) }
             .padding(vertical = 14.dp),
         Arrangement.spacedBy(4.dp),
@@ -54,12 +61,19 @@ internal fun SyncSetting(shown: Shown, look: Look, sync: ChoiceSync) {
 }
 
 @Composable
-internal fun SyncPage(shown: Shown, look: Look) {
+internal fun SyncPage(
+    shown: Shown,
+    look: Look,
+) {
     val sync = shown.tools.sync ?: return
     val paint = shown.paint
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
-            .padding(look.margin, look.top, look.margin, look.bottom).widthIn(max = READABLE),
+        Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(look.margin, look.top, look.margin, look.bottom)
+            .widthIn(max = READABLE),
         Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.app_name), style = look.time)
@@ -79,9 +93,13 @@ internal fun SyncPage(shown: Shown, look: Look) {
 }
 
 @Composable
-private fun SetUpSync(sync: ChoiceSync, paint: Paint, look: Look) {
-    var isTyping by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
+private fun SetUpSync(
+    sync: ChoiceSync,
+    paint: Paint,
+    look: Look,
+) {
+    var isTyping by rememberSaveable { mutableStateOf(false) }
+    var input by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     if (isTyping) {
         OutlinedTextField(
@@ -89,16 +107,21 @@ private fun SetUpSync(sync: ChoiceSync, paint: Paint, look: Look) {
             onValueChange = { input = it.take(129) },
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.sync_type)) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = paint.text,
-                unfocusedTextColor = paint.text,
-                focusedLabelColor = paint.text,
-                unfocusedLabelColor = paint.text,
-                focusedBorderColor = paint.text,
-                unfocusedBorderColor = paint.text,
-                cursorColor = paint.text,
-            ),
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                ),
+            colors =
+                OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = paint.text,
+                    unfocusedTextColor = paint.text,
+                    focusedLabelColor = paint.text,
+                    unfocusedLabelColor = paint.text,
+                    focusedBorderColor = paint.text,
+                    unfocusedBorderColor = paint.text,
+                    cursorColor = paint.text,
+                ),
         )
         BigButton(R.string.sync_join, look, paint, {
             focus.clearFocus()
@@ -115,8 +138,12 @@ private fun SetUpSync(sync: ChoiceSync, paint: Paint, look: Look) {
 }
 
 @Composable
-private fun SharedActions(sync: ChoiceSync, paint: Paint, look: Look) {
-    var asking by remember { mutableStateOf(false) }
+private fun SharedActions(
+    sync: ChoiceSync,
+    paint: Paint,
+    look: Look,
+) {
+    var asking by rememberSaveable { mutableStateOf(false) }
     sync.shownCode?.let { CodeToCopy(it, paint, look) }
     if (asking) {
         SyncWords(R.string.sync_delete_question, look)
@@ -132,7 +159,11 @@ private fun SharedActions(sync: ChoiceSync, paint: Paint, look: Look) {
 }
 
 @Composable
-private fun CodeToCopy(code: SyncCode, paint: Paint, look: Look) {
+private fun CodeToCopy(
+    code: SyncCode,
+    paint: Paint,
+    look: Look,
+) {
     var copied by remember(code) { mutableStateOf(false) }
     val context = LocalContext.current
     val label = stringResource(R.string.sync_code)
@@ -146,9 +177,10 @@ private fun CodeToCopy(code: SyncCode, paint: Paint, look: Look) {
     Text(stringResource(R.string.sync_warning), style = look.row)
     BigButton(R.string.sync_copy, look, paint, {
         val clip = ClipData.newPlainText(label, code.grouped)
-        clip.description.extras = PersistableBundle().apply {
-            putBoolean("android.content.extra.IS_SENSITIVE", true)
-        }
+        clip.description.extras =
+            PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         copied = true
     })
@@ -156,5 +188,7 @@ private fun CodeToCopy(code: SyncCode, paint: Paint, look: Look) {
 }
 
 @Composable
-private fun SyncWords(text: Int, look: Look) =
-    Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.lead)
+private fun SyncWords(
+    text: Int,
+    look: Look,
+) = Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = look.lead)

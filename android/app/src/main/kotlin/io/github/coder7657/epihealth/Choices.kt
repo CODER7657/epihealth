@@ -19,13 +19,17 @@ class Choices(
 
     internal fun forSync() = SyncChoices(readAloud, showPicture, dialClicks)
 
+    /** This phone can't speak, whatever the other device chose. */
+    private var hasNoVoice = false
+
     internal fun applySync(next: SyncChoices) {
+        val read = next.read && !hasNoVoice
         store?.edit {
-            putBoolean(READ_ALOUD, next.read)
+            putBoolean(READ_ALOUD, read)
             putBoolean(SHOW_PICTURE, next.picture)
             putBoolean(DIAL_CLICKS, next.clicks)
         }
-        readAloud = next.read
+        readAloud = read
         showPicture = next.picture
         dialClicks = next.clicks
         isAnySaved = true
@@ -41,12 +45,14 @@ class Choices(
         private set
 
     fun chooseReadAloud(isOn: Boolean) {
+        hasNoVoice = false
         readAloud = isOn
         save(READ_ALOUD, isOn)
         onSyncChange(Choice.READ, isOn)
     }
 
     internal fun turnOffUnavailableVoice() {
+        hasNoVoice = true
         readAloud = false
         save(READ_ALOUD, false)
     }

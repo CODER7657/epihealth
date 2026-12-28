@@ -166,7 +166,9 @@ fun EpiHealthScreen(
                     InsideBars(look) { SettingsPage(shown, look) }
                 }
 
-                Page.SYNC -> InsideBars(look) { SyncPage(shown, look) }
+                Page.SYNC -> {
+                    InsideBars(look) { SyncPage(shown, look) }
+                }
 
                 Page.LABEL -> {
                     InsideBars(look) { LabelPage(shown, look) }
