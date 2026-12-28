@@ -52,4 +52,21 @@ class KnownDangerTest {
         val day = measured("2026-05-10T08:00:00Z").dayAt()
         assertEquals(Headline.CantCheck, day.headline)
     }
+
+    @Test
+    fun `a weaker warning from missing data does not replace a danger`() {
+        val asked = Loaded(Samples.CALM.copy(warnings = listOf(Samples.warning(Severity.DANGER))), 1_000)
+        val weaker = listOf(Samples.warning(Severity.CAUTION))
+        val partial =
+            Samples.CALM.copy(
+                nothingFound = false,
+                weather = Samples.WEATHER.copy(complete = false, maxTodayC = null),
+                warnings = weaker,
+            )
+        val kept = partial.keeping(asked, 700_000)
+        assertEquals(listOf(Samples.warning(Severity.DANGER).copy(keptFrom = 1_000)), kept.warnings)
+        val full = Samples.CALM.copy(nothingFound = false, warnings = weaker)
+        assertEquals(weaker, full.keeping(asked, 700_000).warnings)
+        assertEquals(weaker, partial.keeping(asked, 1_000 + 3 * 3_600_000L + 1).warnings)
+    }
 }
