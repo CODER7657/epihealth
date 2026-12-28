@@ -18,6 +18,8 @@ benchmark = "1.4.1"
 profileinstaller = "1.4.1"
 uiautomator = "2.3.0"
 ktlint = "1.8.0"
+tesseract = "4.9.0"
+tessdata = "4.1.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
@@ -41,6 +43,8 @@ espresso = { module = "androidx.test.espresso:espresso-core", version.ref = "esp
 benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
+tesseract = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract" }
+tessdata = { module = "tesseract-ocr:tessdata_fast", version.ref = "tessdata" }
 ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
 
 [plugins]

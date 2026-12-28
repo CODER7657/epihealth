@@ -4,6 +4,7 @@ import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -11,7 +12,10 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +64,13 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+    private val takePhoto =
+        registerForActivityResult(TakePicture()) { isTaken ->
+            if (isTaken) readPhoto(today.camera.address()) else today.camera.delete()
+        }
+
+    private val choosePhoto = registerForActivityResult(PickVisualMedia()) { it?.let(::readPhoto) }
+
     private val actions =
         Actions(
             askLocation = { askLocation.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)) },
@@ -70,6 +81,14 @@ class MainActivity : ComponentActivity() {
             },
             openLocationSettings = { open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
             tryAgain = { model.tryAgain() },
+            takePhoto = {
+                try {
+                    takePhoto.launch(today.camera.address())
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(this, R.string.no_camera, Toast.LENGTH_LONG).show()
+                }
+            },
+            choosePhoto = { choosePhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
             openLink = { open(Intent(Intent.ACTION_VIEW, it.toUri())) },
         )
 
@@ -111,6 +130,12 @@ class MainActivity : ComponentActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_UI_HIDDEN) today.pictures.sleep() else today.pictures.shrink()
+    }
+
+    private fun readPhoto(address: Uri) {
+        // Android may have ended the app behind the camera, and then it starts again on the first page.
+        if (today.tools.page != Page.LABEL) listOf(Page.DETAILS, Page.LABEL).forEach(today.tools::open)
+        today.readPhoto(address)
     }
 
     private fun open(intent: Intent) =

@@ -238,7 +238,24 @@
     <string name="check_label">Check a food label</string>
     <string name="this_drink">This drink</string>
     <string name="label_title">Food label</string>
-    <string name="label_lead">Type the numbers as they stand on the pack. We never guess one.</string>
+    <string name="label_lead">Take a photo of the label, or type the numbers. You check each one before it counts.</string>
+    <string name="take_photo">Take a photo</string>
+    <string name="choose_photo">Choose a photo</string>
+    <string name="photo_note">The photo is read on this phone. It isn’t sent, and we don’t keep it.</string>
+    <string name="reading_photo">Reading…</string>
+    <string name="photo_reading">Reading the photo. This can take some seconds.</string>
+    <string name="photo_found">Here is what we could read. Compare each number with the pack, and correct what is wrong.</string>
+    <string name="from_photo">From your photo</string>
+    <string name="photo_unsure">We are not sure. Is this right?</string>
+    <string name="yes_right">Yes, it’s right</string>
+    <string name="photo_not_opened">This photo couldn’t be opened. Please try another one, or type the numbers.</string>
+    <string name="photo_too_small">The photo is too small to read. Go closer to the label, and try again.</string>
+    <string name="photo_too_dark">The photo is too dark. Go into the light, and try again.</string>
+    <string name="photo_too_bright">The photo is too bright. Turn the pack away from the light, and try again.</string>
+    <string name="photo_blurred">The photo is blurred. Hold the phone still, and try again.</string>
+    <string name="photo_nothing_found">We found no numbers of sugar or size. Hold the pack flat, take only the label, and try again. Or type the numbers.</string>
+    <string name="photo_no_reader">Photos can’t be read on this phone. Please type the numbers.</string>
+    <string name="no_camera">No camera app was found. Please choose a photo, or type the numbers.</string>
     <string name="label_sugar">Sugar</string>
     <string name="label_sugar_note">Labels list added and total sugar apart</string>
     <string name="added_sugar">Added sugar</string>
@@ -250,6 +267,7 @@
     <string name="per_100_ml">100 ml</string>
     <string name="per_100_g">100 g</string>
     <string name="per_serving">One serving</string>
+    <string name="per_pack">The whole pack</string>
     <string name="label_serving">Size of one serving</string>
     <string name="label_serving_note">Leave it empty if the label has none</string>
     <string name="label_pack">Size of the whole pack</string>
@@ -259,7 +277,7 @@
     <string name="ask_about">%1$s: %2$s</string>
     <string name="ask_kind">is it added or total sugar?</string>
     <string name="ask_sugar">how many grams does the label say?</string>
-    <string name="ask_per">100 ml, 100 g or one serving?</string>
+    <string name="ask_per">100 ml, 100 g, one serving or the whole pack?</string>
     <string name="ask_serving">it is needed to work out the whole pack.</string>
     <string name="ask_pack">it is needed to work out the sugar.</string>
     <string name="ask_number">please type only a number, for example 10.6</string>
@@ -269,6 +287,7 @@
     <string name="ask_measure">is it ml or g?</string>
     <string name="ask_more_than_fits">this is more sugar than fits in. Please check it.</string>
     <string name="ask_other_measure">one number is in ml and the other in g, and they are not the same. Please look for one in the same unit.</string>
+    <string name="ask_not_checked">please compare it with the pack. Then tap “Yes, it’s right”, or correct it.</string>
     <string name="ask_larger_than_pack">it is larger than the whole pack. Please check both.</string>
 
     <!-- How much sugar is in the drink -->
@@ -286,12 +305,13 @@
     <string name="pack_added">%1$s g of added sugar in the whole pack. One cube is %2$s g.</string>
     <string name="pack_total">%1$s g of sugar in total in the whole pack. One cube is %2$s g.</string>
     <!-- %1$s is a number -->
-    <string name="serving_added">%1$s g of added sugar. You typed this.</string>
-    <string name="serving_total">%1$s g of sugar in total. You typed this.</string>
+    <string name="serving_added">%1$s g of added sugar. You checked this number.</string>
+    <string name="serving_total">%1$s g of sugar in total. You checked this number.</string>
     <!-- %1$s is a whole number, for example 7 -->
     <string name="picture_shows">The picture shows %1$s of them.</string>
     <string name="only_serving">Type the size of the pack to see all of it.</string>
     <string name="back_to_day">Back to my day</string>
     <string name="sugar_section">Sugar in a drink</string>
-    <string name="sugar_note">One cube stands for 4 g of sugar. The picture shows seven cubes at most. The numbers are the ones you typed. They are not saved, and not sent.</string>
+    <string name="sugar_note">One cube stands for 4 g of sugar. The picture shows seven cubes at most. The numbers are the ones you typed or checked. They are not saved, and not sent.</string>
+    <string name="photo_reader_note">Photos are read with Tesseract, a free program under the Apache License 2.0. It works without the internet.</string>
 </resources>

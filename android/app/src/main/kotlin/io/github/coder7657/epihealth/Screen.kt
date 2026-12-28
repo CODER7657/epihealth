@@ -51,6 +51,8 @@ class Actions(
     val openLocationSettings: () -> Unit = {},
     val openLink: (String) -> Unit = {},
     val tryAgain: () -> Unit = {},
+    val takePhoto: () -> Unit = {},
+    val choosePhoto: () -> Unit = {},
 )
 
 enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR, SYNC }
