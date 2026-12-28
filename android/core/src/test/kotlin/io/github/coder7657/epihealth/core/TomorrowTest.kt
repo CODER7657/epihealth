@@ -45,6 +45,8 @@ class TomorrowTest {
         zones: List<Zone> = emptyList(),
         /** The day that the answer calls today. */
         dayOfAnswer: Int = 0,
+        /** How long ago the answer was asked for, in milliseconds. */
+        age: Long = 0,
     ): Report {
         val weather =
             WEATHER.copy(
@@ -60,7 +62,7 @@ class TomorrowTest {
             Known(
                 Loading(Loaded(CITY_READ, 0)),
                 Loading(Loaded(ZoneList(time(now), zones), 0)),
-                Loading(Loaded(conditions, 0)),
+                Loading(Loaded(conditions, -age)),
                 where = Whereabouts.Found(Fix.of(23.0625, 72.5625, 5.0, 0)!!),
             )
         return known.copy(conditionsArea = known.weatherPlace()).reportAt(0)
@@ -192,6 +194,46 @@ class TomorrowTest {
         val renewed = report(24.1, tomorrow = day(48, ::hot), dayOfAnswer = 24)
         assertEquals(Headline.NoHeat(null), renewed.dayAt().headline)
         assertEquals(Headline.Cooler(time(59.0)), renewed.at(24.0).headline)
+    }
+
+    @Test
+    fun `just after midnight a known danger stays, and yesterday's warning is not today's`() {
+        val caution = listOf(Warning("heat", Severity.CAUTION, "Heat", null))
+        val hotNight = day(24) { if (it == 0) HeatLevel.DANGER else HeatLevel.BELOW }
+        for (warnings in listOf(caution, emptyList())) {
+            val old = report(24 + 1 / 60.0, tomorrow = hotNight, warnings = warnings, age = 180_000)
+            assertEquals(Headline.Heat(Severity.DANGER, null), old.dayAt().headline)
+        }
+        val calmNight = report(24 + 1 / 60.0, warnings = listOf(heat), age = 180_000)
+        assertEquals(Headline.CantCheck, calmNight.dayAt().headline)
+        assertNull(calmNight.dayAt().heatWarning)
+        assertEquals(Heading.CANT_CHECK, calmNight.heading)
+    }
+
+    @Test
+    fun `an old answer after midnight gives the danger of that very hour or nothing`() {
+        for (level in HeatLevel.entries) {
+            for (hot in listOf(0, 1, 2)) {
+                val hours = day(24) { if (it == hot) level else HeatLevel.BELOW }
+                for (minutes in listOf(0, 1, 59, 60, 119, 150)) {
+                    for (warnings in listOf(emptyList(), listOf(heat))) {
+                        val age = (minutes + 2) * 60_000L
+                        val day = report(24 + minutes / 60.0, tomorrow = hours, warnings = warnings, age = age).dayAt()
+                        val isDanger = level == HeatLevel.DANGER && minutes / 60 == hot
+                        val name = "$level at $hot, $minutes minutes, $warnings"
+                        assertEquals(name, if (isDanger) Severity.DANGER else null, day.severity)
+                        if (!isDanger) assertEquals(name, Headline.CantCheck, day.headline)
+                        assertNull(name, day.heatWarning)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the time until the next day is known only with the server's time`() {
+        assertEquals(120_000L, report(23 + 58 / 60.0).msUntilTomorrow())
+        assertEquals(86_400_000L, report(24.0).msUntilTomorrow())
     }
 
     @Test

@@ -385,7 +385,7 @@ class ReportTest {
         val noWeather = CALM.copy(weather = WEATHER.copy(complete = false))
         assertEquals("the weather says nothing about the air", 0, noWeather.keeping(before, start).warnings.size)
         val milder = noAir.copy(warnings = listOf(warning(Severity.CAUTION, "air")))
-        assertEquals(listOf(Severity.CAUTION), milder.keeping(before, start).warnings.map { it.severity })
+        assertEquals(listOf(Severity.DANGER), milder.keeping(before, start).warnings.map { it.severity })
         val heat = Loaded(CALM.copy(warnings = listOf(warning(Severity.CAUTION))), start)
         assertEquals(1, noWeather.keeping(heat, start).warnings.size)
         assertEquals(0, noAir.keeping(heat, start).warnings.size)

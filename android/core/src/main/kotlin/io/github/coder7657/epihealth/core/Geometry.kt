@@ -42,6 +42,41 @@ fun Place.metresTo(other: Place): Double {
     return hypot((lon - other.lon) * shrink * METRES_PER_DEGREE, (lat - other.lat) * METRES_PER_DEGREE)
 }
 
+/** About a tenth of a millimetre, for a point that was put on a slanted edge and then rounded. */
+private const val SAME_LINE_DEGREES = 1e-9
+
+/** Two closed outlines along the same line, also when one of them has more points on it. */
+internal fun sameBoundary(
+    one: DoubleArray,
+    other: DoubleArray,
+): Boolean = liesOn(one, other) && liesOn(other, one)
+
+/** Every point of [ring], and the middle of every edge, is on an edge of [other]. It stops at the first that isn't. */
+private fun liesOn(
+    ring: DoubleArray,
+    other: DoubleArray,
+): Boolean =
+    (2 until ring.size step 2).all { index ->
+        val x = ring[index]
+        val y = ring[index + 1]
+        isOnEdge(x, y, other) && isOnEdge((ring[index - 2] + x) / 2, (ring[index - 1] + y) / 2, other)
+    }
+
+private fun isOnEdge(
+    x: Double,
+    y: Double,
+    ring: DoubleArray,
+): Boolean =
+    (2 until ring.size step 2).any { index ->
+        val startX = ring[index - 2] - x
+        val startY = ring[index - 1] - y
+        val dx = ring[index] - ring[index - 2]
+        val dy = ring[index + 1] - ring[index - 1]
+        val length = dx * dx + dy * dy
+        val along = if (length == 0.0) 0.0 else (-(startX * dx + startY * dy) / length).coerceIn(0.0, 1.0)
+        hypot(startX + along * dx, startY + along * dy) <= SAME_LINE_DEGREES
+    }
+
 private fun Shape.checkGeometry(place: Place) {
     require(place.lat.isFinite() && place.lon.isFinite()) { "Invalid location" }
     require(rings.isNotEmpty()) { "Zone has no rings" }

@@ -203,10 +203,12 @@ data class Conditions(
                     if (old.hazard == "air") air.complete && !air.stale else weather.complete && !weather.stale
                 old.copy(keptFrom = from).takeUnless {
                     (isComplete && hasAllWarnings) || now - from > KEEP_WARNING_MS ||
-                        warnings.any { it.hazard == old.hazard }
+                        warnings.any { it.hazard == old.hazard && it.severity >= old.severity }
                 }
             }
-        return copy(warnings = (warnings + kept).sortedByDescending { it.severity })
+        // A kept warning is stronger than any new one for its hazard, so it takes that one's place.
+        val replaced = warnings.filterNot { new -> kept.any { it.hazard == new.hazard } }
+        return copy(warnings = (replaced + kept).sortedByDescending { it.severity })
     }
 
     private companion object {
