@@ -6,7 +6,7 @@ A health official draws a danger zone on a map. A person inside it sees a warnin
 ## What happens, step by step
 1. **An official signs in and draws a zone** (`web/src/Official.tsx`, `MapView.tsx`). The server compares the token's hash (`auth.py`) and checks the shape, title and times (`zones.py`).
 2. **The server saves the zone** in PostGIS (`postgis.py`).
-3. **The public page loads all open zones** and again every minute (`web/src/useZones.ts`). It refuses the whole list if one zone can't be read (`checks.ts`).
+3. **The public page loads all open zones** and again every minute (`web/src/useZones.ts`). It keeps the zones it can read and says when part of the list can't be read.
 4. **The browser finds the zones that hold the person** (`web/src/geo.ts`). The location stays there.
 5. **The page asks for weather and air** with a rounded place. The server gets them from Open-Meteo (`feeds.py`), reads each value on its own (`conditions.py`) and works out the air index (`aqi.py`).
 6. **The worst level wins** (`web/src/status.ts`). Each warning shows advice from the fixed list (`advice.py`) with its source.
@@ -108,7 +108,7 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 - **The same shape check as the web page,** including borders and holes.
 - **The location circle is doubled.** Android's accuracy means a 68% chance that you are inside the circle. Browsers are asked for 95%. With Android's number the app would say "outside" too often.
 - **Time** is the server's `now` plus the phone's uptime. The phone's own clock is not used.
-- **A zone or warning that can't be read hides nothing.** The good ones are shown, and the app says that it can't check everything. A zone that was good before stays as it was until its end. The web page is different: it refuses the whole list.
+- **A zone or warning that can't be read hides nothing.** The good ones are shown, and the app says that it can't check everything. On the web and in the app, an unreadable zone can keep its last readable warning until its end. The web page marks it as from an earlier list, and as possibly over when the broken entry has no readable id. Both readers test the same zone responses in `android/server-zones.json`, captured by `backend/tests/test_zone_contract.py`.
 - **The location circle grows** until the next location comes, because the person may be moving: by the phone's speed plus speeding up at 2 m/s each second, but never faster than 30 m/s (108 km/h) unless the phone says so. Without a speed from the phone it grows by 30 m/s.
 - **Answers are trusted for a short time:** zones 3 minutes, weather and air 15 minutes, a location 1 minute. Locations come about every 5 seconds.
 - **Without a location,** the app shows the weather for the middle of the city, and says so.

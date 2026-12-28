@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getZones, type Zone } from "./api";
+import { keepUnreadableZones } from "./zoneList";
 
 const TRUST_FOR_MS = 3 * 60_000;
 
@@ -18,6 +19,7 @@ export function useZones() {
   const [zones, setZones] = useState<Zone[] | null>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [failed, setFailed] = useState(false);
+  const [brokenCount, setBrokenCount] = useState(0);
   const [tried, setTried] = useState(false);
   const [, tick] = useState(0);
   const latest = useRef(0);
@@ -27,7 +29,8 @@ export function useZones() {
     const answer = await getZones().catch(() => null);
     if (turn !== latest.current) return;
     if (answer) {
-      setZones(answer.zones);
+      setZones((previous) => keepUnreadableZones(previous ?? [], answer));
+      setBrokenCount(answer.brokenIds.length);
       setAnchor({ server: answer.serverTime, steady: performance.now(), wall: Date.now() });
     }
     setFailed(!answer);
@@ -53,5 +56,5 @@ export function useZones() {
 
   const now = serverNow(anchor);
   const fresh = anchor !== null && !failed && isRecent(anchor);
-  return { zones: zones ?? [], loaded: zones !== null, tried, fresh, now, reload };
+  return { zones: zones ?? [], loaded: zones !== null, tried, fresh, brokenCount, now, reload };
 }

@@ -121,7 +121,7 @@ it.each([
 });
 
 it.each([
-  ["zones", "Official danger zones could not be loaded"],
+  ["zones", "Official zones could not be loaded"],
   ["weather", "Weather and air data could not be loaded"],
 ])("does not give the all clear when %s fail", async (which, words) => {
   if (which === "zones") zones = () => json({}, 500);
@@ -601,4 +601,203 @@ it("asks before ending a zone", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Yes, end it now" }));
   await screen.findByText(/Ended "Zone a"/);
   expect(calls.filter(({ init }) => init.method === "DELETE").map(({ url }) => url)).toEqual(["/api/zones/a"]);
+});
+
+const unreadable = (id: unknown = "b") => ({ ...zone("b"), id, geometry: null });
+const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+it("never looks calm when a zone can't be read", async () => {
+  zones = () => list([unreadable()]);
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("We can't check everything right now");
+  expect(banner().textContent).toContain("One official zone could not be read. Check again in a minute.");
+  expect(banner().textContent).not.toContain("No warnings");
+});
+
+it("still warns about the readable zones when another can't be read", async () => {
+  zones = () => list([zone("a", { severity: "danger" }), unreadable(), unreadable(7)]);
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  expect(banner().textContent).toContain("2 official zones could not be read");
+  expect(screen.getByRole("article").textContent).toContain("Zone a");
+});
+
+it("keeps a zone that turns unreadable, and drops it once a full list is without it", async () => {
+  showZones(zone("b", { severity: "danger" }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  zones = () => list([unreadable()]);
+  await wake();
+  await says("could not be read");
+  expect(banner().textContent).toContain("Danger here");
+  expect(screen.getByRole("article").textContent).toContain("Zone b");
+  showZones();
+  await wake();
+  await says("No warnings right now");
+  expect(banner().textContent).not.toContain("could not be read");
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+it("tells the official that a zone can't be read, and not that none are open", async () => {
+  zones = () => list([unreadable()]);
+  window.location.hash = "#official";
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText(/token/i), "test-token");
+  await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+  expect((await screen.findByRole("alert")).textContent).toContain("One official zone could not be read");
+  expect(screen.queryByText("There are no open zones.")).toBeNull();
+});
+
+it.each(["constructor", "__proto__", "toString"])("shows the hazard %s as plain text", async (hazard) => {
+  showZones(zone("a", { hazard }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Take care here");
+  expect(screen.getByRole("article").textContent).toContain(hazard);
+});
+
+const official = async () => {
+  await signIn();
+  await screen.findByText("Open zones");
+};
+const offline = () => (zones = () => Promise.reject(new TypeError("offline")));
+const EARLIER = "From an earlier list, because this zone could not be read just now.";
+const OVER = "From an earlier list. It may be over.";
+
+it("says on a kept card, public and official, that it is from an earlier list", async () => {
+  showZones(zone("b", { severity: "danger" }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  expect(screen.getByRole("article").textContent).not.toContain("earlier list");
+  zones = () => list([unreadable()]);
+  await wake();
+  await says("could not be read");
+  expect(screen.getByRole("article").textContent).toContain(EARLIER);
+  expect(screen.getByRole("article").textContent).not.toContain("may be over");
+  expect(banner().textContent).not.toContain("may be over");
+  showZones(zone("b", { severity: "danger" }));
+  await wake();
+  await waitFor(() => expect(screen.getByRole("article").textContent).not.toContain("earlier list"));
+});
+
+it("says a kept zone may be over when the broken one has no id, without hiding it", async () => {
+  showZones(zone("b", { severity: "danger" }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  zones = () => list([null]);
+  await wake();
+  await says("may be over");
+  expect(banner().textContent).toContain("Danger here");
+  expect(screen.getByRole("article").textContent).toContain(OVER);
+  offline();
+  await wake();
+  await says("may be out of date");
+  expect(screen.getByRole("article").textContent).toContain(OVER);
+});
+
+it("says so when the person may be inside a kept zone", async () => {
+  showZones(zone("b"));
+  found(23.1, 72.4999, 100);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
+  await says("You may be in a warning zone");
+  zones = () => list([null]);
+  await wake();
+  await says("may be over");
+  expect(screen.getByRole("article").textContent).toContain(OVER);
+});
+
+it("marks the kept zone in the official's list too", async () => {
+  showZones(zone("b"));
+  await official();
+  await screen.findByText("Zone b");
+  zones = () => list([null]);
+  await wake();
+  await waitFor(() => expect(screen.getByRole("listitem").textContent).toContain(OVER));
+});
+
+it("says the zones could not be loaded before any place is chosen", async () => {
+  offline();
+  render(<App />);
+  await says("zones could not be loaded");
+  expect(banner().textContent).toContain("Choose a place");
+  expect(banner().textContent).not.toContain("Weather");
+});
+
+it("says the zones may be old for a place outside the city too", async () => {
+  render(<App />);
+  await check("19", "72");
+  await says("don't cover");
+  offline();
+  await wake();
+  await says("may be out of date");
+});
+
+it.each(["constructor", "__proto__", "toString"])("shows the official the hazard %s as plain text", async (hazard) => {
+  showZones(zone("a", { hazard }));
+  await official();
+  expect((await screen.findByRole("listitem")).textContent).toContain(`${hazard}, by Dr Test`);
+});
+
+it("leaves no ghost zone after a list with the same id twice", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  showZones(zone("a"), zone("a", { severity: "danger" }), zone("c"));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  showZones(zone("c"), zone("a"));
+  await wake();
+  showZones();
+  await wake();
+  await says("No warnings");
+  expect(screen.queryAllByRole("article")).toEqual([]);
+  errors.mockRestore();
+});
+
+it("drops a kept zone at its end time, and still does not look calm", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date", "performance", "setInterval", "setTimeout", "clearInterval", "clearTimeout"] });
+  showZones(zone("b", { severity: "danger", expires_at: new Date(Date.now() + 90_000).toISOString() }));
+  render(<App />);
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  zones = () => list([null]);
+  await wake();
+  offline();
+  await act(() => vi.advanceTimersByTimeAsync(120_000));
+  expect(banner().textContent).toContain("could not be read");
+  expect(banner().textContent).not.toContain("may be over");
+  expect(banner().textContent).not.toContain("No warnings");
+  await check("23.1", "72.6");
+  expect(screen.queryByText("Zone b")).toBeNull();
+});
+
+it("keeps every zone of a huge list that turns broken", async () => {
+  const many = Array.from({ length: 2000 }, (_, i) => zone(`z${i}`, { title: "<img src=x onerror=alert(1)>\u202e".repeat(3) }));
+  showZones(...many);
+  await official();
+  await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2000), { timeout: 20_000 });
+  zones = () => list([null]);
+  await wake();
+  await waitFor(() => expect(screen.getAllByText(/may be over/).length).toBeGreaterThan(1999), { timeout: 20_000 });
+  expect(document.querySelector("img")).toBeNull();
+}, 60_000);
+
+it("says the zones may be old when the phone's clock is moved, either way", async () => {
+  showZones(zone("a", { severity: "danger" }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  const real = Date.now();
+  for (const moved of [-86_400_000, 86_400_000]) {
+    vi.useFakeTimers({ toFake: ["Date"], now: real + moved });
+    offline();
+    await wake();
+    await says("may be out of date");
+    expect(banner().textContent).toContain("Danger here");
+    vi.useRealTimers();
+  }
 });

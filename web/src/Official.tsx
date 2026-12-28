@@ -2,8 +2,9 @@ import { type FormEvent, useRef, useState } from "react";
 import { type City, createZone, endZone, getMe, type Place, Refused, type Zone } from "./api";
 import { parsePoints } from "./geo";
 import { MapView } from "./MapView";
-import { HAZARD_NAMES, localTime } from "./parts";
+import { HAZARD_NAMES, hazardName, localTime } from "./parts";
 import { useZones } from "./useZones";
+import { earlierText, unreadableZonesText } from "./zoneList";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
 const asLines = (points: Place[]) => points.map(({ lat, lon }) => `${lat}, ${lon}`).join("\n");
@@ -61,7 +62,7 @@ export function Official({ city }: { city: City }) {
 type DeskProps = { city: City; token: string; name: string; onSignOut: () => void };
 
 function Desk({ city, token, name, onSignOut }: DeskProps) {
-  const { zones, loaded, fresh, now, reload } = useZones();
+  const { zones, loaded, fresh, brokenCount, now, reload } = useZones();
   const [points, setPoints] = useState<Place[]>([]);
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
@@ -213,15 +214,18 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
         <h2>Open zones</h2>
         {!fresh && (loaded || zones.length > 0) && <p role="alert">This list may be out of date.</p>}
         {!loaded && <p>{fresh ? "Loading…" : "The list has not loaded yet."}</p>}
-        {loaded && open.length === 0 && <p>There are no open zones.</p>}
+        {brokenCount > 0 && <p role="alert">{unreadableZonesText(brokenCount)}</p>}
+        {loaded && !brokenCount && open.length === 0 && <p>There are no open zones.</p>}
         <ul className="zones">
-          {open.map((zone) => (
-            <li key={zone.id}>
+          {open.map((zone, index) => (
+            // A list could hold one id twice; repeated keys would leave old entries on the page.
+            <li key={`${zone.id} ${index}`}>
               <strong>{zone.properties.title}</strong>
               <span>
-                {HAZARD_NAMES[zone.properties.hazard] ?? zone.properties.hazard}, by {zone.properties.created_by}, until{" "}
+                {hazardName(zone.properties.hazard)}, by {zone.properties.created_by}, until{" "}
                 {localTime(zone.properties.expires_at)}
               </span>
+              {zone.earlier && <span>{earlierText(zone)}</span>}
               {asking === zone.id ? (
                 <div className="row">
                   <button type="button" className="stop" onClick={() => void end(zone)}>
