@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="danger_alerts">Danger alerts</string>
+    <string name="danger_note">We use the last place the app saw, for up to one minute. Open the app to update it. Android decides when to check. An alert can come late or never come. These alerts don’t replace official warnings.</string>
+    <string name="danger_blocked">This phone won’t show alerts. In app settings, open Notifications and turn on Danger alerts.</string>
+    <string name="danger_failed">This phone couldn’t start the checks. Try again.</string>
+    <string name="heat_today">Heat danger today</string>
+    <string name="zone_alert">%1$s. You may be in a danger zone</string>
+    <string name="zone_unknown">Danger</string>
+    <string name="alert_action">%1$s — %2$s</string>
+
+    <!-- From the same official pages as the server’s advice. A warning may arrive without its advice. -->
+    <string name="heat_action">Drink sufficient water whenever possible, even if you are not thirsty.</string>
+    <string name="air_action">Limit outdoor activity during high AQI periods, especially strenuous exercise.</string>
+    <string name="air_protect">Protect children, elderly individuals, and people with respiratory or cardiovascular diseases.</string>
+    <string name="sun_action">Seek shade.</string>
+    <string name="mosquito_action">To lower your risk of getting dengue, protect yourself from mosquito bites by using: clothes that cover as much of your body as possible</string>
+    <string name="air_board">Central Pollution Control Board, India</string>
+    <string name="who_name">World Health Organization</string>
+
+    <string name="good_time">Good time to be outside</string>
+    <string name="outside_today">Today</string>
+    <string name="outside_tomorrow">Tomorrow</string>
+    <string name="midnight">midnight</string>
+    <string name="outside_hours">%1$s to %2$s</string>
+    <string name="outside_heat">None. There’s a heat warning.</string>
+    <string name="outside_air">None. The air is bad now.</string>
+    <string name="outside_zone">None. There’s a warning for this place.</string>
+    <string name="air_only_now">We only know the air now.</string>
+</resources>

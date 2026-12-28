@@ -79,7 +79,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) today.open()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { model.state.collect { state = it } }
+                launch {
+                    model.state.collect {
+                        DangerJob.lastPlace = model.lastPlace
+                        state = it
+                    }
+                }
                 model.watch()
             }
         }

@@ -61,6 +61,8 @@ class AppModel(
         combine(known, permission, asking, every(TICK_MS)) { known, permission, _, _ -> stateOf(known, permission) }
             .flowOn(background)
 
+    val lastPlace get() = (known.value.where as? Whereabouts.Found)?.fix
+
     fun stateNow() = stateOf(known.value, permission.value)
 
     private fun stateOf(

@@ -1,0 +1,65 @@
+package io.github.coder7657.epihealth
+
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.app.Application
+import android.content.Context
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.core.content.edit
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.Known
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w360dp-h800dp")
+class DangerSettingTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val tools = DayTools()
+
+    private fun show() {
+        val state = ScreenState(Known().reportAt(0), null, Access.NONE, false)
+        tools.open(Page.SETTINGS)
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) } }
+    }
+
+    @Test
+    fun offByDefaultAndCanBeSwitchedOffAgain() {
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        show()
+        val row = compose.onNodeWithText("Danger alerts").performScrollTo()
+        row.assertIsOff().performClick().assertIsOn()
+        assertTrue(DangerAlerts(app).enabled)
+        row.performClick().assertIsOff()
+    }
+
+    @Test
+    fun blockedNotificationsExplainHowToChangeThemAndDeleteClearsHistory() {
+        shadowOf(app).denyPermissions(POST_NOTIFICATIONS)
+        assertTrue(DangerAlerts(app).start())
+        val store = app.getSharedPreferences("danger", Context.MODE_PRIVATE)
+        store.edit { putString("memory", "damaged") }
+        show()
+        compose.onNodeWithText("Danger alerts").assertIsOn()
+        compose.onNodeWithText("This phone won’t show alerts.", substring = true).assertExists()
+        compose.onNodeWithText("Open app settings").performScrollTo().assertExists()
+        compose.onNodeWithText("Delete my choices").performScrollTo().performClick()
+        compose.onAllNodesWithText("Delete").onLast().performScrollTo().performClick()
+        compose.onNodeWithText("Danger alerts").assertIsOff()
+        assertTrue(store.all.isEmpty())
+    }
+}

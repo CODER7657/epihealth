@@ -21,10 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,11 +62,14 @@ fun SettingsPage(
         if (!it) tools.pictures?.sleep()
     }
     Switch(R.string.dial_clicks, R.string.dial_clicks_note, choices.dialClicks, shown, look, choices::chooseClicks)
+    val app = LocalContext.current.applicationContext
+    val alerts = remember(app) { DangerAlerts(app) }
+    DangerSetting(alerts, shown, look)
     val open = Modifier.clickable(role = Role.Button) { tools.open(Page.SOURCES) }
     Setting(R.string.sources_and_privacy, R.string.sources_and_privacy_note, shown.paint, look, open) {
         Text(stringResource(R.string.open), style = look.value)
     }
-    DeleteChoices(shown, look)
+    DeleteChoices(shown, look, alerts)
 }
 
 /** It asks first, because the choices can't be brought back. */
@@ -72,24 +77,27 @@ fun SettingsPage(
 private fun DeleteChoices(
     shown: Shown,
     look: Look,
+    alerts: DangerAlerts,
 ) {
     val tools = shown.tools
     val choices = tools.choices
+    val saved = choices.isAnySaved || alerts.enabled
     var isAsking by rememberSaveable { mutableStateOf(false) }
     val ask =
-        if (choices.isAnySaved) {
+        if (saved) {
             Modifier.clickable(role = Role.Button) { isAsking = !isAsking }
         } else {
             Modifier.semantics(mergeDescendants = true) {}
         }
-    val note = if (choices.isAnySaved) R.string.delete_choices_note else R.string.nothing_saved
+    val note = if (saved) R.string.delete_choices_note else R.string.nothing_saved
     Setting(R.string.delete_choices, note, shown.paint, look, ask) {
-        if (choices.isAnySaved) Text(stringResource(R.string.delete), style = look.value)
+        if (saved) Text(stringResource(R.string.delete), style = look.value)
     }
-    if (isAsking && choices.isAnySaved) {
+    if (isAsking && saved) {
         Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.delete_question), style = look.lead)
             BigButton(R.string.delete, look, shown.paint, {
+                alerts.stop()
                 choices.deleteAll()
                 tools.reader.stop()
                 isAsking = false
@@ -124,7 +132,7 @@ private fun Setting(
 
 /** The whole row is the switch, so that it is easy to hit. */
 @Composable
-private fun Switch(
+internal fun Switch(
     name: Int,
     note: Int,
     isOn: Boolean,

@@ -53,7 +53,7 @@ class Actions(
     val tryAgain: () -> Unit = {},
 )
 
-enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR }
+enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR, GOOD_TIME }
 
 /** What the person did on the screen, and the pictures that are ready. It outlives a turn of the phone. */
 class DayTools(
@@ -153,6 +153,10 @@ fun EpiHealthScreen(
 
                 Page.DETAILS -> {
                     InsideBars(look) { DetailsPage(shown, look) }
+                }
+
+                Page.GOOD_TIME -> {
+                    InsideBars(look) { GoodTimePage(shown, look) }
                 }
 
                 Page.SOURCES -> {
