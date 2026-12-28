@@ -147,7 +147,10 @@ object AnswerReader {
         if (rings.isEmpty()) throw BadAnswer("the shape has no outline")
         // The same outline twice would cancel out, and turn the inside into "outside".
         val outlines = rings.map { ring -> (0 until ring.size / 2).map { ring[it * 2] to ring[it * 2 + 1] }.toSet() }
-        if (outlines.toSet().size < rings.size) throw BadAnswer("the shape has the same outline twice")
+        val isTwice =
+            outlines.toSet().size < rings.size ||
+                rings.indices.any { one -> (0 until one).any { sameBoundary(rings[one], rings[it]) } }
+        if (isTwice) throw BadAnswer("the shape has the same outline twice")
         if (outlines.any { it.size < 3 }) throw BadAnswer("an outline has no inside")
         val about = raw.need("properties").asObject("properties")
         val zone =

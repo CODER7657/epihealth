@@ -69,4 +69,21 @@ class KnownDangerTest {
         assertEquals(weaker, full.keeping(asked, 700_000).warnings)
         assertEquals(weaker, partial.keeping(asked, 1_000 + 3 * 3_600_000L + 1).warnings)
     }
+
+    @Test
+    fun `the same outline with more points on it does not cancel a zone`() {
+        val square = "[[72.5,23.0],[72.7,23.0],[72.7,23.2],[72.5,23.2],[72.5,23.0]]"
+        val split = "[[72.5,23.0],[72.6,23.0],[72.7,23.0],[72.7,23.2],[72.5,23.2],[72.5,23.0]]"
+        val triangle = "[[72.5,23.0],[72.8,23.1],[72.5,23.2],[72.5,23.0]]"
+        val slanted = "[[72.5,23.0],[72.6,23.033333333333335],[72.8,23.1],[72.5,23.2],[72.5,23.0]]"
+        for (rings in listOf("$square,$split", "$split,$square", "$triangle,$slanted")) {
+            val raw = Samples.ZONES.replaceAfter("\"coordinates\":", "[$rings]},${Samples.ZONES.substringAfter("]]]},")}")
+            val read = AnswerReader.zones(raw)
+            assertEquals(rings, emptyList<Zone>(), read.zones)
+            assertEquals(rings, listOf("z1"), read.brokenIds)
+        }
+        val hole = "[[72.55,23.05],[72.65,23.05],[72.65,23.15],[72.55,23.15],[72.55,23.05]]"
+        val holed = Samples.ZONES.replaceAfter("\"coordinates\":", "[$square,$hole]},${Samples.ZONES.substringAfter("]]]},")}")
+        assertEquals(1, AnswerReader.zones(holed).zones.size)
+    }
 }
