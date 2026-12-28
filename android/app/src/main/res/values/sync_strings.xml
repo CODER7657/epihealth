@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Same choices on two devices</string>
+    <string name="sync_make">Make a code</string>
+    <string name="sync_type">Type a code</string>
+    <string name="sync_join">Use this code</string>
+    <string name="sync_cancel_code">Cancel</string>
+    <string name="sync_code">Your code</string>
+    <string name="sync_copy">Copy code</string>
+    <string name="sync_copied">Code copied</string>
+    <string name="sync_warning">Anyone with this code can change these choices.</string>
+    <string name="sync_linked">These devices now share your choices</string>
+    <string name="sync_stop">Stop on this device</string>
+    <string name="sync_delete">Delete the shared choices everywhere</string>
+    <string name="sync_delete_question">Delete the shared choices for all devices using this code? Each device will keep its own choices.</string>
+    <string name="sync_delete_confirm">Delete everywhere</string>
+    <string name="sync_stopped">Sharing stopped on this device. Your choices are still here.</string>
+    <string name="sync_deleted">Shared choices were deleted. Your choices are still here.</string>
+    <string name="sync_gone">The shared choices are gone. Your choices are still here. Make a new code to share again.</string>
+    <string name="sync_bad_code">That code should have six groups of four letters or numbers. Check the code and try again.</string>
+    <string name="sync_no_code">We couldn’t find shared choices for that code. Check it or ask the other device for a new code.</string>
+    <string name="sync_offline_setup">We couldn’t connect. Check your internet and try again.</string>
+    <string name="sync_offline_delete">We couldn’t check if the shared choices were deleted. Check your internet and try again.</string>
+    <string name="sync_limited">Too many tries. Wait a few minutes and try again.</string>
+    <string name="sync_unavailable">Sharing is out of reach right now. Try again later.</string>
+    <string name="sync_broken">We couldn’t read the answer about your shared choices. Try again later.</string>
+    <string name="sync_storage">This device couldn’t save the sharing code. Try again.</string>
+    <string name="sync_wait">Checking your shared choices…</string>
+    <string name="sync_back">Back to Settings</string>
+</resources>

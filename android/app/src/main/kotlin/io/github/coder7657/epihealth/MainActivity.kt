@@ -94,10 +94,12 @@ class MainActivity : ComponentActivity() {
         state = model.stateNow()
         if (today.tools.choices.showPicture) today.pictures.wake()
         today.tools.reader.onOpened()
+        today.tools.sync?.opened()
     }
 
     override fun onStop() {
         super.onStop()
+        today.tools.sync?.closed()
         today.tools.opening.close()
         // Who comes back wants to know about now.
         if (!isChangingConfigurations) {

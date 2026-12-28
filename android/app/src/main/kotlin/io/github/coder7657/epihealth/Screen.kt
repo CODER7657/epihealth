@@ -53,7 +53,7 @@ class Actions(
     val tryAgain: () -> Unit = {},
 )
 
-enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR }
+enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR, SYNC }
 
 /** What the person did on the screen, and the pictures that are ready. It outlives a turn of the phone. */
 class DayTools(
@@ -66,6 +66,7 @@ class DayTools(
     val drink: DrinkLabel = DrinkLabel(),
     val opening: Opening = Opening(),
 ) {
+    internal var sync: ChoiceSync? = null
     private var pages by mutableStateOf(listOf(Page.MAIN))
     val page get() = pages.last()
 
@@ -162,6 +163,8 @@ fun EpiHealthScreen(
                 Page.SETTINGS -> {
                     InsideBars(look) { SettingsPage(shown, look) }
                 }
+
+                Page.SYNC -> InsideBars(look) { SyncPage(shown, look) }
 
                 Page.LABEL -> {
                     InsideBars(look) { LabelPage(shown, look) }

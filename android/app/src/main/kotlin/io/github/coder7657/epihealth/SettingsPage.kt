@@ -48,6 +48,7 @@ fun SettingsPage(
     val choices = tools.choices
     Text(stringResource(R.string.app_name), style = look.time)
     BigTitle(stringResource(R.string.settings), look, Modifier.semantics { heading() })
+    tools.sync?.let { SyncSetting(shown, look, it) }
     Switch(R.string.read_aloud, R.string.read_aloud_note, choices.readAloud, shown, look) {
         choices.chooseReadAloud(it)
         // Said again at once, which also shows if the phone has a voice.
@@ -76,17 +77,18 @@ private fun DeleteChoices(
     val tools = shown.tools
     val choices = tools.choices
     var isAsking by rememberSaveable { mutableStateOf(false) }
+    val hasChoices = choices.isAnySaved || tools.sync?.isLinked == true
     val ask =
-        if (choices.isAnySaved) {
+        if (hasChoices) {
             Modifier.clickable(role = Role.Button) { isAsking = !isAsking }
         } else {
             Modifier.semantics(mergeDescendants = true) {}
         }
-    val note = if (choices.isAnySaved) R.string.delete_choices_note else R.string.nothing_saved
+    val note = if (hasChoices) R.string.delete_choices_note else R.string.nothing_saved
     Setting(R.string.delete_choices, note, shown.paint, look, ask) {
-        if (choices.isAnySaved) Text(stringResource(R.string.delete), style = look.value)
+        if (hasChoices) Text(stringResource(R.string.delete), style = look.value)
     }
-    if (isAsking && choices.isAnySaved) {
+    if (isAsking && hasChoices) {
         Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.delete_question), style = look.lead)
             BigButton(R.string.delete, look, shown.paint, {
