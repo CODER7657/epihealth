@@ -55,9 +55,11 @@ fun SourcesPage(
         item { Line(stringResource(R.string.privacy_note), look) }
         title(R.string.sugar_section, look)
         item { Line(stringResource(R.string.sugar_note), look) }
+        item { Line(stringResource(R.string.photo_note), look) }
         title(R.string.about_app, look)
         item { Line(stringResource(R.string.prototype_note), look) }
         item { Line(stringResource(R.string.font_note), look) }
+        item { Line(stringResource(R.string.photo_reader_note), look) }
     }
 }
 
