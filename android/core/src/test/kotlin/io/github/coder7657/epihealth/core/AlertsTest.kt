@@ -45,13 +45,14 @@ class AlertsTest {
         aqi: Int = 40,
         hours: List<HeatHour>? = null,
     ): Conditions {
-        val warnings = buildList {
-            if (heat) add(Samples.warning(Severity.DANGER))
-            if (airLevel(aqi) >= AirLevel.MODERATE) {
-                val severity = if (isDangerousAir(aqi)) Severity.DANGER else Severity.CAUTION
-                add(Warning("air", severity, "Air", null, airIndex = aqi))
+        val warnings =
+            buildList {
+                if (heat) add(Samples.warning(Severity.DANGER))
+                if (airLevel(aqi) >= AirLevel.MODERATE) {
+                    val severity = if (isDangerousAir(aqi)) Severity.DANGER else Severity.CAUTION
+                    add(Warning("air", severity, "Air", null, airIndex = aqi))
+                }
             }
-        }
         return Conditions(
             warnings.isEmpty(),
             Samples.WEATHER.copy(observedAt = time, hours = hours),
@@ -131,10 +132,21 @@ class AlertsTest {
     fun heatUsesRemainingHoursOfTodayAndCanWarnAgainAtMidnight() {
         val midnight = day.atStartOfDay(CITY_TIME).toInstant()
         val hour = Samples.NOW.atZone(CITY_TIME).hour
+
         fun withDangerAt(dangerHour: Int): Conditions {
-            val hours = List(24) {
-                HeatHour(midnight.plusSeconds(it * 3600L), if (it == dangerHour) HeatLevel.DANGER else HeatLevel.BELOW)
-            }
+            val hours =
+                List(24) {
+                    HeatHour(
+                        midnight.plusSeconds(it * 3600L),
+                        if (it ==
+                            dangerHour
+                        ) {
+                            HeatLevel.DANGER
+                        } else {
+                            HeatLevel.BELOW
+                        },
+                    )
+                }
             return conditionsAt(Samples.NOW, heat = true, hours = hours)
         }
         assertTrue(check(conditions = withDangerAt(hour - 1)).show.isEmpty())
@@ -213,11 +225,12 @@ class AlertsTest {
         val first = check(zones = listOf(zone))
         val changed = zone.copy(title = "New title")
         val second = Samples.zone("unseen")
-        val variants = listOf(
-            check(first.memory, zones = listOf(changed, second), zonesFailed = true),
-            check(first.memory, zones = listOf(second), zoneAge = TRUST_ZONES_MS + 1),
-            check(first.memory, zonesFailed = true),
-        )
+        val variants =
+            listOf(
+                check(first.memory, zones = listOf(changed, second), zonesFailed = true),
+                check(first.memory, zones = listOf(second), zoneAge = TRUST_ZONES_MS + 1),
+                check(first.memory, zonesFailed = true),
+            )
         for (result in variants) {
             assertTrue(result.show.isEmpty())
             assertTrue(result.remove.isEmpty())
@@ -232,19 +245,28 @@ class AlertsTest {
         val quiet = conditionsAt(Samples.NOW)
         for (answer in listOf(hot, quiet)) {
             val saved = if (answer == hot) AlertMemory() else first.memory
-            val cases = listOf(
-                check(saved, conditions = answer, conditionsFailed = true),
-                check(saved, conditions = answer, conditionsAge = TRUST_CONDITIONS_MS + 1),
-                check(saved, conditions = answer, conditionsArea = Area(240, 720)),
-                check(saved, conditions = answer.copy(
-                    weather = answer.weather.copy(stale = true),
-                    air = answer.air.copy(stale = true),
-                )),
-                check(saved, conditions = answer.copy(
-                    weather = answer.weather.copy(observedAt = Samples.NOW.minusSeconds(10_801)),
-                    air = answer.air.copy(observedAt = Samples.NOW.plusSeconds(1_801)),
-                )),
-            )
+            val cases =
+                listOf(
+                    check(saved, conditions = answer, conditionsFailed = true),
+                    check(saved, conditions = answer, conditionsAge = TRUST_CONDITIONS_MS + 1),
+                    check(saved, conditions = answer, conditionsArea = Area(240, 720)),
+                    check(
+                        saved,
+                        conditions =
+                            answer.copy(
+                                weather = answer.weather.copy(stale = true),
+                                air = answer.air.copy(stale = true),
+                            ),
+                    ),
+                    check(
+                        saved,
+                        conditions =
+                            answer.copy(
+                                weather = answer.weather.copy(observedAt = Samples.NOW.minusSeconds(10_801)),
+                                air = answer.air.copy(observedAt = Samples.NOW.plusSeconds(1_801)),
+                            ),
+                    ),
+                )
             for (result in cases) {
                 assertTrue(result.show.isEmpty())
                 assertTrue(result.remove.isEmpty())
@@ -259,12 +281,13 @@ class AlertsTest {
         val second = Samples.zone("second")
         val caution = zone.copy(severity = Severity.CAUTION)
         val kept = Samples.zone("old").copy(isKept = true)
-        val variants = listOf(
-            check(first.memory, zones = listOf(second), brokenIds = listOf(null)),
-            check(first.memory, zones = listOf(second, caution), brokenIds = listOf("broken")),
-            check(first.memory, zones = listOf(caution, caution, second)),
-            check(first.memory, zones = listOf(kept, second)),
-        )
+        val variants =
+            listOf(
+                check(first.memory, zones = listOf(second), brokenIds = listOf(null)),
+                check(first.memory, zones = listOf(second, caution), brokenIds = listOf("broken")),
+                check(first.memory, zones = listOf(caution, caution, second)),
+                check(first.memory, zones = listOf(kept, second)),
+            )
         for (partial in variants) {
             assertEquals(listOf(AlertKey.Zone(second.id)), partial.show.map { it.key })
             assertTrue(partial.remove.isEmpty())
@@ -323,11 +346,12 @@ class AlertsTest {
     @Test
     fun freshWarningsStillCountWhenAnotherWarningAndTheAirNumberAreBroken() {
         val full = conditionsAt(Samples.NOW, heat = true, aqi = 320)
-        val partial = full.copy(
-            hasBrokenWarnings = true,
-            warnings = full.warnings.map { it.copy(airIndex = null) },
-            air = full.air.copy(overall = null, complete = false, hasBrokenNumbers = true),
-        )
+        val partial =
+            full.copy(
+                hasBrokenWarnings = true,
+                warnings = full.warnings.map { it.copy(airIndex = null) },
+                air = full.air.copy(overall = null, complete = false, hasBrokenNumbers = true),
+            )
         val first = check(conditions = partial)
         assertEquals(listOf(Alert.Heat(day, true), Alert.Air(null)), first.show)
         assertTrue(check(first.memory, conditions = full).show.isEmpty())
@@ -336,19 +360,21 @@ class AlertsTest {
     @Test
     fun remainingHotHourAndWorstPollutantCountEvenWithoutReadableWarnings() {
         val start = day.atStartOfDay(CITY_TIME).toInstant()
-        val hours = List(24) {
-            val level = if (it == 18) HeatLevel.DANGER else HeatLevel.BELOW
-            HeatHour(start.plusSeconds(it * 3600L), level)
-        }
+        val hours =
+            List(24) {
+                val level = if (it == 18) HeatLevel.DANGER else HeatLevel.BELOW
+                HeatHour(start.plusSeconds(it * 3600L), level)
+            }
         val full = conditionsAt(Samples.NOW, heat = true, aqi = 401, hours = hours)
-        val partial = full.copy(
-            warnings = emptyList(),
-            hasBrokenWarnings = true,
-            isUnsure = true,
-            hidesDanger = true,
-            weather = full.weather.copy(complete = false, hours = hours.drop(1)),
-            air = Samples.AIR.copy(complete = false, hasBrokenNumbers = true, worst = 401),
-        )
+        val partial =
+            full.copy(
+                warnings = emptyList(),
+                hasBrokenWarnings = true,
+                isUnsure = true,
+                hidesDanger = true,
+                weather = full.weather.copy(complete = false, hours = hours.drop(1)),
+                air = Samples.AIR.copy(complete = false, hasBrokenNumbers = true, worst = 401),
+            )
         val expected = listOf(Alert.Heat(day, false), Alert.Air(401))
         for (answer in listOf(partial, partial.copy(weather = partial.weather.copy(hours = listOf(hours[18]))))) {
             val first = check(conditions = answer)
@@ -391,10 +417,15 @@ class AlertsTest {
         val saved = check(zones = listOf(zone)).memory.encode()
         val otherBody = saved.substring(0, saved.lastIndexOf('\n') + 1).replaceFirst("alerts-1", "alerts-2")
         val otherChecksum = CRC32().apply { update(otherBody.toByteArray(Charsets.UTF_8)) }.value.toString(16)
-        val corrupt = listOf(
-            null, "", saved.dropLast(1), otherBody + otherChecksum,
-            saved.replaceFirst("DANGER", "CAUTION"), "x".repeat(250_001),
-        )
+        val corrupt =
+            listOf(
+                null,
+                "",
+                saved.dropLast(1),
+                otherBody + otherChecksum,
+                saved.replaceFirst("DANGER", "CAUTION"),
+                "x".repeat(250_001),
+            )
         for (text in corrupt) {
             assertEquals(AlertMemory().encode(), AlertMemory.decode(text).encode())
             assertEquals(1, check(AlertMemory.decode(text), zones = listOf(zone)).show.size)
@@ -412,13 +443,14 @@ class AlertsTest {
         var memory = AlertMemory()
         repeat(600) { step ->
             val time = Samples.NOW.plusSeconds(step * 900L)
-            val available = candidates.mapNotNull {
-                when (random.nextInt(5)) {
-                    0 -> null
-                    1 -> it.copy(severity = Severity.CAUTION, expiresAt = time.plusSeconds(3600))
-                    else -> it.copy(title = "Edition ${random.nextInt(3)}", expiresAt = time.plusSeconds(3600))
+            val available =
+                candidates.mapNotNull {
+                    when (random.nextInt(5)) {
+                        0 -> null
+                        1 -> it.copy(severity = Severity.CAUTION, expiresAt = time.plusSeconds(3600))
+                        else -> it.copy(title = "Edition ${random.nextInt(3)}", expiresAt = time.plusSeconds(3600))
+                    }
                 }
-            }
             val badZones = random.nextInt(8) == 0
             val badConditions = random.nextInt(8) == 0
             val partialZones = random.nextBoolean()
@@ -454,16 +486,58 @@ class AlertsTest {
                     airShown = true
                 }
             }
-            val result = check(
-                memory, time, zones = available, conditions = answer,
-                brokenIds = if (partialZones) listOf(null) else emptyList(),
-                zonesFailed = badZones, conditionsFailed = badConditions,
-            )
+            val result =
+                check(
+                    memory,
+                    time,
+                    zones = available,
+                    conditions = answer,
+                    brokenIds = if (partialZones) listOf(null) else emptyList(),
+                    zonesFailed = badZones,
+                    conditionsFailed = badConditions,
+                )
             if (partialConditions) assertFalse(AlertKey.Heat in result.remove)
             assertEquals("check $step", expected, result.show.map { it.key }.toSet())
             assertEquals("check $step", expected.size, result.show.size)
             assertEquals("check $step", removed, result.remove.filterIsInstance<AlertKey.Zone>().toSet())
             memory = if (random.nextBoolean()) AlertMemory.decode(result.memory.encode()) else result.memory
         }
+    }
+
+    private fun withoutZones(
+        conditions: Conditions,
+        failed: Boolean = true,
+        now: Long = tick,
+    ) = Known(
+        city = Loading(Loaded(Samples.CITY_READ, tick)),
+        zones = Loading(failed = failed),
+        lastConditions = Loading(Loaded(conditions, tick)),
+        conditionsArea = Area.of(home),
+        where = Whereabouts.Found(Fix.of(home.lat, home.lon, 5.0, now)!!),
+    )
+
+    @Test
+    fun heatAndAirAreFoundWhenTheZonesFail() {
+        val danger = conditionsAt(Samples.NOW, heat = true, aqi = 301)
+        val expected = listOf(Alert.Heat(day, true), Alert.Air(301))
+        assertEquals(expected, withoutZones(danger.copy(serverNow = Samples.NOW)).alertsAt(tick).show)
+        assertTrue("an older server has no time", withoutZones(danger).alertsAt(tick).show.isEmpty())
+        val shown = withoutZones(danger.copy(serverNow = Samples.NOW)).alertsAt(tick).memory
+        val calm = conditionsAt(Samples.NOW).copy(serverNow = Samples.NOW)
+        assertTrue(
+            "no zone is ever taken away",
+            withoutZones(calm).alertsAt(tick, shown).remove.none { it is AlertKey.Zone },
+        )
+    }
+
+    @Test
+    fun withoutZonesNoHourLooksCalm() {
+        val calm = conditionsAt(Samples.NOW).copy(serverNow = Samples.NOW)
+        assertEquals("the zones may still come", null, withoutZones(calm, failed = false).reportAt(tick).serverNow)
+        val report = withoutZones(calm, now = tick + 60_000).reportAt(tick + 60_000)
+        assertEquals("it goes on", Samples.NOW.plusSeconds(60), report.serverNow)
+        assertEquals(Headline.CantCheck, report.dayAt().headline)
+        assertTrue(Band.BELOW !in report.dayAt().bands)
+        assertTrue(report.goodTime().windows.isEmpty())
     }
 }

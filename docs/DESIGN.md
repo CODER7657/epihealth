@@ -50,7 +50,7 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 
 `GET /api/conditions?lat=23.0&lon=72.6` -> 
 ```json
-{"status": "none|caution|danger|unknown",
+{"now": "...Z", "status": "none|caution|danger|unknown",
  "area": {"lat": 23.0, "lon": 72.6},
  "weather": {"available": true, "complete": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."},
   "hours": [{"at": "...Z", "temperature_c": 38.4, "level": "danger|caution|below|unknown"}], "hours_tomorrow": [], "measured_level": "none|caution|danger"},

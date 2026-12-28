@@ -195,7 +195,8 @@ def create_app(
         now = clock()
         weather_today = add_hours(city, weather_now, read_weather(weather_now, now), now)
         result = assess(city, weather_today, read_air(air_now, now))
-        return {"area": {"lat": near[0], "lon": near[1]}, **result}
+        # For the app's background check, when the zones can't be read.
+        return {"now": stamp(now), "area": {"lat": near[0], "lon": near[1]}, **result}
 
     if web.is_dir():
         app.mount("/", StaticFiles(directory=web, html=True))

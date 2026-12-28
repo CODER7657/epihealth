@@ -242,6 +242,8 @@ def test_a_broken_hourly_part_changes_nothing_else(client, world, name, highest)
         hours = broken["weather"].pop(day)
         good["weather"].pop(day)
         assert [hour["level"] for hour in hours] == ["unknown"] * 24
+    times = [datetime.fromisoformat(body.pop("now")) for body in (good, broken)]
+    assert times[1] - times[0] == timedelta(minutes=11)
     assert broken == good
 
 

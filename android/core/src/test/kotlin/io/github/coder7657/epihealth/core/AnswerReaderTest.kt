@@ -416,4 +416,19 @@ class AnswerReaderTest {
         }
         assertNull(AnswerReader.conditions(Samples.CONDITIONS, Samples.AREA).weather.hours)
     }
+
+    @Test
+    fun `the time of the weather is read, and an older or broken one is only missing`() {
+        fun read(now: String) =
+            AnswerReader.conditions(Samples.CONDITIONS.replaceFirst("{", "{$now"), Samples.AREA).serverNow
+        assertEquals(Samples.NOW, read(""""now":"2026-05-10T09:00:00Z","""))
+        for (broken in listOf(
+            "",
+            """"now":null,""",
+            """"now":5,""",
+            """"now":"soon",""",
+        )) {
+            assertEquals(null, read(broken))
+        }
+    }
 }

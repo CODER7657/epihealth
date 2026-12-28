@@ -87,6 +87,7 @@ object AnswerReader {
             hasBrokenWarnings = null in warnings,
             isUnsure = isContradiction(status, weather, air, found),
             hidesDanger = status == "danger" && found.none { it.severity == Severity.DANGER },
+            serverNow = orNull { root.need("now").asTime("now") },
         )
     }
 

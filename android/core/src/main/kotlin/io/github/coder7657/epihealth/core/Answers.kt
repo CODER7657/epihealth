@@ -177,6 +177,8 @@ data class Conditions(
     val isUnsure: Boolean = false,
     /** The server speaks of a danger that none of its readable warnings has. */
     val hidesDanger: Boolean = false,
+    /** Null with an older server. */
+    val serverNow: Instant? = null,
 ) {
     private val hasAllWarnings get() = !hasBrokenWarnings && !isUnsure
 
