@@ -2,6 +2,7 @@ package io.github.coder7657.epihealth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,9 +53,31 @@ import io.github.coder7657.epihealth.core.answer
 /** Longer texts are no number, and would only push the page apart. */
 private const val LONGEST = 12
 
-/** The label that the person is typing. It is gone when the app ends. */
+/** What became of the photo of a label. */
+sealed interface PhotoStep {
+    data object None : PhotoStep
+
+    data object Reading : PhotoStep
+
+    data class Done(
+        val result: PhotoResult,
+    ) : PhotoStep
+}
+
+/** The label that the person is typing or took a photo of. It is gone when the app ends. */
 class DrinkLabel {
     var label by mutableStateOf(Label())
+        private set
+
+    var photo by mutableStateOf<PhotoStep>(PhotoStep.None)
+        private set
+
+    /** The fields that still hold what the photo said. */
+    var fromPhoto by mutableStateOf(emptySet<LabelField>())
+        private set
+
+    /** Of these, the ones that the person must agree to one by one. */
+    var unsure by mutableStateOf(emptySet<LabelField>())
         private set
 
     /** Null until the person says that the numbers are right, and again after every change. */
@@ -62,16 +85,58 @@ class DrinkLabel {
         private set
 
     fun change(label: Label) {
+        val changed = this.label.changesTo(label)
+        // The number was read from one column, and the person says that it is another one.
+        val isMoved = LabelField.PER in changed && fromPhoto.containsAll(setOf(LabelField.PER, LabelField.SUGAR))
+        fromPhoto = fromPhoto - changed
+        unsure = unsure - changed
+        if (isMoved && LabelField.SUGAR in fromPhoto) unsure = unsure + LabelField.SUGAR
+        // Who types wants the typed numbers, also when the photo is ready a moment later.
+        if (photo == PhotoStep.Reading) photo = PhotoStep.None
         this.label = label
         answer = null
     }
 
-    fun confirm() {
-        answer = label.answer()
+    fun startReading() {
+        photo = PhotoStep.Reading
     }
 
-    fun clear() = change(Label())
+    /** Takes the place of all fields, because two labels must never be mixed. A failed photo changes nothing. */
+    fun onRead(result: PhotoResult) {
+        if (photo != PhotoStep.Reading) return
+        photo = PhotoStep.Done(result)
+        if (result !is PhotoResult.Found) return
+        label = result.filled.label
+        fromPhoto = result.filled.found
+        unsure = result.filled.unsure
+        answer = null
+    }
+
+    fun agree(fields: Set<LabelField>) {
+        unsure = unsure - fields
+        answer = null
+    }
+
+    fun confirm() {
+        // The size of a serving is on the page only when the sugar is counted for one.
+        val open = unsure.filter { it != LabelField.SERVING || label.per == Per.SERVING }
+        answer = open.minOrNull()?.let { LabelAnswer.Ask(it, LabelProblem.NOT_CHECKED) } ?: label.answer()
+    }
+
+    fun clear() {
+        change(Label())
+        photo = PhotoStep.None
+    }
 }
+
+private fun Label.changesTo(next: Label) =
+    buildSet {
+        if (kind != next.kind) add(LabelField.KIND)
+        if (sugar != next.sugar) add(LabelField.SUGAR)
+        if (per != next.per) add(LabelField.PER)
+        if (serving != next.serving || servingIn != next.servingIn) add(LabelField.SERVING)
+        if (pack != next.pack || packIn != next.packIn) add(LabelField.PACK)
+    }
 
 @Composable
 fun LabelPage(
@@ -91,13 +156,14 @@ fun LabelPage(
     Text(stringResource(R.string.this_drink), style = look.time)
     BigTitle(stringResource(R.string.label_title), look, Modifier.semantics { heading() })
     Text(stringResource(R.string.label_lead), Modifier.padding(bottom = 16.dp), style = look.lead)
-    Part(R.string.label_sugar, R.string.label_sugar_note, paint, look) {
+    PhotoPart(shown, look)
+    Part(R.string.label_sugar, R.string.label_sugar_note, paint, look, drink, LabelField.KIND, LabelField.SUGAR) {
         val kinds = listOf(SugarKind.ADDED to R.string.added_sugar, SugarKind.TOTAL to R.string.total_sugar)
         Pick(kinds, label.kind, paint, look) { drink.change(label.copy(kind = it)) }
         NumberField(R.string.label_sugar, label.sugar, paint, look) { drink.change(label.copy(sugar = it)) }
         Text(stringResource(R.string.grams), style = look.value)
     }
-    Part(R.string.label_per, R.string.label_per_note, paint, look) {
+    Part(R.string.label_per, R.string.label_per_note, paint, look, drink, LabelField.PER) {
         val pers =
             listOf(
                 Per.HUNDRED_ML to R.string.per_100_ml,
@@ -107,12 +173,12 @@ fun LabelPage(
         Pick(pers, label.per, paint, look) { drink.change(label.copy(per = it)) }
     }
     if (label.per == Per.SERVING) {
-        Part(R.string.label_serving, R.string.label_serving_note, paint, look) {
+        Part(R.string.label_serving, R.string.label_serving_note, paint, look, drink, LabelField.SERVING) {
             NumberField(R.string.label_serving, label.serving, paint, look) { drink.change(label.copy(serving = it)) }
             Pick(MEASURES, label.servingIn, paint, look) { drink.change(label.copy(servingIn = it)) }
         }
     }
-    Part(R.string.label_pack, R.string.label_pack_note, paint, look) {
+    Part(R.string.label_pack, R.string.label_pack_note, paint, look, drink, LabelField.PACK) {
         NumberField(R.string.label_pack, label.pack, paint, look) { drink.change(label.copy(pack = it)) }
         Pick(MEASURES, label.packIn, paint, look) { drink.change(label.copy(packIn = it)) }
     }
@@ -136,6 +202,8 @@ private fun Part(
     note: Int,
     paint: Paint,
     look: Look,
+    drink: DrinkLabel,
+    vararg fields: LabelField,
     content: @Composable () -> Unit,
 ) = Column {
     PageLine(paint)
@@ -148,8 +216,90 @@ private fun Part(
             Arrangement.spacedBy(10.dp),
             Alignment.CenterVertically,
         ) { content() }
+        val mine = fields.toSet()
+        if (mine.any(drink.unsure::contains)) {
+            Agree(stringResource(name), paint, look) { drink.agree(mine) }
+        } else if (mine.any(drink.fromPhoto::contains)) {
+            Text(stringResource(R.string.from_photo), Modifier.padding(top = 8.dp), style = look.note)
+        }
     }
 }
+
+/** A number that could be read wrongly. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Agree(
+    name: String,
+    paint: Paint,
+    look: Look,
+    onAgree: () -> Unit,
+) = FlowRow(
+    Modifier.padding(top = 10.dp),
+    Arrangement.spacedBy(10.dp),
+    Arrangement.spacedBy(10.dp),
+    Alignment.CenterVertically,
+) {
+    Text(stringResource(R.string.photo_unsure), style = look.lead)
+    val description = stringResource(R.string.ask_about, name, stringResource(R.string.yes_right))
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .background(paint.text)
+            .clickable(role = Role.Button, onClick = onAgree)
+            .semantics { contentDescription = description }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        Alignment.Center,
+    ) { Text(stringResource(R.string.yes_right), color = paint.onText, style = look.value) }
+}
+
+/** The photo comes first, because it is less work than typing. */
+@Composable
+private fun PhotoPart(
+    shown: Shown,
+    look: Look,
+) = Column(Modifier.padding(bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
+    val step = shown.tools.drink.photo
+    val isReading = step == PhotoStep.Reading
+    Box(Modifier.testTag("photo").semantics { liveRegion = LiveRegionMode.Polite }) {
+        step.words()?.let { Text(stringResource(it), style = look.lead) }
+    }
+    BigButton(
+        if (isReading) R.string.reading_photo else R.string.take_photo,
+        look,
+        shown.paint,
+        shown.actions.takePhoto,
+        isEnabled = !isReading,
+    )
+    if (!isReading) BigButton(R.string.choose_photo, look, shown.paint, shown.actions.choosePhoto, isSecond = true)
+    Text(stringResource(R.string.photo_note), style = look.note)
+}
+
+private fun PhotoStep.words() =
+    when (this) {
+        PhotoStep.None -> null
+        PhotoStep.Reading -> R.string.photo_reading
+        is PhotoStep.Done -> result.words()
+    }
+
+private fun PhotoResult.words() =
+    when (this) {
+        is PhotoResult.Found -> {
+            R.string.photo_found
+        }
+
+        is PhotoResult.Failed -> {
+            when (why) {
+                PhotoFailure.NOT_OPENED -> R.string.photo_not_opened
+                PhotoFailure.TOO_SMALL -> R.string.photo_too_small
+                PhotoFailure.TOO_DARK -> R.string.photo_too_dark
+                PhotoFailure.TOO_BRIGHT -> R.string.photo_too_bright
+                PhotoFailure.BLURRED -> R.string.photo_blurred
+                PhotoFailure.NOTHING_FOUND -> R.string.photo_nothing_found
+                PhotoFailure.NO_READER -> R.string.photo_no_reader
+            }
+        }
+    }
 
 /** Nothing is chosen at the start, because a guess could be wrong. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -261,6 +411,10 @@ private fun LabelAnswer.Ask.words(): String {
 
             LabelProblem.LARGER_THAN_PACK -> {
                 R.string.ask_larger_than_pack
+            }
+
+            LabelProblem.NOT_CHECKED -> {
+                R.string.ask_not_checked
             }
         }
     return stringResource(R.string.ask_about, name, stringResource(question))

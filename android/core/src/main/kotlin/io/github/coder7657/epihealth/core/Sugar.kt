@@ -42,6 +42,9 @@ enum class LabelProblem {
     MORE_THAN_FITS,
     OTHER_MEASURE,
     LARGER_THAN_PACK,
+
+    /** It comes from a photo and could be read wrongly, so the person must agree to it. */
+    NOT_CHECKED,
 }
 
 sealed interface LabelAnswer {

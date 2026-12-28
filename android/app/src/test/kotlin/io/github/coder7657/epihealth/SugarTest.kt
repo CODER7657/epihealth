@@ -165,7 +165,7 @@ class SugarTest {
     fun `one serving is never called the drink, and total sugar never added`() {
         showResult(Label(SugarKind.TOTAL, "12", Per.SERVING))
         assertEquals(
-            "One serving. 3 cubes of sugar. 12 g of sugar in total. You typed this. Type the size of the pack to see all of it.",
+            "One serving. 3 cubes of sugar. 12 g of sugar in total. You checked this number. Type the size of the pack to see all of it.",
             words(),
         )
     }
