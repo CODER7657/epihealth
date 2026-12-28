@@ -17,7 +17,13 @@ from fastapi.testclient import TestClient
 from epihealth import sync
 from epihealth.app import create_app
 from epihealth.auth import token_hash
-from epihealth.postgis import SYNC_TABLE, LimitedConnection, PostgresSyncStore
+from epihealth.postgis import (
+    MAX_CONNECTIONS,
+    SYNC_TABLE,
+    LimitedConnection,
+    PostgisStore,
+    PostgresSyncStore,
+)
 
 URL = "/api/sync"
 PREFS = {"read_aloud": True, "picture_3d": True, "dial_clicks": False, "language": "en"}
@@ -176,6 +182,49 @@ def test_expiry(device, spaces, world):
     assert device.get(URL, headers=active).status_code == 200
 
 
+def saved(spaces):
+    if isinstance(spaces, sync.MemorySyncStore):
+        return len(spaces._rows)
+    with spaces._transaction() as db:
+        return db.execute("SELECT count(*) FROM sync_spaces").fetchone()[0]
+
+
+def test_an_expired_space_reads_as_gone(device, world):
+    old, _ = create(device)
+    end = world.now.replace(year=world.now.year + 1)
+    world.now = end - timedelta(hours=1)
+    create(device)  # the cleanup of this day runs now, before the old space expires
+    world.now = end
+    assert device.get(URL, headers=old).status_code == 404
+    assert device.put(URL, headers=old, json=UPDATE).status_code == 404
+    assert device.get(URL, headers=old).status_code == 404
+
+
+@pytest.mark.parametrize("use", ["create", "read"])
+def test_normal_use_removes_untouched_spaces(device, spaces, world, use):
+    create(device)
+    world.now += timedelta(days=200)
+    active, _ = create(device)
+    world.now += timedelta(days=200)
+    if use == "create":
+        create(device)
+    else:
+        assert device.get(URL, headers=active).status_code == 200
+    assert saved(spaces) == (2 if use == "create" else 1)
+
+
+def test_a_failed_cleanup_does_not_fail_the_request(world, monkeypatch):
+    store = sync.MemorySyncStore()
+
+    def down(now):
+        raise sync.StoreDown
+
+    monkeypatch.setattr(store, "expire", down)
+    with browser(create_app({}, sync_store=store, clock=lambda: world.now)) as client:
+        headers, _ = create(client)
+        assert client.get(URL, headers=headers).status_code == 200
+
+
 @pytest.fixture
 def local(world):
     with browser(create_app({}, clock=lambda: world.now)) as client:
@@ -285,3 +334,26 @@ def test_database_down(monkeypatch, caplog):
             assert code not in answer.text
     assert "Sync database problem" in caplog.text
     assert code not in caplog.text
+
+
+def test_both_stores_share_one_connection_limit(monkeypatch):
+    monkeypatch.setattr("epihealth.postgis.WAIT_SECONDS", 0.05)
+    connections = []
+
+    def connect(*args, **kwargs):
+        connections.append(args)
+        raise psycopg.OperationalError
+
+    monkeypatch.setattr(LimitedConnection, "connect", connect)
+    zones, spaces = PostgisStore("dbname=unused"), PostgresSyncStore("dbname=unused")
+    held = 0
+    try:
+        while held < MAX_CONNECTIONS:
+            assert zones._free.acquire(blocking=False)
+            held += 1
+        with pytest.raises(sync.StoreDown):
+            spaces.delete("0" * 64)
+        assert not connections, "a fifth connection was opened"
+    finally:
+        for _ in range(held):
+            zones._free.release()

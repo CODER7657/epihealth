@@ -4,9 +4,12 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Context
+import android.net.Uri
 import android.view.accessibility.AccessibilityManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** Below this many megabytes for one app, a phone gets smaller pictures. */
@@ -32,8 +35,33 @@ class TodayModel(
             reader = ReadAloud(voice::stop) { if (!screenReader.isTouchExplorationEnabled) voice.say(it) },
         )
 
+    private val photos = PhotoReader(Tesseract(context))
+    private val files = context.contentResolver
+    val camera = CameraFile(context)
+    private var reading: Job? = null
+
+    /** It goes on while the phone is turned. */
+    fun readPhoto(address: Uri) {
+        reading?.cancel()
+        tools.drink.startReading()
+        reading =
+            viewModelScope.launch {
+                val result =
+                    photos.read {
+                        try {
+                            files.greyPicture(address)
+                        } finally {
+                            // Ours goes as soon as it is open. A chosen photo stays where it is.
+                            camera.delete()
+                        }
+                    }
+                tools.drink.onRead(result)
+            }
+    }
+
     /** A fresh start, and not a return or a turn of the phone. */
     fun open() {
+        camera.delete() // left over when the phone ended the app in between
         if (choices.showPicture && ValueAnimator.areAnimatorsEnabled() && !screenReader.isSpeaking()) {
             tools.opening.prepare()
         }

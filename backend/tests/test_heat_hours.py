@@ -238,13 +238,19 @@ def test_a_broken_hourly_part_changes_nothing_else(client, world, name, highest)
     world.now += timedelta(minutes=11)
     spoil(name)(world.weather)
     broken = ask(client)
-    for day in ("hours", "hours_tomorrow"):
-        hours = broken["weather"].pop(day)
-        good["weather"].pop(day)
-        assert [hour["level"] for hour in hours] == ["unknown"] * 24
     times = [datetime.fromisoformat(body.pop("now")) for body in (good, broken)]
     assert times[1] - times[0] == timedelta(minutes=11)
     assert broken == good
+
+
+@pytest.mark.parametrize("name", BROKEN)
+def test_a_broken_hourly_part_alone_leaves_the_hours_unknown(client, world, name):
+    world.weather = with_hours([38] * 25, highest=38)
+    spoil(name)(world.weather)
+    weather = ask(client)["weather"]
+    for day in ("hours", "hours_tomorrow"):
+        assert all(hour["level"] == "unknown" for hour in weather[day])
+    assert weather["max_today_c"] == 38
 
 
 def test_hours_alone_are_weather_too(client, world):
@@ -484,3 +490,24 @@ def test_an_hour_that_may_reach_the_limit_stays_a_danger_beside_unsure_hours():
     weather = add_hours(AHMEDABAD, reading, read_weather(reading, NOW), NOW)
     found = [hour["level"] for hour in weather["hours"]]
     assert found == ["unknown"] * 11 + ["danger"] * 3 + ["unknown"] * 10
+
+
+def test_the_only_hot_reading_can_be_in_the_hours(client, world):
+    world.weather = with_hours([44] * 25, highest=None)
+    del world.weather["current"]
+    body = ask(client)
+    assert body["status"] == "danger"
+    weather = body["weather"]
+    assert (weather["available"], weather["complete"]) == (True, False)
+    assert weather["max_today_c"] == 44
+
+
+@pytest.mark.parametrize("holes", [[None] * 25, []])
+def test_holes_do_not_replace_good_earlier_hours(client, world, holes):
+    world.weather = with_hours(HOT_DAY, highest=44)
+    before = ask(client)["weather"]["hours"]
+    world.now += timedelta(minutes=11)
+    world.weather = with_hours(holes, highest=44)  # current and daily are all there
+    body = ask(client)
+    assert body["weather"]["hours"] == before
+    assert body["weather"]["complete"] is True
