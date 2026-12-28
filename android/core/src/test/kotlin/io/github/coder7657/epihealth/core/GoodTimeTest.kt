@@ -11,8 +11,7 @@ class GoodTimeTest {
 
     private fun at(minute: Int): Instant = midnight.plusSeconds(minute * 60L)
 
-    private fun hours(day: Int): List<HeatHour> =
-        List(24) { HeatHour(at(day * 1440 + it * 60), HeatLevel.BELOW, 28.0) }
+    private fun hours(day: Int): List<HeatHour> = List(24) { HeatHour(at(day * 1440 + it * 60), HeatLevel.BELOW, 28.0) }
 
     private fun known(
         now: Instant,
@@ -23,22 +22,27 @@ class GoodTimeTest {
         outside: Boolean = false,
         air: Air = Samples.AIR.copy(observedAt = now),
     ): Known {
-        val conditions = Conditions(
-            nothingFound = warnings.isEmpty(),
-            weather = Samples.WEATHER.copy(observedAt = now, hours = today, tomorrow = tomorrow),
-            air = air,
-            warnings = warnings,
-        )
-        val known = Known(
-            city = Loading(Loaded(Samples.CITY_READ, 0)),
-            zones = Loading(Loaded(ZoneList(now, zones), 0)),
-            lastConditions = Loading(Loaded(conditions, 0)),
-            where = Whereabouts.Found(Fix.of(if (outside) 10.0 else 23.06, 72.56, 5.0, 0)!!),
-        )
+        val conditions =
+            Conditions(
+                nothingFound = warnings.isEmpty(),
+                weather = Samples.WEATHER.copy(observedAt = now, hours = today, tomorrow = tomorrow),
+                air = air,
+                warnings = warnings,
+            )
+        val known =
+            Known(
+                city = Loading(Loaded(Samples.CITY_READ, 0)),
+                zones = Loading(Loaded(ZoneList(now, zones), 0)),
+                lastConditions = Loading(Loaded(conditions, 0)),
+                where = Whereabouts.Found(Fix.of(if (outside) 10.0 else 23.06, 72.56, 5.0, 0)!!),
+            )
         return known.copy(conditionsArea = known.weatherPlace())
     }
 
-    private fun window(start: Int, end: Int) = GoodTimeWindow(at(start), at(end), start >= 1440)
+    private fun window(
+        start: Int,
+        end: Int,
+    ) = GoodTimeWindow(at(start), at(end), start >= 1440)
 
     @Test
     fun `a normal day starts at the exact server time and splits at midnight`() {
@@ -50,13 +54,14 @@ class GoodTimeTest {
 
     @Test
     fun `afternoon heat interrupts the run for both caution and danger`() {
-        val today = hours(0).mapIndexed { hour, value ->
-            when (hour) {
-                12, 16 -> value.copy(level = HeatLevel.CAUTION)
-                in 13..15 -> value.copy(level = HeatLevel.DANGER)
-                else -> value
+        val today =
+            hours(0).mapIndexed { hour, value ->
+                when (hour) {
+                    12, 16 -> value.copy(level = HeatLevel.CAUTION)
+                    in 13..15 -> value.copy(level = HeatLevel.DANGER)
+                    else -> value
+                }
             }
-        }
         val heat = Samples.warning(Severity.DANGER)
         val result = known(at(540), today = today, warnings = listOf(heat)).reportAt(0).goodTime()
         assertEquals(listOf(window(540, 720), window(1020, 1440), window(1440, 2880)), result.windows)
@@ -64,12 +69,13 @@ class GoodTimeTest {
 
     @Test
     fun `danger for both days leaves heat as the reason`() {
-        val result = known(
-            at(540),
-            today = hours(0).map { it.copy(level = HeatLevel.DANGER) },
-            tomorrow = hours(1).map { it.copy(level = HeatLevel.DANGER) },
-            warnings = listOf(Samples.warning(Severity.DANGER)),
-        ).reportAt(0).goodTime()
+        val result =
+            known(
+                at(540),
+                today = hours(0).map { it.copy(level = HeatLevel.DANGER) },
+                tomorrow = hours(1).map { it.copy(level = HeatLevel.DANGER) },
+                warnings = listOf(Samples.warning(Severity.DANGER)),
+            ).reportAt(0).goodTime()
         assertEquals(GoodTime(emptyList(), NoGoodTimeReason.HEAT, NoGoodTimeReason.HEAT), result)
     }
 
@@ -98,8 +104,10 @@ class GoodTimeTest {
     @Test
     fun `moderate air leaves heat caution zones and missing hours in effect`() {
         val air = Samples.warning(Severity.CAUTION, "air").copy(airIndex = 150)
-        val today = hours(0).map { if (it.at == at(600)) it.copy(level = HeatLevel.CAUTION) else it }
-            .filterNot { it.at == at(660) }
+        val today =
+            hours(0)
+                .map { if (it.at == at(600)) it.copy(level = HeatLevel.CAUTION) else it }
+                .filterNot { it.at == at(660) }
         val zone = Samples.zone(severity = Severity.CAUTION, startsAt = at(727), expiresAt = at(765))
         val result = known(at(540), today = today, warnings = listOf(air), zones = listOf(zone)).reportAt(0).goodTime()
         assertEquals(
@@ -139,8 +147,10 @@ class GoodTimeTest {
 
     @Test
     fun `missing and unknown hours each interrupt a run`() {
-        val today = hours(0).map { if (it.at == at(660)) it.copy(level = HeatLevel.UNKNOWN) else it }
-            .filterNot { it.at == at(600) }
+        val today =
+            hours(0)
+                .map { if (it.at == at(660)) it.copy(level = HeatLevel.UNKNOWN) else it }
+                .filterNot { it.at == at(600) }
         val result = known(at(540), today = today).reportAt(0).goodTime()
         assertEquals(listOf(window(540, 600), window(720, 1440), window(1440, 2880)), result.windows)
     }
@@ -168,9 +178,10 @@ class GoodTimeTest {
     @Test
     fun `stale and broken answers and locations outside the city cannot be checked`() {
         val current = known(at(540))
-        val stale = current.copy(
-            lastConditions = Loading(Loaded(current.lastConditions.last!!.value, -TRUST_CONDITIONS_MS - 1)),
-        )
+        val stale =
+            current.copy(
+                lastConditions = Loading(Loaded(current.lastConditions.last!!.value, -TRUST_CONDITIONS_MS - 1)),
+            )
         val broken = current.copy(lastConditions = current.lastConditions.failed())
         val brokenZones = current.copy(zones = Loading(Loaded(ZoneList(at(540), emptyList(), listOf(null)), 0)))
         val expected = GoodTime(emptyList(), NoGoodTimeReason.NOT_KNOWN, NoGoodTimeReason.NOT_KNOWN)
@@ -216,48 +227,55 @@ class GoodTimeTest {
             val airTrouble = (AirTrouble.entries + listOf(null)).random(random)
             val unknownAir = random.nextInt(6) == 0
             val brokenZones = random.nextInt(6) == 0
-            val spans = List(random.nextInt(6)) {
-                val start = random.nextInt(2880)
-                start until minOf(2880, start + random.nextInt(1, 180))
-            }
-            val zones = spans.mapIndexed { index, minutes ->
-                Samples.zone(id = "$index", startsAt = at(minutes.first), expiresAt = at(minutes.last + 1))
-            }
+            val spans =
+                List(random.nextInt(6)) {
+                    val start = random.nextInt(2880)
+                    start until minOf(2880, start + random.nextInt(1, 180))
+                }
+            val zones =
+                spans.mapIndexed { index, minutes ->
+                    Samples.zone(id = "$index", startsAt = at(minutes.first), expiresAt = at(minutes.last + 1))
+                }
             val hours = levels.mapIndexedNotNull { hour, level -> level?.let { HeatHour(at(hour * 60), it, 28.0) } }
-            val aqi = when (airTrouble) {
-                null -> 40
-                AirTrouble.CARE -> 150
-                AirTrouble.BAD -> 250
-                AirTrouble.DANGEROUS -> 350
-            }
+            val aqi =
+                when (airTrouble) {
+                    null -> 40
+                    AirTrouble.CARE -> 150
+                    AirTrouble.BAD -> 250
+                    AirTrouble.DANGEROUS -> 350
+                }
             val warning = Samples.warning(Severity.CAUTION, "air").copy(airIndex = aqi)
-            val current = known(
-                at(now),
-                today = hours.filter { it.at < at(1440) },
-                tomorrow = hours.filter { it.at >= at(1440) },
-                warnings = if (airTrouble == null) emptyList() else listOf(warning),
-                zones = zones,
-                air = Samples.AIR.copy(overall = AirIndex(aqi, "Test"), observedAt = at(now), stale = unknownAir),
-            )
-            val known = if (brokenZones) {
-                current.copy(zones = Loading(Loaded(ZoneList(at(now), zones, listOf(null)), 0)))
-            } else {
-                current
-            }
+            val current =
+                known(
+                    at(now),
+                    today = hours.filter { it.at < at(1440) },
+                    tomorrow = hours.filter { it.at >= at(1440) },
+                    warnings = if (airTrouble == null) emptyList() else listOf(warning),
+                    zones = zones,
+                    air = Samples.AIR.copy(overall = AirIndex(aqi, "Test"), observedAt = at(now), stale = unknownAir),
+                )
+            val known =
+                if (brokenZones) {
+                    current.copy(zones = Loading(Loaded(ZoneList(at(now), zones, listOf(null)), 0)))
+                } else {
+                    current
+                }
             val result = known.reportAt(0).goodTime()
             assertEquals("round $round", airTrouble == AirTrouble.CARE && !unknownAir, result.airNeedsCare)
 
             val airAllowsWindows = !unknownAir && (airTrouble == null || airTrouble == AirTrouble.CARE)
-            val offered = BooleanArray(2880) { minute ->
-                val time = at(minute)
-                result.windows.any { it.start <= time && time < it.end }
-            }
+            val offered =
+                BooleanArray(2880) { minute ->
+                    val time = at(minute)
+                    result.windows.any { it.start <= time && time < it.end }
+                }
             for (hour in now / 60 until 48) {
                 val remaining = maxOf(now, hour * 60) until (hour + 1) * 60
-                val clear = remaining.all { minute ->
-                    airAllowsWindows && !brokenZones && levels[minute / 60] == HeatLevel.BELOW &&
-                        spans.none { minute in it }
-                }
+                val clear =
+                    remaining.all { minute ->
+                        airAllowsWindows && !brokenZones && levels[minute / 60] == HeatLevel.BELOW &&
+                            spans.none { minute in it }
+                    }
                 for (minute in remaining) assertEquals("round $round, minute $minute", clear, offered[minute])
             }
             assertTrue("round $round", (0 until now).none { offered[it] })

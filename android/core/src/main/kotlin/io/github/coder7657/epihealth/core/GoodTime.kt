@@ -32,10 +32,12 @@ fun Report.goodTime(): GoodTime {
     val conditions = conditions ?: return unchecked
     if (!conditionsAreHere || conditions.hidesDanger) return unchecked
     val air = warningsHere.mapNotNull { it.airTrouble }.maxOrNull()
-    val airNeedsCare = air == AirTrouble.CARE && gaps.none {
-        it == Gap.CONDITIONS_OLD || it == Gap.WARNINGS_UNREADABLE || it == Gap.SERVER_UNSURE ||
-            it == Gap.AIR_MISSING || it == Gap.AIR_OLD || it == Gap.AIR_INCOMPLETE
-    }
+    val airNeedsCare =
+        air == AirTrouble.CARE &&
+            gaps.none {
+                it == Gap.CONDITIONS_OLD || it == Gap.WARNINGS_UNREADABLE || it == Gap.SERVER_UNSURE ||
+                    it == Gap.AIR_MISSING || it == Gap.AIR_OLD || it == Gap.AIR_INCOMPLETE
+            }
     if (gaps.isNotEmpty()) return unchecked.copy(airNeedsCare = airNeedsCare)
     if (air == AirTrouble.BAD || air == AirTrouble.DANGEROUS) {
         return GoodTime(emptyList(), NoGoodTimeReason.AIR, NoGoodTimeReason.AIR)
@@ -43,8 +45,11 @@ fun Report.goodTime(): GoodTime {
 
     // CARE contributes to the dial's combined bands. Remove just that advisory before checking the bands.
     val windowConditions =
-        if (airNeedsCare) conditions.copy(warnings = conditions.warnings.filterNot { it.airTrouble == AirTrouble.CARE })
-        else conditions
+        if (airNeedsCare) {
+            conditions.copy(warnings = conditions.warnings.filterNot { it.airTrouble == AirTrouble.CARE })
+        } else {
+            conditions
+        }
     val firstHour = now.atZone(CITY_TIME).hour
     val tomorrow = timeOf(HOURS_A_DAY.toDouble())!!
     val todayBands = bandsForGoodTime(now, now, windowConditions)
@@ -59,31 +64,50 @@ fun Report.goodTime(): GoodTime {
         }
 
     val zones = (affecting + later).filter { it.position == Position.INSIDE || it.position == Position.MAYBE }
-    val reasons = (firstHour until hourCount).map { hour ->
-        val start = timeOf(hour.toDouble())!!
-        val end = timeOf(hour + 1.0)!!
-        val band = bands.getOrElse(hour) { Band.UNKNOWN }
-        val heatHours = if (hour < HOURS_A_DAY) conditions.weather.hours else conditions.weather.tomorrow
-        when (band) {
-            Band.BELOW -> null
-            Band.UNKNOWN -> unknown
-            Band.CAUTION, Band.DANGER ->
-                when {
-                    zones.any { it.zone.startsAt < end && it.zone.expiresAt > maxOf(start, now) } ->
-                        NoGoodTimeReason.ZONE
-                    heatHours.orEmpty().firstOrNull { it.at == start }?.level?.severity != null ->
-                        NoGoodTimeReason.HEAT
-                    else -> unknown
+    val reasons =
+        (firstHour until hourCount).map { hour ->
+            val start = timeOf(hour.toDouble())!!
+            val end = timeOf(hour + 1.0)!!
+            val band = bands.getOrElse(hour) { Band.UNKNOWN }
+            val heatHours = if (hour < HOURS_A_DAY) conditions.weather.hours else conditions.weather.tomorrow
+            when (band) {
+                Band.BELOW -> {
+                    null
                 }
-        }
-    }
 
-    val windows = (List(firstHour) { Band.UNKNOWN } + reasons.map { if (it == null) Band.BELOW else Band.UNKNOWN })
-        .runs()
-        .filter { it.band == Band.BELOW }
-        .map {
-            GoodTimeWindow(maxOf(now, timeOf(it.from.toDouble())!!), timeOf(it.to.toDouble())!!, it.isTomorrow)
+                Band.UNKNOWN -> {
+                    unknown
+                }
+
+                Band.CAUTION, Band.DANGER -> {
+                    when {
+                        zones.any { it.zone.startsAt < end && it.zone.expiresAt > maxOf(start, now) } -> {
+                            NoGoodTimeReason.ZONE
+                        }
+
+                        heatHours
+                            .orEmpty()
+                            .firstOrNull { it.at == start }
+                            ?.level
+                            ?.severity != null -> {
+                            NoGoodTimeReason.HEAT
+                        }
+
+                        else -> {
+                            unknown
+                        }
+                    }
+                }
+            }
         }
+
+    val windows =
+        (List(firstHour) { Band.UNKNOWN } + reasons.map { if (it == null) Band.BELOW else Band.UNKNOWN })
+            .runs()
+            .filter { it.band == Band.BELOW }
+            .map {
+                GoodTimeWindow(maxOf(now, timeOf(it.from.toDouble())!!), timeOf(it.to.toDouble())!!, it.isTomorrow)
+            }
     val todayLength = HOURS_A_DAY - firstHour
     return GoodTime(
         windows,
@@ -102,7 +126,11 @@ private fun List<NoGoodTimeReason?>.noGoodTimeReason(): NoGoodTimeReason? =
     }
 
 /** The dial rounds down to five minutes. Remove zones that ended before the actual start of the check. */
-private fun Report.bandsForGoodTime(anchor: Instant, now: Instant, windowConditions: Conditions): List<Band> =
+private fun Report.bandsForGoodTime(
+    anchor: Instant,
+    now: Instant,
+    windowConditions: Conditions,
+): List<Band> =
     Report(
         heading = heading,
         gaps = gaps,
