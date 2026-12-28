@@ -183,7 +183,10 @@ fun Known.alertsAt(
     memory: AlertMemory = AlertMemory(),
     saved: AlertPlace? = null,
 ): AlertDecision {
-    val local = saved?.takeIf { where == Whereabouts.NotAsked && it.inside(city.last?.value) && !city.failed }
+    val past = saved?.takeIf { where == Whereabouts.NotAsked }
+    // Zones need no city answer. Heat and air are only for a person who was last seen inside the city.
+    val near = past?.takeIf { it.forZones }
+    val inCity = past != null && !city.failed && past.inside(city.last?.value)
     val show = mutableListOf<Alert>()
     val remove = mutableListOf<AlertKey>()
     val loadedZones = zones.last
@@ -211,11 +214,11 @@ fun Known.alertsAt(
         }
         val here = (where as? Whereabouts.Found)?.fix
         val live = here != null && !here.isTest && now - here.takenAt in 0..TRUST_FIX_MS
-        if (live || local?.forZones == true) {
+        if (live || near != null) {
             // With no live fix, report.others holds all active zones, already checked against server time.
             val matches =
-                if (local != null) {
-                    report.others.filter { it.zone.shape.position(local.place) != Position.OUTSIDE }
+                if (near != null) {
+                    report.others.filter { it.zone.shape.position(near.place) != Position.OUTSIDE }
                 } else {
                     report.affecting
                 }
@@ -245,7 +248,7 @@ fun Known.alertsAt(
     val conditions = report.conditions
     val loadedConditions = lastConditions.last
     if (clock != null && conditions != null && loadedConditions != null &&
-        loadedConditions.at in loadedConditions.askedAt..now && report.hasFreshConditions(local != null)
+        loadedConditions.at in loadedConditions.askedAt..now && report.hasFreshConditions(inCity)
     ) {
         val today = clock.atZone(CITY_TIME).toLocalDate()
         val weather = conditions.weather

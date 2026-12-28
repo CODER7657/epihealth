@@ -53,6 +53,7 @@ fun SourcesPage(
             item { Line(stringResource(R.string.accuracy, distance(it, roundUp = true)), look) }
         }
         item { Line(stringResource(R.string.privacy_note), look) }
+        item { Line(stringResource(R.string.danger_note), look) }
         title(R.string.sugar_section, look)
         item { Line(stringResource(R.string.sugar_note), look) }
         item { Line(stringResource(R.string.photo_note), look) }

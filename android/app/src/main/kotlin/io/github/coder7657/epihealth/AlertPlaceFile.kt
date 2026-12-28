@@ -16,6 +16,7 @@ import kotlin.math.roundToInt
 
 private const val SIZE = 56
 private const val GRID = 1000.0
+
 // At most half a thousandth of a degree on each axis, even at the equator.
 private const val ROUNDING_METRES = 80.0
 
@@ -90,6 +91,5 @@ internal class AlertPlaceFile(
         return AlertPlace(Place(lat, lon, reach + ROUNDING_METRES), elapsed).takeIf { it.forCity }
     }
 
-    private fun checksum(bytes: ByteBuffer) =
-        CRC32().apply { update(bytes.array(), 0, SIZE - 4) }.value.toInt()
+    private fun checksum(bytes: ByteBuffer) = CRC32().apply { update(bytes.array(), 0, SIZE - 4) }.value.toInt()
 }

@@ -118,7 +118,8 @@ Code in `android/`. It uses the three public routes above. The dial needs `weath
 - **Sugar is never guessed.** Added and total sugar, ml and g, and 100 ml and one serving are kept apart. The app asks about anything missing or unclear, such as "1,000". One cube is 4 g. It gives no verdict and no daily limit, because the official limits differ. During a heat warning, the Health Ministry's line about drinks stands next to it.
 - **A photo only fills the fields.** The phone's own camera app takes it, so the app needs no camera permission. Its copy is deleted as soon as it is open. A number that could be wrong needs its own "Yes, it's right", and nothing counts before "These are right". Total sugar comes before added sugar, because "0 g added" on a juice would look like no sugar.
 - **The text reader comes from JitPack and GitHub,** so both checksums stand in `android/gradle/verification-metadata.xml`. The build leaves out its word dictionary: labels are read just as well, and the app is 1.6 MB smaller. It works on ARM phones. On others the app says that photos can't be read.
-- **Only the choices in Settings are stored** on the phone. So after a restart without internet, a zone that was seen before is not shown. The app says so.
+- **Danger alerts check with a saved place, not with background location.** While they are on, the last place the app saw is kept, rounded to about 100 m, outside backups.
+- **Only the choices in Settings, and what danger alerts need, are stored** on the phone. So after a restart without internet, a zone that was seen before is not shown. The app says so.
 
 ## Not in this prototype
-Push alerts, background tracking, public reports, trend charts, comparison with CPCB station readings.
+Push alerts from a server, background location tracking, public reports, trend charts, comparison with CPCB station readings.

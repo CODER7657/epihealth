@@ -3,6 +3,8 @@ package io.github.coder7657.epihealth
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -14,7 +16,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.Fix
 import io.github.coder7657.epihealth.core.Known
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -38,6 +42,27 @@ class DangerSettingTest {
     }
 
     @Test
+    fun aQuietLineAsksToOpenTheAppOnlyWhileAlertsAreOnWithoutAPlace() {
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        show()
+        compose.onNodeWithText("Alerts have no place to check.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Danger alerts").performScrollTo().performClick()
+        compose.onNodeWithText("Alerts have no place to check.", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun noLineWhenAPlaceIsSaved() {
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        val alerts = DangerAlerts(app)
+        assertTrue(alerts.start())
+        val now = SystemClock.elapsedRealtime()
+        alerts.saw(Fix.of(23.04, 72.56, 5.0, now)!!, Access.PRECISE)
+        assertNotNull(alerts.savedPlace())
+        show()
+        compose.onNodeWithText("Alerts have no place to check.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun offByDefaultAndCanBeSwitchedOffAgain() {
         shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
         show()
@@ -58,7 +83,11 @@ class DangerSettingTest {
         compose.onNodeWithText("This phone won’t show alerts.", substring = true).assertExists()
         compose.onNodeWithText("Open app settings").performScrollTo().assertExists()
         compose.onNodeWithText("Delete my choices").performScrollTo().performClick()
-        compose.onAllNodesWithText("Delete").onLast().performScrollTo().performClick()
+        compose
+            .onAllNodesWithText("Delete")
+            .onLast()
+            .performScrollTo()
+            .performClick()
         compose.onNodeWithText("Danger alerts").assertIsOff()
         assertTrue(store.all.isEmpty())
     }

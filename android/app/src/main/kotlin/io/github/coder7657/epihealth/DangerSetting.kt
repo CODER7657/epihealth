@@ -38,6 +38,10 @@ internal fun DangerSetting(
         }
     }
     if (failed) Text(stringResource(R.string.danger_failed), style = look.lead)
+    // Read again with every new state, because the place may have just been saved.
+    if (alerts.enabled && shown.state.run { alerts.savedPlace() == null }) {
+        Text(stringResource(R.string.danger_no_place), style = look.source)
+    }
     if (alerts.enabled && !asking && !alerts.allowed()) {
         Text(stringResource(R.string.danger_blocked), style = look.lead)
         BigButton(R.string.open_app_settings, look, shown.paint, shown.actions.openAppSettings)

@@ -17,8 +17,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.coder7657.epihealth.core.CITY_TIME
 import io.github.coder7657.epihealth.core.NoGoodTimeReason
+import io.github.coder7657.epihealth.core.Source
 import io.github.coder7657.epihealth.core.goodTime
 import java.time.Instant
+
+private const val AIR_SOURCE = "https://app.cpcbccr.com/ccr_docs/About_AQI.pdf"
 
 @Composable
 fun GoodTimePage(
@@ -40,7 +43,13 @@ fun GoodTimePage(
     Text(stringResource(R.string.air_only_now), style = look.lead)
     if (hours.airNeedsCare) {
         Text(stringResource(R.string.air_protect), style = look.lead)
-        Text(stringResource(R.string.air_board), style = look.source)
+        val name = stringResource(R.string.air_board)
+        SourceLink(name, Source(name, AIR_SOURCE), shown.actions, look)
+    }
+    if (hours.windows.isNotEmpty()) {
+        Text(stringResource(R.string.outside_not_safe), style = look.lead)
+    } else {
+        for (gap in report.gaps) Text(stringResource(gap.words()), style = look.lead)
     }
     for (tomorrow in listOf(false, true)) {
         PageLine(shown.paint)
@@ -53,7 +62,7 @@ fun GoodTimePage(
                     NoGoodTimeReason.HEAT -> R.string.outside_heat
                     NoGoodTimeReason.AIR -> R.string.outside_air
                     NoGoodTimeReason.ZONE -> R.string.outside_zone
-                    NoGoodTimeReason.NOT_KNOWN -> R.string.not_known
+                    NoGoodTimeReason.NOT_KNOWN -> R.string.outside_unknown
                 }
             Text(stringResource(words), style = look.lead)
         }

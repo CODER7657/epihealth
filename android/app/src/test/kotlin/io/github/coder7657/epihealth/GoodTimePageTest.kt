@@ -3,6 +3,7 @@ package io.github.coder7657.epihealth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -38,6 +39,7 @@ class GoodTimePageTest {
         level: HeatLevel = HeatLevel.BELOW,
         warnings: List<Warning> = emptyList(),
         scale: Float = 1f,
+        latitude: Double = 23.04,
     ) {
         val midnight = Instant.parse("2026-05-09T18:30:00Z")
         val hours = List(48) { HeatHour(midnight.plusSeconds(it * 3600L), level, 30.0) }
@@ -55,7 +57,7 @@ class GoodTimePageTest {
                 zones = Loading(Loaded(AnswerReader.zones(Answers.NO_ZONES), 0)),
                 lastConditions = Loading(Loaded(conditions, 0)),
                 conditionsArea = area,
-                where = Whereabouts.Found(Fix.of(23.04, 72.56, 5.0, 0)!!),
+                where = Whereabouts.Found(Fix.of(latitude, 72.56, 5.0, 0)!!),
             )
         val state = ScreenState(known.reportAt(0), "Ahmedabad", Access.PRECISE, false)
         val tools = DayTools()
@@ -78,10 +80,23 @@ class GoodTimePageTest {
     }
 
     @Test
+    fun goodHoursAreNeverCalledSafe() {
+        show()
+        compose.onNodeWithText("That doesn’t mean they are safe.", substring = true).assertExists()
+    }
+
+    @Test
+    fun outsideTheCitySaysWhy() {
+        show(latitude = 19.07)
+        compose.onNodeWithText("We don’t cover this place yet", substring = true).assertExists()
+        compose.onAllNodesWithText("We can’t say. We couldn’t check everything.").assertCountEquals(2)
+    }
+
+    @Test
     fun airCareNamesThePeopleFromTheOfficialLine() {
         show(warnings = listOf(Warning("air", Severity.CAUTION, "Air", null, airIndex = 150)))
         compose.onNodeWithText("Protect children, elderly individuals", substring = true).assertExists()
-        compose.onNodeWithText("Central Pollution Control Board, India").assertExists()
+        compose.onNodeWithText("Central Pollution Control Board, India").assertHasClickAction()
         compose.onNodeWithText("Now to midnight").assertExists()
     }
 
@@ -94,6 +109,7 @@ class GoodTimePageTest {
     @Test
     fun missingHoursAreUnknown() {
         show(HeatLevel.UNKNOWN)
-        compose.onAllNodesWithText("Not known").assertCountEquals(2)
+        compose.onAllNodesWithText("We can’t say. We couldn’t check everything.").assertCountEquals(2)
+        compose.onNodeWithText("We know of no warning", substring = true).assertDoesNotExist()
     }
 }
