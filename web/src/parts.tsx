@@ -28,7 +28,7 @@ export function WarningCard({ title, hazard, severity, detail, advice }: CardPro
   return (
     <article className={`warning ${severity}`}>
       <p className="tag">
-        <strong>{SEVERITY_NAMES[severity]}</strong> {HAZARD_NAMES[hazard] ?? hazard}
+        <strong>{SEVERITY_NAMES[severity]}</strong> {Object.hasOwn(HAZARD_NAMES, hazard) ? HAZARD_NAMES[hazard] : hazard}
       </p>
       <h3>{title}</h3>
       {detail && <p className="detail">{detail}</p>}

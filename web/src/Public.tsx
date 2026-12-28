@@ -5,6 +5,7 @@ import { MapView } from "./MapView";
 import { localTime, SourceLink, WarningCard } from "./parts";
 import { isOld, LEVEL_TEXT, MAYBE_TEXT, pageLevel } from "./status";
 import { useZones } from "./useZones";
+import { unreadableZonesText } from "./zoneList";
 
 const LOCATION_ERRORS: Record<number, string> = {
   1: "Location is turned off for this page.",
@@ -14,7 +15,7 @@ const LOCATION_ERRORS: Record<number, string> = {
 const OTHER_WAYS = "You can click the map or type a place instead.";
 
 export function Public({ city }: { city: City }) {
-  const { zones, loaded, tried, fresh, now } = useZones();
+  const { zones, loaded, tried, fresh, brokenCount, now } = useZones();
   const [place, setPlace] = useState<Place | null>(null);
   const [message, setMessage] = useState("");
   const [locating, setLocating] = useState(false);
@@ -124,7 +125,7 @@ export function Public({ city }: { city: City }) {
 
   const found = here.length + maybe.length > 0 || Boolean(conditions?.warnings.length);
   const waiting = covered && !found && (!tried || (!conditions && !failed));
-  const level = pageLevel([...here, ...maybe], fresh, failed ? conditions && { ...conditions, status: "unknown" } : conditions, now);
+  const level = pageLevel([...here, ...maybe], fresh && !brokenCount, failed ? conditions && { ...conditions, status: "unknown" } : conditions, now);
   let heading = LEVEL_TEXT[level];
   let look: string = level;
   const certain = [...here.map((zone) => zone.properties), ...(conditions?.warnings ?? [])];
@@ -141,6 +142,7 @@ export function Public({ city }: { city: City }) {
       <section className="side">
         <div className={`status ${look}`} role="status" aria-live="polite">
           <h2>{heading}</h2>
+          {brokenCount > 0 && <p>{unreadableZonesText(brokenCount)}</p>}
           {missing.map((line) => (
             <p key={line}>{line}</p>
           ))}

@@ -4,6 +4,7 @@ import { parsePoints } from "./geo";
 import { MapView } from "./MapView";
 import { HAZARD_NAMES, localTime } from "./parts";
 import { useZones } from "./useZones";
+import { unreadableZonesText } from "./zoneList";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
 const asLines = (points: Place[]) => points.map(({ lat, lon }) => `${lat}, ${lon}`).join("\n");
@@ -61,7 +62,7 @@ export function Official({ city }: { city: City }) {
 type DeskProps = { city: City; token: string; name: string; onSignOut: () => void };
 
 function Desk({ city, token, name, onSignOut }: DeskProps) {
-  const { zones, loaded, fresh, now, reload } = useZones();
+  const { zones, loaded, fresh, brokenCount, now, reload } = useZones();
   const [points, setPoints] = useState<Place[]>([]);
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
@@ -213,7 +214,8 @@ function Desk({ city, token, name, onSignOut }: DeskProps) {
         <h2>Open zones</h2>
         {!fresh && (loaded || zones.length > 0) && <p role="alert">This list may be out of date.</p>}
         {!loaded && <p>{fresh ? "Loading…" : "The list has not loaded yet."}</p>}
-        {loaded && open.length === 0 && <p>There are no open zones.</p>}
+        {brokenCount > 0 && <p role="alert">{unreadableZonesText(brokenCount)}</p>}
+        {loaded && !brokenCount && open.length === 0 && <p>There are no open zones.</p>}
         <ul className="zones">
           {open.map((zone) => (
             <li key={zone.id}>

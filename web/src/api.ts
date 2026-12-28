@@ -1,5 +1,6 @@
 import type { Polygon } from "geojson";
-import { isConditions, isTime, isZone } from "./checks";
+import { isConditions, isZone } from "./checks";
+import { readZoneList } from "./zoneList";
 
 /** accuracy: the real place is within this many metres. Absent for a place someone picked. */
 export type Place = { lat: number; lon: number; accuracy?: number };
@@ -87,13 +88,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 const signedIn = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 export const getCity = () => call<City>("/api/city");
-export async function getZones(): Promise<{ zones: Zone[]; serverTime: number }> {
-  const body = await call<{ now?: unknown; features?: unknown }>("/api/zones");
-  // One zone that can't be read could be the one that matters, so the whole list is refused.
-  if (!isTime(body.now) || !Array.isArray(body.features) || !body.features.every(isZone)) {
-    throw new Error("The list of zones can't be read.");
-  }
-  return { zones: body.features, serverTime: Date.parse(body.now) };
+export async function getZones() {
+  return readZoneList(await call<unknown>("/api/zones"));
 }
 
 export async function getConditions(area: Place): Promise<Conditions> {
