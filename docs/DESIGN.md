@@ -53,7 +53,7 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 {"status": "none|caution|danger|unknown",
  "area": {"lat": 23.0, "lon": 72.6},
  "weather": {"available": true, "complete": true, "temperature_c": 31.2, "max_today_c": 34.0, "uv_index": 5.1, "observed_at": "...Z", "stale": false, "source": {"name": "Open-Meteo", "url": "..."},
-  "hours": [{"at": "...Z", "temperature_c": 38.4, "level": "danger|caution|below|unknown"}], "measured_level": "none|caution|danger"},
+  "hours": [{"at": "...Z", "temperature_c": 38.4, "level": "danger|caution|below|unknown"}], "hours_tomorrow": [], "measured_level": "none|caution|danger"},
  "air": {"available": true, "complete": true, "overall": {"index": 120, "category": "Moderate", "dominant": "PM2.5"}, "note": "...", "pollutants": [{"name": "PM2.5", "index": 120, "category": "Moderate", "average": 66.0, "unit": "ug/m3", "hours": 24}], "observed_at": "...Z", "stale": false, "source": {"name": "...", "url": "..."}},
  "warnings": [{"hazard": "air", "severity": "caution", "title": "...", "advice": {}}]}
 ```
@@ -63,6 +63,7 @@ Every zone route answers 503 when the database can't be reached. After a failed 
 - The heat plan judges the whole day by its maximum. `max_today_c` is never under the hottest hour, so `status` and `warnings` can't be calmer than an hour. `below` means "under the limits in this hour", never "no warning".
 - An hour counts with the hotter of its start and its end. `temperature_c` is the forecast for its start. The last measurement counts for the hour now and the next one, because a newer one can come only after the full hour.
 - The day's maximum is often a little above the hottest hour (up to 2.7 degrees in 310 real days). That difference is added to every hour before judging it. With more than 3 degrees the two contradict each other. A level under `danger` needs both ends of the hour, fresh and without that contradiction. Anything else is `unknown`.
+- `hours_tomorrow` has the same form and rules for the next day, with that day's own maximum. It changes nothing about today: not `status`, `warnings`, `max_today_c` or `hours`. Without the maximum of tomorrow, only a danger is said. `[]` when tomorrow isn't known.
 - `measured_level` is the level of the last measurement alone, so the app can tell it from the forecast. `null` without a fresh one.
 - A missing or impossible value, a wrong unit, or times in a wrong order give `unknown`. So does a forecast more than 3 hours old, but a danger in it stays.
 

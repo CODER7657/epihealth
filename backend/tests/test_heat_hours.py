@@ -6,8 +6,13 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from conftest import CELSIUS, weather_body
+from conftest import CELSIUS, NOW, weather_body
 from test_conditions import ask
+
+from epihealth.city import AHMEDABAD
+from epihealth.conditions import read_weather
+from epihealth.feeds import Reading
+from epihealth.hours import add_hours
 
 DAY_START = datetime(2026, 5, 9, 18, 30, tzinfo=UTC)  # midnight in Ahmedabad
 HOT_DAY = [30] * 11 + [40, 42, 44, 44, 42] + [38] * 9  # 24 hours and the midnight after them
@@ -233,10 +238,11 @@ def test_a_broken_hourly_part_changes_nothing_else(client, world, name, highest)
     world.now += timedelta(minutes=11)
     spoil(name)(world.weather)
     broken = ask(client)
-    hours = broken["weather"].pop("hours")
-    good["weather"].pop("hours")
+    for day in ("hours", "hours_tomorrow"):
+        hours = broken["weather"].pop(day)
+        good["weather"].pop(day)
+        assert [hour["level"] for hour in hours] == ["unknown"] * 24
     assert broken == good
-    assert [hour["level"] for hour in hours] == ["unknown"] * 24
 
 
 def test_hours_alone_are_weather_too(client, world):
@@ -320,3 +326,113 @@ def test_the_newest_forecast_wins(client, world):
     world.now += timedelta(minutes=11)
     world.weather = with_hours([38] * 13 + [44] + [38] * 11, uv=None)
     assert levels(client)[13] == "danger"
+
+
+HOT_TOMORROW = [30] * 11 + [40, 42, 44, 44, 42] + [38] * 8
+
+
+def two_days(today, tomorrow, after=30, **day):
+    """With the first hour of the day after, where the last hour of tomorrow ends."""
+    hottest = [t for t in numbers(tomorrow) if t <= 60]
+    maximums = {"highest": max(numbers(today)), "highest_tomorrow": max(hottest)} | day
+    maximums["tomorrow"] = maximums.pop("highest_tomorrow")
+    return with_hours([*today, *tomorrow, after], **maximums)
+
+
+def tomorrow_levels(client):
+    return [hour["level"] for hour in ask(client)["weather"]["hours_tomorrow"]]
+
+
+def test_tomorrow_has_its_own_hours_with_the_same_limits(client, world):
+    world.weather = two_days([30] * 24, HOT_TOMORROW)
+    hours = ask(client)["weather"]["hours_tomorrow"]
+    assert [h["level"] for h in hours] == (
+        ["below"] * 11 + ["caution"] + ["danger"] * 3 + ["caution"] + ["below"] * 8
+    )
+    assert hours[0] == {"at": "2026-05-10T18:30:00Z", "temperature_c": 30, "level": "below"}
+    assert hours[23]["at"] == "2026-05-11T17:30:00Z"
+
+
+def weather_of(body, now=NOW):
+    reading = Reading(body, now)
+    return add_hours(AHMEDABAD, reading, read_weather(reading, now), now)
+
+
+TOMORROWS = [[30] * 24, [59] * 24, [None] * 24, ["x"] * 24, HOT_TOMORROW]
+
+
+@pytest.mark.parametrize("tomorrow", TOMORROWS)
+@pytest.mark.parametrize("highest", [10, 30, 59, None, "x"])
+@pytest.mark.parametrize("today", [[30] * 24, HOT_DAY[:24], [None] * 24])
+@pytest.mark.parametrize("at", [0, 14, 23.9])
+def test_tomorrow_changes_nothing_about_today(tomorrow, highest, today, at):
+    now = DAY_START + timedelta(hours=at)
+    # Midnight belongs to both days.
+    body = two_days(today, [30, *tomorrow[1:]], highest_tomorrow=highest, now=now)
+    alone = with_hours([*today, 30], highest=max(numbers(today)), now=now)
+    found, expected = weather_of(body, now), weather_of(alone, now)
+    del found["hours_tomorrow"], expected["hours_tomorrow"]
+    assert found == expected
+
+
+@pytest.mark.parametrize("bad", [None, "44", -200, 99])
+def test_a_bad_value_tomorrow_is_unknown(client, world, bad):
+    world.weather = two_days([30] * 24, [38] * 14 + [bad] + [38] * 9)
+    assert tomorrow_levels(client)[12:16] == ["below", "unknown", "unknown", "below"]
+
+
+@pytest.mark.parametrize("highest", [None, "44", 99])
+def test_tomorrow_without_its_maximum_is_never_calm(client, world, highest):
+    world.weather = two_days([30] * 24, HOT_TOMORROW, highest_tomorrow=highest)
+    found = tomorrow_levels(client)
+    assert set(found) == {"unknown", "danger"}
+    assert found.count("danger") == 3
+
+
+def test_a_maximum_of_tomorrow_above_every_hour_lifts_its_hours(client, world):
+    world.weather = two_days([30] * 24, HOT_TOMORROW, highest_tomorrow=45.5)
+    assert tomorrow_levels(client)[11:17] == ["danger"] * 5 + ["below"]
+    world.now += timedelta(minutes=11)
+    world.weather = two_days([30] * 24, [30] * 24, highest_tomorrow=44)
+    assert set(tomorrow_levels(client)) == {"unknown"}, "the two contradict each other"
+
+
+def test_the_last_hour_of_tomorrow_needs_its_end(client, world):
+    world.weather = two_days([30] * 24, [30] * 24, after=None)
+    assert tomorrow_levels(client) == ["below"] * 23 + ["unknown"]
+    asked = [url for url in world.requests if "air-quality" not in url.host]
+    assert asked[0].params["forecast_days"] == "3"
+
+
+def test_an_old_forecast_of_tomorrow_can_warn_but_not_calm(client, world):
+    world.weather = two_days([30] * 24, HOT_TOMORROW)
+    ask(client)
+    world.weather = lambda: httpx.Response(500)
+    world.now += timedelta(hours=3, minutes=1)
+    found = tomorrow_levels(client)
+    assert found[11:16] == ["unknown", "danger", "danger", "danger", "unknown"]
+    assert "below" not in found
+
+
+def test_tomorrow_becomes_today_at_midnight(client, world):
+    world.weather = two_days([30] * 24, HOT_TOMORROW)
+    before = ask(client)["weather"]["hours_tomorrow"]
+    world.weather = lambda: httpx.Response(500)
+    world.now = DAY_START + timedelta(days=1, minutes=1)
+    after = ask(client)["weather"]
+    assert [h["at"] for h in after["hours"]] == [h["at"] for h in before]
+    assert after["hours_tomorrow"] == [], "nobody asked for that day yet"
+
+
+def test_a_measurement_before_midnight_counts_for_the_first_hour_of_tomorrow(client, world):
+    world.now = DAY_START + timedelta(hours=23, minutes=30)
+    world.weather = two_days([30] * 24, [30] * 24, temp=43.4, now=world.now)
+    assert tomorrow_levels(client)[:2] == ["danger", "below"]
+
+
+def test_a_day_after_without_tomorrow_has_no_hours(client, world):
+    world.weather = two_days([30] * 24, [30] * 24)
+    world.weather["daily"] = {k: v[:2] for k, v in world.weather["daily"].items()}
+    weather = ask(client)["weather"]
+    assert weather["hours_tomorrow"] == []
+    assert len(weather["hours"]) == 24

@@ -65,19 +65,32 @@ CASES = {
     "smoke-danger": day(FINE, 29, 320, uv=5, now="11:00"),
     "both": day(HOT, 44.2, 320, uv=9),
     "holes": day(HOLES, 43.8, 142, uv=9, now="13:10"),
+    # Tomorrow is like today, except here.
+    "hot-tomorrow": day(FINE, 32, tomorrow=HOT),
+    "fine-tomorrow": day(HOT, 44.2, uv=9, tomorrow=FINE),
+    "holes-tomorrow": day(FINE, 32, tomorrow=HOLES),
+    "hot-tomorrow-evening": day(FINE, 29, uv=0, now="21:20", tomorrow=HOT),
+    "no-tomorrow": day(FINE, 32, tomorrow=None),
 }
 
 
 def answer(case):
     hour, minute = map(int, case["now"].split(":"))
     now = MIDNIGHT + timedelta(hours=hour, minutes=minute)
-    known = [c for c in case["hours"] if c is not None]
+    tomorrow = case.get("tomorrow", case["hours"]) or [None] * 25
+    highest, highest_tomorrow = (
+        max((c for c in hours if c is not None), default=None)
+        for hours in (case["hours"], tomorrow)
+    )
     world = World()
     world.now = now
-    world.weather = weather_body(now=now, highest=max(known), uv=case["uv"], temp=case["temp"])
+    world.weather = weather_body(
+        now=now, highest=highest, uv=case["uv"], temp=case["temp"], tomorrow=highest_tomorrow
+    )
     world.weather["hourly"] = {
-        "time": [int(MIDNIGHT.timestamp()) + 3600 * n for n in range(25)],
-        "temperature_2m": case["hours"],
+        "time": [int(MIDNIGHT.timestamp()) + 3600 * n for n in range(49)],
+        # The midnight between them belongs to both.
+        "temperature_2m": [*case["hours"], *tomorrow[1:]],
     }
     world.weather["hourly_units"] = {"temperature_2m": CELSIUS}
     if case["air"] is None:

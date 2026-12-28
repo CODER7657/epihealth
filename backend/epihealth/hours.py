@@ -1,11 +1,12 @@
-"""Splits today's heat into hours. The day's own warning comes from conditions.py."""
+"""Splits the heat of today and tomorrow into hours. The day's warning comes from conditions.py."""
 
 import math
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
 from .city import City
-from .conditions import CELSIUS, POSSIBLE_C, STALE_AFTER, moment, part, stamp, within
+from .conditions import CELSIUS, POSSIBLE_C, STALE_AFTER, highest_on, moment, part, stamp, within
 from .feeds import Reading
 
 HOUR = timedelta(hours=1)
@@ -14,12 +15,15 @@ DAY = timedelta(days=1)
 # hour. With a larger gap the two forecasts contradict each other.
 MAX_GAP_C = 3.0
 
+Day = tuple[datetime, datetime]
+
 
 def add_hours(
     city: City, reading: Reading | None, weather: dict[str, Any], now: datetime
 ) -> dict[str, Any]:
-    """The same weather with `hours` and `measured_level`, and never a day cooler than its hours.
+    """The same weather with `hours`, `hours_tomorrow` and `measured_level`.
 
+    The day is never cooler than its hours. Tomorrow changes nothing about today.
     Each hour of the city's day is "danger", "caution", "below" the limits, or "unknown".
     "below" is not "no warning": the day is judged by its maximum, and only `status` can say "none".
     """
@@ -29,53 +33,87 @@ def add_hours(
     else:
         reached = city.heat_level(measured)
         measured_level = reached.severity if reached else "none"
-    weather = weather | {"measured_level": measured_level}
+    weather = weather | {"measured_level": measured_level, "hours": [], "hours_tomorrow": []}
     readings = (reading, *reading.earlier) if reading else ()
-    day = next((found for r in readings if (found := _today(r.body, now))), None)
-    if day is None:
-        return weather | {"hours": []}
-    temperatures: dict[datetime, float] = {}
-    fresh: set[datetime] = set()
-    for one in readings:
-        for at, celsius in _temperatures(one.body).items():
-            if at not in temperatures:
-                temperatures[at] = celsius
-                if now - one.fetched_at <= STALE_AFTER:
-                    fresh.add(at)
-
-    start, end = day
-    starts = [start + n * HOUR for n in range((end - start) // HOUR)]
-    known = [temperatures[at] for at in (*starts, end) if at in temperatures]
+    today = _first(_day_of(r.body, now) for r in readings)
+    if today is None:
+        return weather
+    forecast = _Forecast(city, readings, measured, now)
+    known = forecast.known(today)
     highest = weather["max_today_c"]
     if known:
         highest = max(*known, -math.inf if highest is None else highest)
         weather = weather | {"available": True, "max_today_c": highest}
-    gap = highest - max(known) if known else 0.0
-    is_contradiction = gap > MAX_GAP_C
+    weather = weather | {"hours": forecast.hours(today, highest)}
+    end = today[1]
+    tomorrow = _first(_day_of(r.body, end) for r in readings)
+    if tomorrow is None:
+        return weather
+    is_fresh = [r for r in readings if now - r.fetched_at <= STALE_AFTER]
+    highest = _first(highest_on(r.body, end) for r in is_fresh)
+    return weather | {"hours_tomorrow": forecast.hours(tomorrow, highest)}
 
-    def level(at: datetime) -> str:
-        ends = [t for t in (at, at + HOUR) if t in temperatures]
+
+class _Forecast:
+    """The hourly temperatures of all readings. The newest reading that has an hour counts."""
+
+    def __init__(
+        self, city: City, readings: tuple[Reading, ...], measured: float | None, now: datetime
+    ) -> None:
+        self.city, self.measured, self.now = city, measured, now
+        self.temperatures: dict[datetime, float] = {}
+        self.fresh: set[datetime] = set()
+        for one in readings:
+            for at, celsius in _temperatures(one.body).items():
+                if at not in self.temperatures:
+                    self.temperatures[at] = celsius
+                    if now - one.fetched_at <= STALE_AFTER:
+                        self.fresh.add(at)
+
+    def known(self, day: Day) -> list[float]:
+        found = (self.temperatures.get(at) for at in (*_starts(day), day[1]))
+        return [celsius for celsius in found if celsius is not None]
+
+    def hours(self, day: Day, highest: float | None) -> list[dict[str, Any]]:
+        known = self.known(day)
+        gap = max(0.0, highest - max(known)) if known and highest is not None else 0.0
+        # Without its maximum, nobody knows how hot the day gets between two hours.
+        is_sure = highest is not None and gap <= MAX_GAP_C
+        return [
+            {
+                "at": stamp(at),
+                "temperature_c": self.temperatures.get(at),
+                "level": self._level(at, gap, is_sure),
+            }
+            for at in _starts(day)
+        ]
+
+    def _level(self, at: datetime, gap: float, is_sure: bool) -> str:
+        ends = [t for t in (at, at + HOUR) if t in self.temperatures]
         # The day's maximum can lie between two hours, so every hour may be that much hotter.
-        heat = [temperatures[t] + (0 if is_contradiction else gap) for t in ends]
+        heat = [self.temperatures[t] + (gap if is_sure else 0) for t in ends]
         # A newer one can come only after the full hour, so it counts for the next hour too.
-        if measured is not None and at - HOUR <= now < at + HOUR:
-            heat.append(measured)
-        found = city.heat_level(round(max(heat), 1)) if heat else None
+        if self.measured is not None and at - HOUR <= self.now < at + HOUR:
+            heat.append(self.measured)
+        found = self.city.heat_level(round(max(heat), 1)) if heat else None
         if found and found.severity == "danger":
             return found.severity
         # Anything lower could be too calm when an end is missing, old or contradicts the day.
-        if len(ends) < 2 or not fresh.issuperset(ends) or is_contradiction:
+        if len(ends) < 2 or not self.fresh.issuperset(ends) or not is_sure:
             return "unknown"
         return found.severity if found else "below"
 
-    hours = [
-        {"at": stamp(at), "temperature_c": temperatures.get(at), "level": level(at)}
-        for at in starts
-    ]
-    return weather | {"hours": hours}
+
+def _first[T](found: Iterable[T | None]) -> T | None:
+    return next((one for one in found if one is not None), None)
 
 
-def _today(body: dict[str, Any], now: datetime) -> tuple[datetime, datetime] | None:
+def _starts(day: Day) -> list[datetime]:
+    start, end = day
+    return [start + n * HOUR for n in range((end - start) // HOUR)]
+
+
+def _day_of(body: dict[str, Any], now: datetime) -> Day | None:
     """Midnight to midnight in the city. A day has 23 or 25 hours when the clocks change."""
     starts = part(body, "daily").get("time")
     days = [moment(value) for value in starts] if isinstance(starts, list) else []

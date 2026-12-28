@@ -68,7 +68,7 @@ def moment(value: Any) -> datetime | None:
         return None
 
 
-def _highest_today(body: dict[str, Any], now: datetime) -> float | None:
+def highest_on(body: dict[str, Any], now: datetime) -> float | None:
     daily = part(body, "daily")
     starts, values = daily.get("time"), daily.get("temperature_2m_max")
     if part(body, "daily_units").get("temperature_2m_max") != CELSIUS:
@@ -115,7 +115,7 @@ def read_weather(reading: Reading | None, now: datetime) -> dict[str, Any]:
     }
     if reading is None:
         return result
-    highest, measured = _highest_today(reading.body, now), _measured(reading.body, now)
+    highest, measured = highest_on(reading.body, now), _measured(reading.body, now)
 
     def only_fresh(values: dict[str, Measured]) -> dict[str, Measured]:
         return {name: value for name, value in values.items() if now - value[0] <= STALE_AFTER}
@@ -124,7 +124,7 @@ def read_weather(reading: Reading | None, now: datetime) -> dict[str, Any]:
     complete = highest is not None and len(fresh) == 2 and not reading.update_failed
     for older in reading.earlier:
         if highest is None:
-            highest = _highest_today(older.body, now)
+            highest = highest_on(older.body, now)
         for name, found in only_fresh(_measured(older.body, now)).items():
             if name not in fresh or found[0] > fresh[name][0]:
                 fresh[name] = found
