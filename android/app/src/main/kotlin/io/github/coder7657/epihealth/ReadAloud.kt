@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import io.github.coder7657.epihealth.core.Band
+import io.github.coder7657.epihealth.core.CITY_TIME
 import io.github.coder7657.epihealth.core.DayView
 import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.Position
@@ -106,6 +107,11 @@ fun Report.hazards(now: DayView): Map<String, Int> =
             Band.BELOW, Band.UNKNOWN -> Unit
         }
         now.severity?.let { put("the large words", it.ordinal) }
+        // One for each day, so that the danger of the day after is said again.
+        val at = now.at
+        if (at != null && now.dangerTomorrow != null) {
+            put("danger on ${at.atZone(CITY_TIME).toLocalDate().plusDays(1)}", Severity.DANGER.ordinal)
+        }
     }
 
 /** The phone's own voice. It starts only when something is said, and never uses the internet. */

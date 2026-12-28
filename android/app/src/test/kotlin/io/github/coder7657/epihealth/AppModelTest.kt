@@ -247,6 +247,22 @@ class AppModelTest {
         }
 
     @Test
+    fun `conditions are asked for again just after midnight in the city`() =
+        runTest {
+            // 23:58 in Ahmedabad. The clock of the server is kept from this one answer.
+            server.zones = AnswerReader.zones(Answers.NO_ZONES.replace("09:00:00Z", "18:28:00Z"))
+            val model = model
+            open(model)
+            server.zones = null
+            stand()
+            val before = server.asked.size
+            advanceTimeBy(2 * 60_000L)
+            assertEquals("not before the day is over", before, server.asked.size)
+            advanceTimeBy(AppModel.AFTER_MIDNIGHT_MS + 1)
+            assertEquals(before + 1, server.asked.size)
+        }
+
+    @Test
     fun `incomplete weather is asked again soon, complete weather later`() =
         runTest {
             val incomplete = Answers.CALM.replaceFirst("\"complete\":true", "\"complete\":false")

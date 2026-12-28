@@ -13,6 +13,8 @@ private const val DIAL_CLICKS = "dial_clicks"
 /** What the person chose in the settings. Only this is saved on the phone. Without a [store] nothing is remembered. */
 class Choices(
     private val store: SharedPreferences? = null,
+    /** In a store of their own, so that whatever copies the settings never takes them along. */
+    val tips: TipChoices = TipChoices(),
 ) {
     var readAloud by mutableStateOf(store?.getBoolean(READ_ALOUD, false) ?: false)
         private set
@@ -20,8 +22,8 @@ class Choices(
         private set
     var dialClicks by mutableStateOf(store?.getBoolean(DIAL_CLICKS, true) ?: true)
         private set
-    var isAnySaved by mutableStateOf(store?.all.orEmpty().isNotEmpty())
-        private set
+    private var isSettingSaved by mutableStateOf(store?.all.orEmpty().isNotEmpty())
+    val isAnySaved get() = isSettingSaved || tips.chosen.isNotEmpty()
 
     fun chooseReadAloud(isOn: Boolean) {
         readAloud = isOn
@@ -43,7 +45,8 @@ class Choices(
         readAloud = false
         showPicture = true
         dialClicks = true
-        isAnySaved = false
+        isSettingSaved = false
+        tips.clear()
     }
 
     private fun save(
@@ -51,6 +54,6 @@ class Choices(
         isOn: Boolean,
     ) {
         store?.edit { putBoolean(name, isOn) }
-        isAnySaved = true
+        isSettingSaved = true
     }
 }

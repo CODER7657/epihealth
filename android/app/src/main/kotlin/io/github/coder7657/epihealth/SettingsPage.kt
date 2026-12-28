@@ -64,6 +64,10 @@ fun SettingsPage(
     Setting(R.string.sources_and_privacy, R.string.sources_and_privacy_note, shown.paint, look, open) {
         Text(stringResource(R.string.open), style = look.value)
     }
+    val tips = Modifier.clickable(role = Role.Button) { tools.open(Page.TIPS) }
+    Setting(R.string.tips_title, R.string.tips_note, shown.paint, look, tips) {
+        Text(stringResource(R.string.open), style = look.value)
+    }
     DeleteChoices(shown, look)
 }
 
@@ -124,7 +128,7 @@ private fun Setting(
 
 /** The whole row is the switch, so that it is easy to hit. */
 @Composable
-private fun Switch(
+fun Switch(
     name: Int,
     note: Int,
     isOn: Boolean,

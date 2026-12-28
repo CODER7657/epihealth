@@ -23,7 +23,11 @@ class TodayModel(
     val pictures = DayPictures(viewModelScope, context.isSmallPhone(), read = DayPictures.reader(context.assets))
     private val voice =
         Voice(context, Locale.forLanguageTag(context.getString(R.string.language)), onMissing = ::switchOff)
-    private val choices = Choices(context.getSharedPreferences("choices", Context.MODE_PRIVATE))
+    private val choices =
+        Choices(
+            context.getSharedPreferences("choices", Context.MODE_PRIVATE),
+            TipChoices(context.getSharedPreferences("tips", Context.MODE_PRIVATE)),
+        )
     private val screenReader = context.getSystemService(AccessibilityManager::class.java)
     private val sound = ClickSound(context) { voice.isSpeaking || screenReader.isSpeaking() }
     val tools =

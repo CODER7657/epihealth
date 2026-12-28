@@ -66,6 +66,9 @@ sealed interface PhotoStep {
 
 /** The label that the person is typing or took a photo of. It is gone when the app ends. */
 class DrinkLabel {
+    /** Every number of the label, for the food page. */
+    val food = FoodNumbers()
+
     var label by mutableStateOf(Label())
         private set
 
@@ -106,6 +109,7 @@ class DrinkLabel {
         if (photo != PhotoStep.Reading) return
         photo = PhotoStep.Done(result)
         if (result !is PhotoResult.Found) return
+        food.fill(result.read)
         label = result.filled.label
         fromPhoto = result.filled.found
         unsure = result.filled.unsure
@@ -125,6 +129,7 @@ class DrinkLabel {
 
     fun clear() {
         change(Label())
+        food.clear()
         photo = PhotoStep.None
     }
 }
@@ -192,6 +197,12 @@ fun LabelPage(
         drink.confirm()
         if (drink.answer is LabelAnswer.Sugar) shown.tools.open(Page.SUGAR)
     })
+    Column(Modifier.padding(top = 12.dp)) {
+        BigButton(R.string.food_open, look, paint, {
+            drink.food.take(label, drink.unsure)
+            shown.tools.open(Page.FOOD)
+        }, isSecond = true)
+    }
 }
 
 private val MEASURES = listOf(Measure.ML to R.string.millilitres, Measure.G to R.string.grams)
@@ -229,7 +240,7 @@ private fun Part(
 /** A number that could be read wrongly. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Agree(
+fun Agree(
     name: String,
     paint: Paint,
     look: Look,
@@ -305,7 +316,7 @@ private fun PhotoResult.words() =
 /** Nothing is chosen at the start, because a guess could be wrong. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Pick(
+fun <T> Pick(
     choices: List<Pair<T, Int>>,
     chosen: T?,
     paint: Paint,
@@ -334,7 +345,7 @@ private fun <T> Pick(
 }
 
 @Composable
-private fun NumberField(
+fun NumberField(
     name: Int,
     text: String,
     paint: Paint,

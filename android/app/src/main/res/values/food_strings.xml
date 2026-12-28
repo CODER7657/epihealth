@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- All numbers of a food label -->
+    <string name="food_open">All numbers on the label</string>
+    <string name="food_title">All numbers on the label</string>
+    <string name="food_lead">Type or check the numbers as they are printed. Leave empty what is not on the label. Nothing here is saved or sent.</string>
+    <string name="food_per">The numbers are for</string>
+    <string name="food_are_right">These numbers are right</string>
+    <string name="food_clear">Clear all numbers</string>
+    <string name="food_nothing">Type at least one number from the label.</string>
+    <string name="food_more_than_fits">this is more than fits in. Please check the number and the sizes.</string>
+    <string name="total_sugar_name">Total sugar</string>
+    <string name="added_sugar_name">Added sugar</string>
+    <string name="salt_and_sodium">Salt and sodium</string>
+    <string name="salt_name">Salt</string>
+    <string name="sodium_name">Sodium</string>
+    <string name="saturated_fat_name">Saturated fat</string>
+    <string name="trans_fat_name">Trans fat</string>
+    <string name="total_fat_name">Total fat</string>
+    <string name="energy_name">Energy</string>
+    <string name="protein_name">Protein</string>
+    <string name="milligrams">mg</string>
+    <string name="kilocalories">kcal</string>
+    <string name="per_100">Per 100 g or ml</string>
+    <string name="per_100_g_name">Per 100 g</string>
+    <string name="per_100_ml_name">Per 100 ml</string>
+    <string name="per_serving_name">One serving</string>
+    <string name="per_pack_name">Whole pack</string>
+    <!-- %1$s is a size such as "One serving", %2$s an amount -->
+    <string name="amount_of">%1$s: %2$s</string>
+    <!-- %1$s is a number, %2$s a unit -->
+    <string name="amount_of_unit">%1$s %2$s</string>
+    <string name="less_than">less than %1$s</string>
+    <string name="calculated">%1$s (calculated)</string>
+    <!-- %1$s is a whole number of per cent -->
+    <string name="salt_part_serving">For adults: one serving has %1$s%% of the day’s limit of 5 g salt (2000 mg sodium). Calculated by this app.</string>
+    <string name="salt_part_pack">For adults: the whole pack has %1$s%% of the day’s limit of 5 g salt (2000 mg sodium). Calculated by this app.</string>
+    <string name="over_a_day">That is more than the limit for a whole day.</string>
+    <string name="no_energy_line">We have no checked official daily figure for energy.</string>
+    <string name="ingredients_printed">Ingredients, as read from the photo. Please compare with the pack.</string>
+    <string name="additives_printed">Additives, as read from the photo</string>
+    <string name="no_additive_text">We have no checked official text for additives yet.</string>
+
+    <!-- Tips for you -->
+    <string name="tips_title">Tips for you</string>
+    <string name="tips_note">Choose what fits you, for official lines on days with a heat or bad-air warning.</string>
+    <string name="tips_lead">Choose all that fit. This stays on this phone only. It is not in backups, never sent and never synced.</string>
+    <string name="tips_private">Stays on this phone only.</string>
+    <string name="tips_outdoors">I work outdoors</string>
+    <string name="tips_child">I care for a small child</string>
+    <string name="tips_older">I’m 60 or older</string>
+    <string name="tips_pregnant">I’m pregnant</string>
+    <string name="tips_exercise">I like to exercise outside</string>
+    <string name="tips_no_heat_line">We have no official line about heat for this choice.</string>
+    <string name="tips_no_air_line">We have no official line about bad air for this choice.</string>
+</resources>
