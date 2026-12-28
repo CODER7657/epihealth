@@ -211,6 +211,26 @@ class TomorrowTest {
     }
 
     @Test
+    fun `an old answer after midnight gives the danger of that very hour or nothing`() {
+        for (level in HeatLevel.entries) {
+            for (hot in listOf(0, 1, 2)) {
+                val hours = day(24) { if (it == hot) level else HeatLevel.BELOW }
+                for (minutes in listOf(0, 1, 59, 60, 119, 150)) {
+                    for (warnings in listOf(emptyList(), listOf(heat))) {
+                        val age = (minutes + 2) * 60_000L
+                        val day = report(24 + minutes / 60.0, tomorrow = hours, warnings = warnings, age = age).dayAt()
+                        val isDanger = level == HeatLevel.DANGER && minutes / 60 == hot
+                        val name = "$level at $hot, $minutes minutes, $warnings"
+                        assertEquals(name, if (isDanger) Severity.DANGER else null, day.severity)
+                        if (!isDanger) assertEquals(name, Headline.CantCheck, day.headline)
+                        assertNull(name, day.heatWarning)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `the time until the next day is known only with the server's time`() {
         assertEquals(120_000L, report(23 + 58 / 60.0).msUntilTomorrow())
         assertEquals(86_400_000L, report(24.0).msUntilTomorrow())

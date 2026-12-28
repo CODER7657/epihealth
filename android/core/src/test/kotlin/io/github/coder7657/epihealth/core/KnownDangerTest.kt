@@ -76,14 +76,14 @@ class KnownDangerTest {
         val split = "[[72.5,23.0],[72.6,23.0],[72.7,23.0],[72.7,23.2],[72.5,23.2],[72.5,23.0]]"
         val triangle = "[[72.5,23.0],[72.8,23.1],[72.5,23.2],[72.5,23.0]]"
         val slanted = "[[72.5,23.0],[72.6,23.033333333333335],[72.8,23.1],[72.5,23.2],[72.5,23.0]]"
+        val rest = Samples.ZONES.substringAfter("]]]},")
         for (rings in listOf("$square,$split", "$split,$square", "$triangle,$slanted")) {
-            val raw = Samples.ZONES.replaceAfter("\"coordinates\":", "[$rings]},${Samples.ZONES.substringAfter("]]]},")}")
-            val read = AnswerReader.zones(raw)
+            val read = AnswerReader.zones(Samples.ZONES.replaceAfter("\"coordinates\":", "[$rings]},$rest"))
             assertEquals(rings, emptyList<Zone>(), read.zones)
             assertEquals(rings, listOf("z1"), read.brokenIds)
         }
         val hole = "[[72.55,23.05],[72.65,23.05],[72.65,23.15],[72.55,23.15],[72.55,23.05]]"
-        val holed = Samples.ZONES.replaceAfter("\"coordinates\":", "[$square,$hole]},${Samples.ZONES.substringAfter("]]]},")}")
+        val holed = Samples.ZONES.replaceAfter("\"coordinates\":", "[$square,$hole]},$rest")
         assertEquals(1, AnswerReader.zones(holed).zones.size)
     }
 }
