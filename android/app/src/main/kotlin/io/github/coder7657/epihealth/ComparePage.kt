@@ -23,11 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +45,6 @@ import io.github.coder7657.epihealth.core.CompareIssue
 import io.github.coder7657.epihealth.core.CompareProblem
 import io.github.coder7657.epihealth.core.CompareResult
 import io.github.coder7657.epihealth.core.Comparison
-import io.github.coder7657.epihealth.core.ConfirmedLabel
 import io.github.coder7657.epihealth.core.LabelUnit
 import io.github.coder7657.epihealth.core.Measure
 import io.github.coder7657.epihealth.core.Nutrient
@@ -62,109 +58,183 @@ import java.math.RoundingMode
 internal val COMPARE_PAINT = Paint(PAPER, INK)
 
 @Composable
-fun ComparePage(state: ComparePageState, onChange: (ComparePageState) -> Unit, look: Look) {
-    var replacing by remember { mutableStateOf<ProductSide?>(null) }
-    val side = replacing ?: ProductSide.entries.firstOrNull { state.product(it).label == null }
-    key(side) {
+fun ComparePage(
+    comparing: Comparing,
+    actions: Actions,
+    look: Look,
+) {
+    val side = comparing.side
+    val isAsking = comparing.offered != null
+    // Each product and the result start at the top.
+    key(side, isAsking) {
         Column(
-            Modifier.fillMaxSize().testTag("compare").imePadding().verticalScroll(rememberScrollState())
-                .padding(look.margin, look.top, look.margin, look.bottom).widthIn(max = READABLE),
+            Modifier
+                .testTag("compare")
+                .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(look.margin, look.top, look.margin, look.bottom)
+                .widthIn(max = READABLE),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             BigTitle(stringResource(R.string.compare_title), look, Modifier.semantics { heading() })
-            if (side != null) {
-                val focus = LocalFocusManager.current
-                if (replacing != null) {
-                    BigButton(R.string.compare_cancel, look, COMPARE_PAINT, { replacing = null }, isSecond = true)
+            when {
+                isAsking -> {
+                    Text(stringResource(R.string.compare_old), style = look.lead)
+                    BigButton(R.string.compare_start_again, look, COMPARE_PAINT, comparing::startAgain)
+                    BigButton(R.string.compare_keep_old, look, COMPARE_PAINT, comparing::keepOld, isSecond = true)
                 }
-                ManualProduct(side, look) { label ->
-                    focus.clearFocus()
-                    onChange(state.withLabel(side, label))
-                    replacing = null
+
+                side != null -> {
+                    ProductBoxes(comparing, side, actions, look)
                 }
-            } else {
-                CompareResults(state, onChange, look) { replacing = it }
+
+                else -> {
+                    CompareResults(comparing, look)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ManualProduct(side: ProductSide, look: Look, onConfirm: (ConfirmedLabel) -> Unit) {
-    var per by remember { mutableStateOf<Per?>(null) }
-    var measure by remember { mutableStateOf<Measure?>(null) }
-    var size by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf(emptyMap<Nutrient, String>()) }
-    var issue by remember { mutableStateOf<CompareIssue?>(null) }
-    var chooseBasis by remember { mutableStateOf(false) }
-    var chooseMeasure by remember { mutableStateOf(false) }
-    Text(stringResource(side.title()), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, style = look.row)
+private fun ProductBoxes(
+    comparing: Comparing,
+    side: ProductSide,
+    actions: Actions,
+    look: Look,
+) {
+    val focus = LocalFocusManager.current
+    val draft = comparing.draft
+    Text(
+        stringResource(side.title()),
+        Modifier.semantics {
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        },
+        style = look.row,
+    )
+    if (comparing.isReplacing) {
+        BigButton(R.string.compare_cancel, look, COMPARE_PAINT, comparing::keep, isSecond = true)
+        BigButton(R.string.compare_empty, look, COMPARE_PAINT, comparing::empty, isSecond = true)
+    }
+    PhotoPart(comparing.photo, COMPARE_PAINT, look, actions.takePhoto, actions.choosePhoto)
     Text(stringResource(R.string.compare_basis), style = look.lead)
     CompareChoices(
-        listOf(Per.HUNDRED_G to R.string.per_100_g, Per.HUNDRED_ML to R.string.per_100_ml, Per.SERVING to R.string.per_serving),
-        per,
+        listOf(
+            Per.HUNDRED_G to R.string.per_100_g,
+            Per.HUNDRED_ML to R.string.per_100_ml,
+            Per.SERVING to R.string.per_serving,
+            Per.PACK to R.string.per_pack,
+        ),
+        draft.per,
         look,
-    ) {
-        per = it
-        issue = null
-        chooseBasis = false
-        chooseMeasure = false
-    }
-    if (per == Per.SERVING) {
-        CompareFieldInput(stringResource(R.string.label_serving), size, look, numeric = true) { size = it; issue = null }
-        CompareChoices(listOf(Measure.G to R.string.grams, Measure.ML to R.string.millilitres), measure, look) {
-            measure = it
-            chooseMeasure = false
+    ) { comparing.change(draft.copy(per = it)) }
+    if (draft.per == Per.SERVING || draft.per == Per.PACK) {
+        val name = stringResource(if (draft.per == Per.PACK) R.string.label_pack else R.string.label_serving)
+        CompareFieldInput(name, draft.size, look, numeric = true) { comparing.change(draft.copy(size = it)) }
+        CompareChoices(listOf(Measure.G to R.string.grams, Measure.ML to R.string.millilitres), draft.measure, look) {
+            comparing.change(draft.copy(measure = it))
         }
+        Text(stringResource(R.string.compare_size_hint), style = look.note)
+        PhotoMark(comparing, null, name, look)
     }
     Text(stringResource(R.string.compare_entry_hint), style = look.note)
     for (nutrient in compareNutrients) {
-        val name = stringResource(R.string.compare_field, stringResource(nutrient.title()), stringResource(nutrient.entryUnit().title()))
-        CompareFieldInput(name, entries[nutrient].orEmpty(), look, numeric = true) {
-            entries = entries + (nutrient to it)
-            issue = null
+        val name =
+            stringResource(
+                R.string.compare_field,
+                stringResource(nutrient.title()),
+                stringResource(nutrient.entryUnit().title()),
+            )
+        CompareFieldInput(name, draft.entries[nutrient].orEmpty(), look, numeric = true) {
+            comparing.change(draft.copy(entries = draft.entries + (nutrient to it)))
         }
+        PhotoMark(comparing, nutrient, name, look)
     }
-    val error = when {
-        chooseBasis -> stringResource(R.string.compare_choose_basis)
-        chooseMeasure -> stringResource(R.string.compare_choose_measure)
-        else -> issue?.let { issueWords(it) }
+    comparing.problem?.let {
+        Text(
+            draftWords(it),
+            Modifier.testTag("problem").semantics { liveRegion = LiveRegionMode.Assertive },
+            style = look.lead,
+        )
     }
-    if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = look.lead)
-    BigButton(if (side == ProductSide.A) R.string.compare_confirm_first else R.string.compare_confirm_second, look, COMPARE_PAINT, {
-        val basis = per
-        when {
-            basis == null -> chooseBasis = true
-            basis == Per.SERVING && measure == null -> chooseMeasure = true
-            else -> when (val result = confirmManualLabel(entries, basis, size, measure)) {
-                is CompareResult.Invalid -> issue = result.issue
-                is CompareResult.Valid -> onConfirm(result.value)
-            }
-        }
-    })
+    BigButton(
+        if (side ==
+            ProductSide.A
+        ) {
+            R.string.compare_confirm_first
+        } else {
+            R.string.compare_confirm_second
+        },
+        look,
+        COMPARE_PAINT,
+        {
+            focus.clearFocus()
+            comparing.confirm()
+        },
+    )
 }
 
 @Composable
-private fun CompareResults(
-    state: ComparePageState,
-    onChange: (ComparePageState) -> Unit,
+private fun PhotoMark(
+    comparing: Comparing,
+    box: Nutrient?,
+    name: String,
     look: Look,
-    replace: (ProductSide) -> Unit,
 ) {
+    if (box in comparing.draft.unsure) {
+        Agree(name, COMPARE_PAINT, look) { comparing.agree(box) }
+    } else if (box in comparing.draft.fromPhoto) {
+        Text(stringResource(R.string.from_photo), style = look.note)
+    }
+}
+
+@Composable
+private fun draftWords(problem: DraftProblem): String =
+    when (problem) {
+        DraftProblem.NoBasis -> stringResource(R.string.compare_choose_basis)
+        DraftProblem.NoMeasure -> stringResource(R.string.compare_choose_measure)
+        DraftProblem.NoNumber -> stringResource(R.string.compare_no_number)
+        DraftProblem.NotChecked -> stringResource(R.string.compare_not_checked)
+        is DraftProblem.Wrong -> issueWords(problem.issue)
+    }
+
+@Composable
+private fun CompareResults(
+    comparing: Comparing,
+    look: Look,
+) {
+    val state = comparing.products
     val result = remember(state.first.label, state.second.label) { state.results() }
     val sides = ProductSide.entries
     val defaults = sides.map { stringResource(it.title()) }
-    val names = sides.mapIndexed { i, side -> cleanProductName(state.product(side).name).trim().ifEmpty { defaults[i] } }
-    val spokenNames = if (names[0].equals(names[1], ignoreCase = true)) {
-        names.mapIndexed { i, name -> stringResource(R.string.compare_distinguish_name, name, defaults[i]) }
-    } else {
-        names
-    }
+    val names =
+        sides.mapIndexed {
+            i,
+            side,
+            ->
+            cleanProductName(state.product(side).name).trim().ifEmpty { defaults[i] }
+        }
+    val spokenNames =
+        if (names[0].equals(names[1], ignoreCase = true)) {
+            names.mapIndexed { i, name -> stringResource(R.string.compare_distinguish_name, name, defaults[i]) }
+        } else {
+            names
+        }
     if (result is CompareResult.Valid) {
-        Text(stringResource(R.string.compare_results), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, style = look.row)
+        Text(
+            stringResource(R.string.compare_results),
+            Modifier.semantics {
+                heading()
+                liveRegion =
+                    LiveRegionMode.Polite
+            },
+            style = look.row,
+        )
         Text(stringResource(R.string.compare_name_hint), style = look.note)
         for ((i, side) in sides.withIndex()) {
-            CompareFieldInput(defaults[i], state.product(side).name, look) { onChange(state.withName(side, it)) }
+            CompareFieldInput(defaults[i], state.product(side).name, look) { comparing.rename(side, it) }
         }
         for (row in result.value) CompareNutrientRow(row, spokenNames, look)
     }
@@ -178,98 +248,154 @@ private fun CompareResults(
     }
     for (side in sides) {
         val title = if (side == ProductSide.A) R.string.compare_replace_first else R.string.compare_replace_second
-        BigButton(title, look, COMPARE_PAINT, { replace(side) }, isSecond = true)
+        BigButton(title, look, COMPARE_PAINT, { comparing.replace(side) }, isSecond = true)
     }
 }
 
 @Composable
-private fun CompareNutrientRow(row: NutrientComparison, names: List<String>, look: Look) {
+private fun CompareNutrientRow(
+    row: NutrientComparison,
+    names: List<String>,
+    look: Look,
+) {
     val amounts = row.per100
-    val outcome = when (amounts.outcome) {
-        Comparison.LOWER -> stringResource(R.string.compare_less, names[0])
-        Comparison.HIGHER -> stringResource(R.string.compare_less, names[1])
-        Comparison.SAME -> stringResource(R.string.compare_same)
-        Comparison.NOT_ON_LABEL -> stringResource(R.string.compare_missing)
-        Comparison.CANNOT_COMPARE -> stringResource(
-            if (amounts.a != null && amounts.b != null) R.string.compare_mixed else R.string.compare_need_serving,
-        )
-    }
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val outcome =
+        when (amounts.outcome) {
+            Comparison.LOWER -> {
+                stringResource(R.string.compare_less, names[0])
+            }
+
+            Comparison.HIGHER -> {
+                stringResource(R.string.compare_less, names[1])
+            }
+
+            Comparison.SAME -> {
+                stringResource(R.string.compare_same)
+            }
+
+            Comparison.NOT_ON_LABEL -> {
+                stringResource(R.string.compare_missing)
+            }
+
+            Comparison.CANNOT_COMPARE -> {
+                stringResource(
+                    if (amounts.a != null && amounts.b != null) R.string.compare_mixed else R.string.compare_need_size,
+                )
+            }
+        }
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+        },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         PageLine(COMPARE_PAINT)
         Text(stringResource(row.nutrient.title()), style = look.row)
-        Text(stringResource(R.string.compare_product_amount, names[0], amountWords(amounts.a, amounts.hasA)), style = look.value)
-        Text(stringResource(R.string.compare_product_amount, names[1], amountWords(amounts.b, amounts.hasB)), style = look.value)
+        Text(
+            stringResource(R.string.compare_product_amount, names[0], amountWords(amounts.a, amounts.hasA)),
+            style = look.value,
+        )
+        Text(
+            stringResource(R.string.compare_product_amount, names[1], amountWords(amounts.b, amounts.hasB)),
+            style = look.value,
+        )
         Text(outcome, style = look.note)
     }
 }
 
 @Composable
-private fun amountWords(amount: PortionAmount?, present: Boolean): String {
-    if (amount == null) return stringResource(if (present) R.string.compare_no_serving else R.string.compare_missing)
-    val number = amount.value.setScale(3, RoundingMode.HALF_UP).stripTrailingZeros()
-    val text = if (number.signum() == 0 && amount.value.signum() > 0) {
-        stringResource(R.string.compare_tiny)
-    } else if (number.compareTo(amount.value) != 0) {
-        stringResource(R.string.compare_about, number.toPlainString())
-    } else {
-        number.toPlainString()
-    }
-    val words = stringResource(
-        R.string.compare_amount,
-        text,
-        stringResource(amount.unit.title()),
-        stringResource(if (amount.measure == Measure.G) R.string.per_100_g else R.string.per_100_ml),
-    )
+private fun amountWords(
+    amount: PortionAmount?,
+    present: Boolean,
+): String {
+    if (amount == null) return stringResource(if (present) R.string.compare_no_size else R.string.compare_missing)
+    val number = amount.value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros()
+    val text =
+        if (number.signum() == 0 && amount.value.signum() > 0) {
+            stringResource(R.string.compare_tiny)
+        } else if (number.compareTo(amount.value) != 0) {
+            stringResource(R.string.compare_about, number.toPlainString())
+        } else {
+            number.toPlainString()
+        }
+    val words =
+        stringResource(
+            R.string.compare_amount,
+            text,
+            stringResource(amount.unit.title()),
+            stringResource(if (amount.measure == Measure.G) R.string.per_100_g else R.string.per_100_ml),
+        )
     return if (amount.calculated) stringResource(R.string.compare_calculated, words) else words
 }
 
 @Composable
 private fun issueWords(issue: CompareIssue): String {
-    val field = when (issue.field) {
-        CompareField.AMOUNT -> issue.nutrient?.title() ?: R.string.compare_amount_name
-        CompareField.SERVING -> R.string.label_serving
-        CompareField.PACK -> R.string.label_pack
-    }
-    val problem = when (issue.problem) {
-        CompareProblem.NOT_A_NUMBER -> R.string.compare_number_error
-        CompareProblem.NEGATIVE -> R.string.compare_negative
-        CompareProblem.NOT_ABOVE_ZERO -> R.string.ask_above_zero
-        CompareProblem.TOO_LARGE -> R.string.compare_too_large
-        CompareProblem.LARGER_THAN_PACK -> R.string.ask_larger_than_pack
-        CompareProblem.WRONG_UNIT -> R.string.compare_wrong_unit
-        CompareProblem.MORE_THAN_FITS -> R.string.compare_more_than_fits
-    }
+    val field =
+        when (issue.field) {
+            CompareField.AMOUNT -> issue.nutrient?.title() ?: R.string.compare_amount_name
+            CompareField.SERVING -> R.string.label_serving
+            CompareField.PACK -> R.string.label_pack
+        }
+    val problem =
+        when (issue.problem) {
+            CompareProblem.NOT_A_NUMBER -> R.string.compare_number_error
+            CompareProblem.NEGATIVE -> R.string.compare_negative
+            CompareProblem.NOT_ABOVE_ZERO -> R.string.ask_above_zero
+            CompareProblem.TOO_LARGE -> R.string.compare_too_large
+            CompareProblem.LARGER_THAN_PACK -> R.string.ask_larger_than_pack
+            CompareProblem.WRONG_UNIT -> R.string.compare_wrong_unit
+            CompareProblem.MORE_THAN_FITS -> R.string.compare_more_than_fits
+        }
     return stringResource(R.string.ask_about, stringResource(field), stringResource(problem))
 }
 
 @Composable
-private fun CompareFieldInput(name: String, value: String, look: Look, numeric: Boolean = false, change: (String) -> Unit) {
+private fun CompareFieldInput(
+    name: String,
+    value: String,
+    look: Look,
+    numeric: Boolean = false,
+    change: (String) -> Unit,
+) {
     Column {
         Text(name, style = look.note)
         BasicTextField(
             value,
             { change(if (numeric) it.take(COMPARE_NUMBER_LIMIT + 1) else cleanProductName(it)) },
-            Modifier.fillMaxWidth().border(2.dp, INK, RoundedCornerShape(12.dp)).heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp).semantics { contentDescription = name },
+            Modifier
+                .fillMaxWidth()
+                .border(2.dp, INK, RoundedCornerShape(12.dp))
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = name },
             textStyle = look.value.copy(color = INK),
             keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text),
             singleLine = true,
             cursorBrush = SolidColor(INK),
-            decorationBox = { Box(contentAlignment = Alignment.CenterStart) { it() } },
+            decorationBox = {
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), Alignment.CenterStart) { it() }
+            },
         )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> CompareChoices(choices: List<Pair<T, Int>>, selected: T?, look: Look, choose: (T) -> Unit) {
+private fun <T> CompareChoices(
+    choices: List<Pair<T, Int>>,
+    selected: T?,
+    look: Look,
+    choose: (T) -> Unit,
+) {
     FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) {
         for ((option, title) in choices) {
             val chosen = selected == option
             Box(
-                Modifier.clip(CircleShape).background(if (chosen) INK else PAPER).border(2.dp, INK, CircleShape)
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (chosen) INK else PAPER)
+                    .border(2.dp, INK, CircleShape)
                     .selectable(chosen, role = Role.RadioButton) { choose(option) }
-                    .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
                 Alignment.Center,
             ) {
                 Text(stringResource(title), color = if (chosen) PAPER else INK, style = look.value)
@@ -280,21 +406,23 @@ private fun <T> CompareChoices(choices: List<Pair<T, Int>>, selected: T?, look: 
 
 private fun ProductSide.title(): Int = if (this == ProductSide.A) R.string.compare_first else R.string.compare_second
 
-private fun LabelUnit.title(): Int = when (this) {
-    LabelUnit.G -> R.string.compare_g
-    LabelUnit.MG -> R.string.compare_mg
-    LabelUnit.KCAL -> R.string.compare_kcal
-}
+private fun LabelUnit.title(): Int =
+    when (this) {
+        LabelUnit.G -> R.string.compare_g
+        LabelUnit.MG -> R.string.compare_mg
+        LabelUnit.KCAL -> R.string.compare_kcal
+    }
 
-private fun Nutrient.title(): Int = when (this) {
-    Nutrient.TOTAL_SUGAR -> R.string.total_sugar
-    Nutrient.ADDED_SUGAR -> R.string.added_sugar
-    Nutrient.SATURATED_FAT -> R.string.compare_sat_fat
-    Nutrient.TRANS_FAT -> R.string.compare_trans_fat
-    Nutrient.SODIUM -> R.string.compare_sodium
-    Nutrient.TOTAL_FAT -> R.string.compare_total_fat
-    Nutrient.ENERGY -> R.string.compare_energy
-    Nutrient.PROTEIN -> R.string.compare_protein
-    Nutrient.CARBOHYDRATE -> R.string.compare_carb
-    Nutrient.SALT -> R.string.compare_salt
-}
+private fun Nutrient.title(): Int =
+    when (this) {
+        Nutrient.TOTAL_SUGAR -> R.string.total_sugar
+        Nutrient.ADDED_SUGAR -> R.string.added_sugar
+        Nutrient.SATURATED_FAT -> R.string.compare_sat_fat
+        Nutrient.TRANS_FAT -> R.string.compare_trans_fat
+        Nutrient.SODIUM -> R.string.compare_sodium
+        Nutrient.TOTAL_FAT -> R.string.compare_total_fat
+        Nutrient.ENERGY -> R.string.compare_energy
+        Nutrient.PROTEIN -> R.string.compare_protein
+        Nutrient.CARBOHYDRATE -> R.string.compare_carb
+        Nutrient.SALT -> R.string.compare_salt
+    }

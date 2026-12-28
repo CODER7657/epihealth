@@ -43,7 +43,11 @@ class TodayModel(
     /** It goes on while the phone is turned. */
     fun readPhoto(address: Uri) {
         reading?.cancel()
-        tools.drink.startReading()
+        val isComparing = tools.page == Page.COMPARE
+        // Only one photo is read, so the other page must not wait for one.
+        tools.drink.stopReading()
+        tools.comparing.stopReading()
+        if (isComparing) tools.comparing.startReading() else tools.drink.startReading()
         reading =
             viewModelScope.launch {
                 val result =
@@ -55,7 +59,7 @@ class TodayModel(
                             camera.delete()
                         }
                     }
-                tools.drink.onRead(result)
+                if (isComparing) tools.comparing.onRead(result) else tools.drink.onRead(result)
             }
     }
 

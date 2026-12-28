@@ -101,6 +101,10 @@ class DrinkLabel {
         photo = PhotoStep.Reading
     }
 
+    fun stopReading() {
+        if (photo == PhotoStep.Reading) photo = PhotoStep.None
+    }
+
     /** Takes the place of all fields, because two labels must never be mixed. A failed photo changes nothing. */
     fun onRead(result: PhotoResult) {
         if (photo != PhotoStep.Reading) return
@@ -156,7 +160,7 @@ fun LabelPage(
     Text(stringResource(R.string.this_drink), style = look.time)
     BigTitle(stringResource(R.string.label_title), look, Modifier.semantics { heading() })
     Text(stringResource(R.string.label_lead), Modifier.padding(bottom = 16.dp), style = look.lead)
-    PhotoPart(shown, look)
+    PhotoPart(drink.photo, paint, look, shown.actions.takePhoto, shown.actions.choosePhoto)
     Part(R.string.label_sugar, R.string.label_sugar_note, paint, look, drink, LabelField.KIND, LabelField.SUGAR) {
         val kinds = listOf(SugarKind.ADDED to R.string.added_sugar, SugarKind.TOTAL to R.string.total_sugar)
         Pick(kinds, label.kind, paint, look) { drink.change(label.copy(kind = it)) }
@@ -229,7 +233,7 @@ private fun Part(
 /** A number that could be read wrongly. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Agree(
+internal fun Agree(
     name: String,
     paint: Paint,
     look: Look,
@@ -256,11 +260,13 @@ private fun Agree(
 
 /** The photo comes first, because it is less work than typing. */
 @Composable
-private fun PhotoPart(
-    shown: Shown,
+internal fun PhotoPart(
+    step: PhotoStep,
+    paint: Paint,
     look: Look,
+    onTake: () -> Unit,
+    onChoose: () -> Unit,
 ) = Column(Modifier.padding(bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
-    val step = shown.tools.drink.photo
     val isReading = step == PhotoStep.Reading
     Box(Modifier.testTag("photo").semantics { liveRegion = LiveRegionMode.Polite }) {
         step.words()?.let { Text(stringResource(it), style = look.lead) }
@@ -268,11 +274,11 @@ private fun PhotoPart(
     BigButton(
         if (isReading) R.string.reading_photo else R.string.take_photo,
         look,
-        shown.paint,
-        shown.actions.takePhoto,
+        paint,
+        onTake,
         isEnabled = !isReading,
     )
-    if (!isReading) BigButton(R.string.choose_photo, look, shown.paint, shown.actions.choosePhoto, isSecond = true)
+    if (!isReading) BigButton(R.string.choose_photo, look, paint, onChoose, isSecond = true)
     Text(stringResource(R.string.photo_note), style = look.note)
 }
 

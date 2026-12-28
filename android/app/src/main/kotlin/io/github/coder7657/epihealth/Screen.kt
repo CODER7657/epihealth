@@ -69,7 +69,7 @@ class DayTools(
     val opening: Opening = Opening(),
 ) {
     private var pages by mutableStateOf(listOf(Page.MAIN))
-    var comparison by mutableStateOf(ComparePageState())
+    val comparing = Comparing()
     val page get() = pages.last()
 
     fun open(page: Page) {
@@ -175,7 +175,7 @@ fun EpiHealthScreen(
                 }
 
                 Page.COMPARE -> {
-                    InsideBars(look) { ComparePage(tools.comparison, { tools.comparison = it }, look) }
+                    InsideBars(look) { ComparePage(tools.comparing, actions, look) }
                 }
 
                 Page.SUGAR -> {
