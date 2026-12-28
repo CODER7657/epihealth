@@ -602,3 +602,59 @@ it("asks before ending a zone", async () => {
   await screen.findByText(/Ended "Zone a"/);
   expect(calls.filter(({ init }) => init.method === "DELETE").map(({ url }) => url)).toEqual(["/api/zones/a"]);
 });
+
+const unreadable = (id: unknown = "b") => ({ ...zone("b"), id, geometry: null });
+const wake = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+it("never looks calm when a zone can't be read", async () => {
+  zones = () => list([unreadable()]);
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("We can't check everything right now");
+  expect(banner().textContent).toContain("One danger zone could not be read. Check again in a minute.");
+  expect(banner().textContent).not.toContain("No warnings");
+});
+
+it("still warns about the readable zones when another can't be read", async () => {
+  zones = () => list([zone("a", { severity: "danger" }), unreadable(), unreadable(7)]);
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  expect(banner().textContent).toContain("2 danger zones could not be read");
+  expect(screen.getByRole("article").textContent).toContain("Zone a");
+});
+
+it("keeps a zone that turns unreadable, and drops it once a full list is without it", async () => {
+  showZones(zone("b", { severity: "danger" }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Danger here");
+  zones = () => list([unreadable()]);
+  await wake();
+  await says("could not be read");
+  expect(banner().textContent).toContain("Danger here");
+  expect(screen.getByRole("article").textContent).toContain("Zone b");
+  showZones();
+  await wake();
+  await says("No warnings right now");
+  expect(banner().textContent).not.toContain("could not be read");
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+it("tells the official that a zone can't be read, and not that none are open", async () => {
+  zones = () => list([unreadable()]);
+  window.location.hash = "#official";
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText(/token/i), "test-token");
+  await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+  expect((await screen.findByRole("alert")).textContent).toContain("One danger zone could not be read");
+  expect(screen.queryByText("There are no open zones.")).toBeNull();
+});
+
+it.each(["constructor", "__proto__", "toString"])("shows the hazard %s as plain text", async (hazard) => {
+  showZones(zone("a", { hazard }));
+  render(<App />);
+  await check("23.1", "72.6");
+  await says("Take care here");
+  expect(screen.getByRole("article").textContent).toContain(hazard);
+});

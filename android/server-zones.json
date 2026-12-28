@@ -1,0 +1,229 @@
+{
+  "postNew": {
+    "status": 201,
+    "body": "{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000001\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Market warning\",\"hazard\":\"heat\",\"severity\":\"caution\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:30:00Z\",\"starts_at\":\"2026-05-10T08:30:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}",
+    "request": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "title": "  Market   warning  ",
+      "hazard": "heat",
+      "severity": "caution",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              72.5,
+              23.0
+            ],
+            [
+              72.6,
+              23.0
+            ],
+            [
+              72.6,
+              23.1
+            ],
+            [
+              72.5,
+              23.1
+            ],
+            [
+              72.5,
+              23.0
+            ]
+          ]
+        ]
+      },
+      "expires_at": "2026-05-10T10:30:00.000Z"
+    }
+  },
+  "new": {
+    "status": 200,
+    "body": "{\"type\":\"FeatureCollection\",\"now\":\"2026-05-10T08:30:00Z\",\"features\":[{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000001\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Market warning\",\"hazard\":\"heat\",\"severity\":\"caution\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:30:00Z\",\"starts_at\":\"2026-05-10T08:30:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}]}"
+  },
+  "conflict": {
+    "status": 409,
+    "body": "{\"detail\":\"A zone from this form was already saved, with other details or ended since. Check the list before you save again.\"}",
+    "request": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "title": "  Market   warning  ",
+      "hazard": "heat",
+      "severity": "danger",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              72.5,
+              23.0
+            ],
+            [
+              72.6,
+              23.0
+            ],
+            [
+              72.6,
+              23.1
+            ],
+            [
+              72.5,
+              23.1
+            ],
+            [
+              72.5,
+              23.0
+            ]
+          ]
+        ]
+      },
+      "expires_at": "2026-05-10T10:30:00.000Z"
+    }
+  },
+  "postChanged": {
+    "status": 201,
+    "body": "{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000002\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Market danger\",\"hazard\":\"heat\",\"severity\":\"danger\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:31:00Z\",\"starts_at\":\"2026-05-10T08:31:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}",
+    "request": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "title": "Market danger",
+      "hazard": "heat",
+      "severity": "danger",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              72.5,
+              23.0
+            ],
+            [
+              72.6,
+              23.0
+            ],
+            [
+              72.6,
+              23.1
+            ],
+            [
+              72.5,
+              23.1
+            ],
+            [
+              72.5,
+              23.0
+            ]
+          ]
+        ]
+      },
+      "expires_at": "2026-05-10T10:30:00.000Z"
+    }
+  },
+  "endOriginal": {
+    "status": 204,
+    "body": ""
+  },
+  "postShort": {
+    "status": 201,
+    "body": "{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000003\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Short warning\",\"hazard\":\"heat\",\"severity\":\"caution\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:31:00Z\",\"starts_at\":\"2026-05-10T08:31:00Z\",\"expires_at\":\"2026-05-10T08:32:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}",
+    "request": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "title": "Short warning",
+      "hazard": "heat",
+      "severity": "caution",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              72.5,
+              23.0
+            ],
+            [
+              72.6,
+              23.0
+            ],
+            [
+              72.6,
+              23.1
+            ],
+            [
+              72.5,
+              23.1
+            ],
+            [
+              72.5,
+              23.0
+            ]
+          ]
+        ]
+      },
+      "expires_at": "2026-05-10T08:32:00.000Z"
+    }
+  },
+  "changed": {
+    "status": 200,
+    "body": "{\"type\":\"FeatureCollection\",\"now\":\"2026-05-10T08:31:00Z\",\"features\":[{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000002\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Market danger\",\"hazard\":\"heat\",\"severity\":\"danger\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:31:00Z\",\"starts_at\":\"2026-05-10T08:31:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}},{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000003\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Short warning\",\"hazard\":\"heat\",\"severity\":\"caution\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:31:00Z\",\"starts_at\":\"2026-05-10T08:31:00Z\",\"expires_at\":\"2026-05-10T08:32:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}]}"
+  },
+  "broken": {
+    "status": 200,
+    "body": "{\"type\":\"FeatureCollection\",\"now\":\"2026-05-10T08:31:00Z\",\"features\":[{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000002\",\"geometry\":null,\"properties\":{\"title\":\"Market danger\",\"hazard\":\"heat\",\"severity\":\"danger\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:31:00Z\",\"starts_at\":\"2026-05-10T08:31:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}},{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000003\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Short warning\",\"hazard\":\"heat\",\"severity\":\"caution\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:31:00Z\",\"starts_at\":\"2026-05-10T08:31:00Z\",\"expires_at\":\"2026-05-10T08:32:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}]}"
+  },
+  "expired": {
+    "status": 200,
+    "body": "{\"type\":\"FeatureCollection\",\"now\":\"2026-05-10T08:32:00Z\",\"features\":[{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000002\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Market danger\",\"hazard\":\"heat\",\"severity\":\"danger\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:31:00Z\",\"starts_at\":\"2026-05-10T08:31:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}]}"
+  },
+  "endReplacement": {
+    "status": 204,
+    "body": ""
+  },
+  "removed": {
+    "status": 200,
+    "body": "{\"type\":\"FeatureCollection\",\"now\":\"2026-05-10T08:32:00Z\",\"features\":[]}"
+  },
+  "endMissing": {
+    "status": 404,
+    "body": "{\"detail\":\"No open zone with this id.\"}"
+  },
+  "postLater": {
+    "status": 201,
+    "body": "{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000004\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Later danger\",\"hazard\":\"heat\",\"severity\":\"danger\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:32:00Z\",\"starts_at\":\"2026-05-10T09:02:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}",
+    "request": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "title": "Later danger",
+      "hazard": "heat",
+      "severity": "danger",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              72.5,
+              23.0
+            ],
+            [
+              72.6,
+              23.0
+            ],
+            [
+              72.6,
+              23.1
+            ],
+            [
+              72.5,
+              23.1
+            ],
+            [
+              72.5,
+              23.0
+            ]
+          ]
+        ]
+      },
+      "expires_at": "2026-05-10T10:30:00.000Z",
+      "starts_at": "2026-05-10T09:02:00.000Z"
+    }
+  },
+  "later": {
+    "status": 200,
+    "body": "{\"type\":\"FeatureCollection\",\"now\":\"2026-05-10T08:32:00Z\",\"features\":[{\"type\":\"Feature\",\"id\":\"00000000-0000-4000-8000-000000000004\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[72.5,23.0],[72.6,23.0],[72.6,23.1],[72.5,23.1],[72.5,23.0]]]},\"properties\":{\"title\":\"Later danger\",\"hazard\":\"heat\",\"severity\":\"danger\",\"created_by\":\"Dr Test\",\"created_at\":\"2026-05-10T08:32:00Z\",\"starts_at\":\"2026-05-10T09:02:00Z\",\"expires_at\":\"2026-05-10T10:30:00Z\",\"advice\":{\"items\":[\"Drink sufficient water whenever possible, even if you are not thirsty.\",\"Use Oral Rehydration Solution (ORS), and consume homemade drinks like lemon water, butter milk/lassi, fruit juices with some added salt.\",\"Eat seasonal fruits and vegetables with high water content like water melon, musk melon, orange, grapes, pineapple, cucumber, lettuce or other locally available fruits and vegetables.\",\"Wear thin loose, cotton garments preferably light coloured\",\"If going outdoor, limit your outdoor activity to cooler times of the day i.e., morning and evening\"],\"source\":{\"name\":\"Ministry of Health and Family Welfare, India: Heatwave advisory 2026\",\"url\":\"https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf\",\"checked_on\":\"2026-12-25\"}}}}]}"
+  }
+}
