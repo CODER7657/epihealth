@@ -1,0 +1,168 @@
+## wording eu-two-columns pack=150
+= HUNDRED_G ENERGY:450 PROTEIN:7.5 CARBOHYDRATE:60.2 TOTAL_SUGAR:22.5 TOTAL_FAT:19.8
+= SERVING ENERGY:135 PROTEIN:2.3 CARBOHYDRATE:18.1 TOTAL_SUGAR:6.8 TOTAL_FAT:5.9
+Typical values          Per 100g      Per serving
+Energy                  450 kcal      135 kcal
+Fat                     19.8g         5.9g
+Carbohydrate            60.2g         18.1g
+of which sugars         22.5g         6.8g
+Protein                 7.5g          2.3g
+Net weight: 150g
+## wording us-facts serving=40 pack=240
+= SERVING ENERGY:170 PROTEIN:4 CARBOHYDRATE:29 TOTAL_SUGAR:12 ADDED_SUGAR:10 TOTAL_FAT:4.5 SODIUM:135
+Nutrition Facts
+6 servings per pack
+Serving size 40g
+Amount per serving
+Calories 170
+Total Fat 4.5g 6%
+Sodium 135mg 6%
+Total Carbohydrate 29g 11%
+Total Sugars 12g
+Includes 10g Added Sugars 20%
+Protein 4g
+Net wt 240g
+## wording eu-of-which serving=30 pack=300
+= HUNDRED_G PROTEIN:8.2 CARBOHYDRATE:66.4 TOTAL_SUGAR:18.5 TOTAL_FAT:12.4 SATURATED_FAT:5.6
+= SERVING PROTEIN:2.5 CARBOHYDRATE:19.9 TOTAL_SUGAR:5.6 TOTAL_FAT:3.7 SATURATED_FAT:1.7
+Nutritional information
+Serving size: 30 g
+Per 100 g   Per serving
+Total fat (g) 12.4 3.7
+of which saturates (g) 5.6 1.7
+Carbohydrate (g) 66.4 19.9
+of which sugars (g) 18.5 5.6
+Protein (g) 8.2 2.5
+Net quantity: 300 g
+## marks stray-marks serving=200 pack=800
+= HUNDRED_ML PROTEIN:3.2 CARBOHYDRATE:9.6 TOTAL_SUGAR:8.4 TOTAL_FAT:1.5
+= SERVING PROTEIN:6.4 CARBOHYDRATE:19.2 TOTAL_SUGAR:16.8 TOTAL_FAT:3.0
+Serving size: 200 ml |
+Per 100 ml   Per serving ;
+_ Protein (g) 3.2 6.4
+| Carbohydrate (g) 9.6 19.2 |
+~ Total Sugars (g) 8.4 16.8 .
+3 Total Fat (g) 1.5 3.0 i
+Net quantity: 800 ml |
+## marks mi-for-ml serving=150 pack=750
+= HUNDRED_ML CARBOHYDRATE:11.5 TOTAL_SUGAR:11.2 SODIUM:8.5
+= SERVING CARBOHYDRATE:17.3 TOTAL_SUGAR:16.8 SODIUM:12.8
+Serving size: 150 mi
+Per 100 mi   Per serving
+Carbohydrate 11.5g 17.3g
+Total Sugars 11.2g 16.8g
+Sodium 8.5mg 12.8mg
+Net quantity: 750 mi .
+## marks units-misread pack=90
+= HUNDRED_G ENERGY:398 PROTEIN:9.1 CARBOHYDRATE:72.5 TOTAL_SUGAR:4.2 SODIUM:620
+Per 100 g
+Energy (keal) 398
+Protein (9) 9.1
+Carbohydrate (q) 72.5
+Total Sugars (9) 4.2
+Sodium (mq) 620
+Net wt: 90 g
+## marks cent-for-gram pack=400
+= HUNDRED_G PROTEIN:3.4 CARBOHYDRATE:15.5 TOTAL_SUGAR:14.1 TOTAL_FAT:2.6
+Per 100 g
+Protein 3.4¢
+Carbohydrate 15.5¢g
+Total Sugars 14.1¢
+Total Fat 2.6 g
+Net weight: 400 g
+## names misread-names pack=200
+= HUNDRED_G PROTEIN:11.2 CARBOHYDRATE:54.3 TOTAL_SUGAR:3.1 TOTAL_FAT:21.4 SATURATED_FAT:9.3 SODIUM:410
+Per 100 g
+Protin 11.2 g
+Carbohydrat 54.3 g
+Totai Sugars 3.1 g
+Tota1 Fat 21.4 g
+Saturated Fot 9.3 g
+Sodiurn 410 mg
+Net quantity: 200 g
+## names other-fats pack=100
+= HUNDRED_G TOTAL_FAT:30.5 SATURATED_FAT:4.5 TRANS_FAT:0.1
+Per 100 g
+Total Fat 30.5 g
+Saturated Fat 4.5 g
+Unsaturated Fat 25.9 g
+Monounsaturated Fat 18.2 g
+Trans Fat 0.1 g
+Sugar alcohol 6.0 g
+Net quantity: 100 g
+## numbers comma-and-space pack=250
+= HUNDRED_G PROTEIN:3.5 CARBOHYDRATE:24.2 TOTAL_SUGAR:12.6 TOTAL_FAT:4.8
+Per 100 g
+Protein 3, 5 g
+Carbohydrate 24 .2 g
+Total Sugars 12. 6 g
+Total Fat 4,8 g
+Net quantity: 250 g
+## numbers thousands pack=60
+= HUNDRED_G ENERGY:1250 SODIUM:2150
+Per 100 g
+Energy 1,250 kcal
+Sodium 2,150 mg
+Net quantity: 60 g
+## safety lost-point pack=500
+= HUNDRED_G ENERGY:62 PROTEIN:3.5 CARBOHYDRATE:4.8 TOTAL_SUGAR:4.6 TOTAL_FAT:3.2
+Per 100 g
+Energy 62 kcal
+Protein 35 g
+Carbohydrate 48 g
+Total Sugars 46 g
+Total Fat 32 g
+Net quantity: 500 g
+## safety lost-digit-one-column serving=50 pack=100
+= HUNDRED_G CARBOHYDRATE:68.4 TOTAL_SUGAR:24.6 PROTEIN:7.2
+= SERVING CARBOHYDRATE:34.2 TOTAL_SUGAR:12.3 PROTEIN:3.6
+Serving size: 50 g
+Per 100 g   Per serving
+Protein (g) 7.2 3.6
+Carbohydrate (g) 68.4 34.2
+Total Sugars (g) 4.6 12.3
+Net quantity: 100 g
+## safety short-serving-size serving=250 pack=500
+= HUNDRED_ML ENERGY:44 CARBOHYDRATE:10.9 TOTAL_SUGAR:10.6
+= SERVING ENERGY:110 CARBOHYDRATE:27.3 TOTAL_SUGAR:26.5
+Serving size: 25 ml
+Per 100 ml   Per serving
+Energy (kcal) 44 110
+Carbohydrate (g) 10.9 27.3
+Total Sugars (g) 10.6 26.5
+Net quantity: 500 ml
+## safety bare-sugars pack=45
+= HUNDRED_G TOTAL_SUGAR:5.5
+Per 100 g
+Sugars 5.5 g
+Net quantity: 45 g
+## safety rda-column serving=25 pack=125
+= HUNDRED_G PROTEIN:6.4 TOTAL_SUGAR:28.6 SODIUM:180.5
+= SERVING PROTEIN:1.6 TOTAL_SUGAR:7.2 SODIUM:45.1
+Serving size: 25 g
+Per 100 g | Per serve | % RDA
+Protein (g) 6.4 | 1.6 | 3% .
+Total Sugars (g) 28.6 | 7.2 |
+Sodium (mg) 180.5 | 45.1 | 2% ;
+Net quantity: 125 g
+## other receipt
+FRESH MART   BILL NO 4471
+Sugar 1 kg           45.00
+Salt 1 pkt           22.00
+Protein bar 2 x 40g  90.00
+Total               157.00
+## other recipe
+Lemon drink for 4
+Sugar 100 g
+Salt 2 g
+Mix with 500 ml water and chill. Makes 4 servings.
+## other advert
+NOW WITH 30% LESS SODIUM!
+No added sugar. Zero trans fat.
+Energy to keep you going
+500 ml
+## other noise
+aii liilittllill ~ —
+TOOT TTS ss | .
+e _illiipasscattilin 12.5 g
+—— 100 mi 26.5
