@@ -320,7 +320,8 @@ private fun CompareResults(
         for ((i, side) in sides.withIndex()) {
             CompareFieldInput(defaults[i], state.product(side).name, look) { comparing.rename(side, it) }
         }
-        for (row in result.value) CompareNutrientRow(row, spokenNames, look)
+        // What neither of them has would only push the page apart.
+        for (row in result.value.filter { it.per100.hasA || it.per100.hasB }) CompareNutrientRow(row, spokenNames, look)
     }
     if (result is CompareResult.Invalid) {
         val side = result.issue.side ?: ProductSide.A

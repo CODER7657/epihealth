@@ -70,7 +70,10 @@ fun SugarPage(
             }
         },
         under = {
-            Column(if (look.isWide) Modifier.widthIn(max = WIDEST_BUTTON) else Modifier) {
+            Column(
+                if (look.isWide) Modifier.widthIn(max = WIDEST_BUTTON) else Modifier,
+                Arrangement.spacedBy(12.dp),
+            ) {
                 BigButton(
                     R.string.compare_another,
                     look,

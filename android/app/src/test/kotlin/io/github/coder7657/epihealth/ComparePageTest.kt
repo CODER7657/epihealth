@@ -126,12 +126,27 @@ class ComparePageTest {
         assertEquals(1, see("First product has less"))
         assertEquals(0, see("Second product has less"))
         assertEquals(1, see("First product, 5 g per 100 g"))
-        assertTrue(see("not on the label") > 0)
+        assertEquals("neither has them", 0, see("not on the label"))
         tap("Change first product")
         field("Total sugar (g)").performScrollTo().performTextReplacement("20")
         tap("Confirm first product")
         assertEquals(1, see("Second product has less"))
         assertEquals(0, see("First product has less"))
+    }
+
+    @Test
+    fun `what only one label has is shown, and what neither has is left out`() {
+        show()
+        tap("100 g")
+        field("Total sugar (g)").performScrollTo().performTextReplacement("5")
+        tap("Confirm first product")
+        tap("100 g")
+        field("Salt (g)").performScrollTo().performTextReplacement("0")
+        tap("Confirm second product")
+        assertEquals(1, see("Second product, not on the label"))
+        assertEquals("salt, and the sodium in it", 2, see("First product, not on the label"))
+        assertEquals("none is an amount too", 1, see("Second product, 0 g per 100 g"))
+        for (name in listOf("Added sugar", "Trans fat", "Energy")) assertEquals(name, 0, see(name))
     }
 
     @Test
