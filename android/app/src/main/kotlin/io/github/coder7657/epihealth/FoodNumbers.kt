@@ -169,7 +169,11 @@ class FoodNumbers {
         }
         if (next != entry) put(next)
         // What was agreed to there isn't asked about here a second time.
-        if (nutrient != null && isAgreed && next.amounts[nutrient] == label.sugar) unsure = unsure - nutrient
+        if (nutrient != null && isAgreed && next.per == label.per &&
+            next.amounts[nutrient] == label.sugar
+        ) {
+            unsure = unsure - nutrient
+        }
         if (LabelField.SERVING !in open && label.serving.isNotBlank()) unsureSizes = unsureSizes - CompareField.SERVING
         if (LabelField.PACK !in open && label.pack.isNotBlank()) unsureSizes = unsureSizes - CompareField.PACK
     }
@@ -230,10 +234,23 @@ class FoodNumbers {
         val size = unsureSizes.minOrNull()
         answer =
             when {
-                doubt != null && entry.amounts.values.any { it.isNotBlank() } -> FoodAnswer.Ask(FoodProblem.OTHER_PRODUCT)
-                open != null -> FoodAnswer.Ask(FoodProblem.NOT_CHECKED, open)
-                size != null -> FoodAnswer.Ask(FoodProblem.NOT_CHECKED, size = size)
-                else -> entry.answer()
+                doubt != null && entry.amounts.values.any { it.isNotBlank() } -> {
+                    FoodAnswer.Ask(
+                        FoodProblem.OTHER_PRODUCT,
+                    )
+                }
+
+                open != null -> {
+                    FoodAnswer.Ask(FoodProblem.NOT_CHECKED, open)
+                }
+
+                size != null -> {
+                    FoodAnswer.Ask(FoodProblem.NOT_CHECKED, size = size)
+                }
+
+                else -> {
+                    entry.answer()
+                }
             }
         if (answer is FoodAnswer.Known) use()
     }

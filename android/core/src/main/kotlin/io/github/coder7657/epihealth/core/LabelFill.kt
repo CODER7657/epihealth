@@ -61,7 +61,11 @@ fun ReadLabel.fillOf(
 ): FilledLabel? {
     val nutrient = if (kind == SugarKind.TOTAL) Nutrient.TOTAL_SUGAR else Nutrient.ADDED_SUGAR
     val mine = values.filter { it.nutrient == nutrient }
-    val column = mine.filter { (if (it.perPack) Per.PACK else it.per) == per }.ifEmpty { mine.filter { it.per == null } }
+    val column =
+        mine
+            .filter {
+                (if (it.perPack) Per.PACK else it.per) == per
+            }.ifEmpty { mine.filter { it.per == null } }
     return copy(values = column).fill().takeIf { LabelField.SUGAR in it.found }
 }
 

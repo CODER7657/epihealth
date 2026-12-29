@@ -258,7 +258,8 @@ class CompareTest {
         val serving = portion(below("0.5", SERVING, size(50.0))).per100!!
         assertValue("1", serving.value)
         assertEquals(true, serving.isBelow)
-        val sodium = compareProducts(below("0.1", nutrient = Nutrient.SALT), label("30", nutrient = SODIUM, unit = LabelUnit.MG))
+        val sodium =
+            compareProducts(below("0.1", nutrient = Nutrient.SALT), label("30", nutrient = SODIUM, unit = LabelUnit.MG))
         val row = sodium.valid().single { it.nutrient == SODIUM }
         assertEquals("less than 40 mg against 30 mg", Comparison.CANNOT_TELL, row.per100.outcome)
         val nothing = calculatePortions(below("0")) as CompareResult.Invalid

@@ -96,7 +96,8 @@ class LabelFillTest {
 
     @Test
     fun `a little never becomes none`() {
-        val little = ReadLabel(listOf(LabelValue(Nutrient.TOTAL_SUGAR, 0.0004, LabelUnit.G, Per.HUNDRED_G, Confidence.CHECK)))
+        val little =
+            ReadLabel(listOf(LabelValue(Nutrient.TOTAL_SUGAR, 0.0004, LabelUnit.G, Per.HUNDRED_G, Confidence.CHECK)))
         assertEquals("0.0004", little.fill().label.sugar)
         assertEquals("0.0004", numberText(BigDecimal("0.0004"), 2, isBelow = false))
         assertEquals("0.0000004", numberText(BigDecimal("0.0000004"), 5, isBelow = false))

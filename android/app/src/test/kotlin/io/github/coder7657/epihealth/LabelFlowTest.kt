@@ -269,6 +269,16 @@ class LabelFlowTest {
     }
 
     @Test
+    fun `a yes to one column says nothing about the same number in another one`() {
+        photo("Per 100 g\nTotal Sugars 4.6 g")
+        drink.change(drink.label.copy(per = Per.SERVING))
+        drink.agree(LabelField.entries.toSet())
+        food.take(drink.label, drink.unsure)
+        assertEquals(Per.HUNDRED_G, food.entry.per)
+        assertEquals(setOf(Nutrient.TOTAL_SUGAR), food.unsure)
+    }
+
+    @Test
     fun `a little sugar is not said to be none`() {
         drink.change(Label(SugarKind.TOTAL, "0.03", Per.HUNDRED_G, pack = "100", packIn = Measure.G))
         drink.confirm()

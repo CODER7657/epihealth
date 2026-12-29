@@ -642,10 +642,20 @@ object LabelReader {
                         // Every row has to grow by the same factor, whatever the size of a serving is.
                         for (row in rows) {
                             val others = rows.filter { values[it.first].nutrient != values[row.first].nutrient }
-                            if (others.isEmpty() || others.any { !haveOneFactor(row.spans(), it.spans()) }) unsure += row.toList()
+                            if (others.isEmpty() ||
+                                others.any { !haveOneFactor(row.spans(), it.spans()) }
+                            ) {
+                                unsure += row.toList()
+                            }
                             val (a, b) = row.toList().map(spans::get)
-                            if (others.any { !haveOneFactor(longer(row.first) to b, it.spans()) }) confirmed += row.first
-                            if (others.any { !haveOneFactor(a to longer(row.second), it.spans()) }) confirmed += row.second
+                            if (others.any { !haveOneFactor(longer(row.first) to b, it.spans()) }) {
+                                confirmed +=
+                                    row.first
+                            }
+                            if (others.any { !haveOneFactor(a to longer(row.second), it.spans()) }) {
+                                confirmed +=
+                                    row.second
+                            }
                         }
                     }
                 }
@@ -735,7 +745,8 @@ object LabelReader {
     ): Span {
         if (digits == "nil") return Span(0.0, 0.5 * factor)
         if (digits.startsWith('<')) return Span(0.0, value * factor)
-        val places = digits.length - 1 - digits.indexOfAny(charArrayOf('.', ',')).let { if (it < 0) digits.length - 1 else it }
+        val places =
+            digits.length - 1 - digits.indexOfAny(charArrayOf('.', ',')).let { if (it < 0) digits.length - 1 else it }
         val half = 0.5 / 10.0.pow(places)
         return Span(maxOf(0.0, value - half) * factor, (value + half) * factor)
     }

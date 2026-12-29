@@ -164,7 +164,10 @@ class LabelTextsTest {
                 val at = number.range.first
                 val value = number.value.toDouble()
                 // A label with one column, or a row that lost its other number, has nothing to compare.
-                val rows = sample.printed.values.flatMap { it.entries }.filter { same(it.value, value) }
+                val rows =
+                    sample.printed.values
+                        .flatMap { it.entries }
+                        .filter { same(it.value, value) }
                 if (value < 10 || rows.isEmpty()) continue
                 tried++
                 val text = sample.text.removeRange(at, at + 1)

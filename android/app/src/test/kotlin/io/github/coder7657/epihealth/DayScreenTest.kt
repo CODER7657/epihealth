@@ -184,7 +184,9 @@ class DayScreenTest {
             )
         assertEquals("00:01", late.report.serverNow, moment("23:58").plusSeconds(180))
         show(late)
-        assertSaid("Now. Heat danger today. Drink sufficient water whenever possible, even if you are not thirsty. Health Ministry")
+        assertSaid(
+            "Now. Heat danger today. Drink sufficient water whenever possible, even if you are not thirsty. Health Ministry",
+        )
         tools.open(Page.DETAILS)
         compose.waitForIdle()
         compose.onAllNodesWithText("No advice is shown", substring = true).assertCountEquals(0)

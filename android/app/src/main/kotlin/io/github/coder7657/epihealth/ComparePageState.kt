@@ -428,7 +428,8 @@ internal fun draftOfLabel(drink: DrinkLabel): ProductDraft {
             .fill()
             .label.kind
     val isOtherKind =
-        kindRead != null && kindRead != label.kind && label.kind?.let { drink.read.fillOf(it, label.per) == null } == true
+        kindRead != null && kindRead != label.kind &&
+            label.kind?.let { drink.read.fillOf(it, label.per) == null } == true
     val sugars = if (isOtherKind) setOf(Nutrient.TOTAL_SUGAR, Nutrient.ADDED_SUGAR) else setOf(sugar)
     val others = read?.entries.orEmpty() - sugars
     return ProductDraft(

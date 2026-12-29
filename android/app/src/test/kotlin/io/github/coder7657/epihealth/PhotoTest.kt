@@ -138,10 +138,11 @@ class PhotoTest {
     fun `a photo with only the sizes is turned on, because the numbers may be there`() =
         runBlocking {
             var times = 0
-            val found = read { if (++times == 1) "Serving size: 200 ml\nNet quantity: 500 ml" else COLA } as PhotoResult.Found
+            val onlySizes = "Serving size: 200 ml\nNet quantity: 500 ml"
+            val found = read { if (++times == 1) onlySizes else COLA } as PhotoResult.Found
             assertEquals("10.6", found.filled.label.sugar)
             times = 0
-            val sizes = read { if (++times == 1) "Serving size: 200 ml\nNet quantity: 500 ml" else "~" }
+            val sizes = read { if (++times == 1) onlySizes else "~" }
             assertEquals("500", (sizes as PhotoResult.Found).filled.label.pack)
             assertEquals(4, times)
         }

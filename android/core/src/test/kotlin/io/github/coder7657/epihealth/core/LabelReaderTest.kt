@@ -523,7 +523,14 @@ class LabelReaderTest {
     @Test
     fun `two columns that agree stay sure, also with rounding`() {
         assertEquals(
-            listOf("PROTEIN 7.2", "TOTAL_SUGAR 24.6", "TRANS_FAT 0.1", "PROTEIN 2.2", "TOTAL_SUGAR 7.4", "TRANS_FAT 0.0"),
+            listOf(
+                "PROTEIN 7.2",
+                "TOTAL_SUGAR 24.6",
+                "TRANS_FAT 0.1",
+                "PROTEIN 2.2",
+                "TOTAL_SUGAR 7.4",
+                "TRANS_FAT 0.0",
+            ),
             sure(
                 """
                 Serving size: 30 g

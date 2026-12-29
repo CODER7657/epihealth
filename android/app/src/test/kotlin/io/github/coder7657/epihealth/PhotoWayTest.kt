@@ -88,7 +88,10 @@ class PhotoWayTest {
         assertEquals(mapOf(Nutrient.TOTAL_SUGAR to "24.6", Nutrient.PROTEIN to "7.2"), comparing.draft.entries)
         assertEquals(Per.HUNDRED_G, comparing.draft.per)
         assertEquals("the label page has nothing of it", PhotoStep.None, model.tools.drink.photo)
-        assertTrue(model.tools.drink.read.values.isEmpty())
+        assertTrue(
+            model.tools.drink.read.values
+                .isEmpty(),
+        )
         comparing.confirm()
         assertEquals("one column alone is asked about", DraftProblem.NotChecked, comparing.problem)
         comparing.agree(Nutrient.TOTAL_SUGAR)
@@ -97,7 +100,12 @@ class PhotoWayTest {
         choose(activity)
         wait { comparing.photo is PhotoStep.Done }
         assertEquals("the second product", mapOf(Nutrient.TOTAL_SUGAR to "9.5"), comparing.draft.entries)
-        assertEquals("24.6", comparing.products.first.label!!.amounts[Nutrient.TOTAL_SUGAR]!!.value)
+        assertEquals(
+            "24.6",
+            comparing.products.first.label!!
+                .amounts[Nutrient.TOTAL_SUGAR]!!
+                .value,
+        )
     }
 
     @Test
