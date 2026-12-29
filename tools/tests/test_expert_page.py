@@ -176,6 +176,21 @@ def test_a_new_line_that_is_not_placed_stops_the_script(tmp_path, capsys, name, 
     assert "not placed" in error and expected in error
 
 
+def test_a_source_written_over_two_lines_is_found():
+    text = 'Source(\n  "Ministry",\n  "https://example.org/" +\n      "a%20b.pdf",\n  "2026-01-01",\n)'
+    found = page.extra_sources({"README.md": "", page.APP + "SugarPage.kt": text})
+    assert found["drinks"] == page.Source("Ministry", "https://example.org/a%20b.pdf", "2026-01-01")
+
+
+def test_a_cited_source_that_is_not_found_is_a_problem():
+    problems = []
+    words = "Avoid sweet drinks in the heat."
+    placements = {"not_health_code": [], "code": {words: ["Label", "In heat", "drinks"]}, "optional": []}
+    rows, _ = page.code_rows({"a.kt": f'val x = "{words}"'}, placements, {}, problems)
+    assert rows == []
+    assert "'drinks'" in problems[0] and words in problems[0]
+
+
 def test_every_unplaced_line_is_listed_at_once(tmp_path, capsys):
     run(tmp_path, {page.APP + "New.kt": 'val a = "First new line"\nval b = "Second new line"\n'})
     error = capsys.readouterr().err

@@ -300,9 +300,11 @@ def extra_sources(files):
         "aqi": readme_source(files, "CPCB calculator"),
         "heatplan": readme_source(files, "Ahmedabad Heat Action Plan 2018"),
     }
-    drinks = re.search(r'Source\(\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)"', files.get(APP + "SugarPage.kt", ""))
+    # A long address is written as "..." + "..." over two lines.
+    words = r'("[^"]*"(?:\s*\+\s*"[^"]*")*)'
+    drinks = re.search(rf"Source\(\s*{words},\s*{words},\s*{words}", files.get(APP + "SugarPage.kt", ""))
     if drinks:
-        found["drinks"] = Source(*drinks.groups())
+        found["drinks"] = Source(*("".join(re.findall(r'"([^"]*)"', part)) for part in drinks.groups()))
     return found
 
 
@@ -374,7 +376,10 @@ def code_rows(code, placements, sources, problems):
                 problems.append(f"{location}  text in code: {words}")
                 continue
             where, when, *cite = placements["code"][words]
-            source = sources.get(cite[0]) if cite else None
+            if cite and cite[0] not in sources:
+                problems.append(f"{location}  the source {cite[0]!r} of this text was not found: {words}")
+                continue
+            source = sources[cite[0]] if cite else None
             topic = "Heat" if cite == ["drinks"] else ""
             rows.append(Row(words, where, when, location, source, topic, words in placements["optional"]))
     return rows, others
