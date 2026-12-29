@@ -2,6 +2,10 @@ package io.github.coder7657.epihealth
 
 import android.app.Application
 import android.content.ClipboardManager
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -136,5 +140,36 @@ class SyncScreenTest {
         listOf(R.string.sync_copy, R.string.sync_stop, R.string.sync_delete, R.string.sync_back).forEach {
             text(it).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(20.dp)
         }
+    }
+
+    @Test
+    fun `a typed code is not put into the saved screen state`() {
+        val registry = SaveableStateRegistry(null) { true }
+        tools.open(Page.SYNC)
+        val state = ScreenState(Known().reportAt(0), null, Access.NONE, false)
+        compose.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                EpiHealthTheme { EpiHealthScreen(state, Actions(), tools) }
+            }
+        }
+        tap(R.string.sync_type)
+        compose.onNodeWithText(app.getString(R.string.sync_type)).performTextInput(CODE)
+        compose.waitForIdle()
+        val saved =
+            registry
+                .performSave()
+                .values
+                .flatten()
+                .map { (it as? State<*>)?.value ?: it }
+        assertTrue("the open field is remembered", true in saved)
+        assertFalse(saved.toString(), saved.toString().contains(CODE))
+    }
+
+    @Test
+    fun `one device alone is not told that two share`() {
+        sync.make()
+        show()
+        tap(R.string.sync_title)
+        compose.onNodeWithText("This device is sharing its choices").assertExists()
     }
 }

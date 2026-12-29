@@ -9,7 +9,7 @@
     <string name="sync_copy">Copy code</string>
     <string name="sync_copied">Code copied</string>
     <string name="sync_warning">Anyone with this code can change these choices.</string>
-    <string name="sync_linked">These devices now share your choices</string>
+    <string name="sync_linked">This device is sharing its choices</string>
     <string name="sync_stop">Stop on this device</string>
     <string name="sync_delete">Delete the shared choices everywhere</string>
     <string name="sync_delete_question">Delete the shared choices for all devices using this code? Each device will keep its own choices.</string>

@@ -93,6 +93,9 @@ internal class ChoiceSync(
     var isBusy by mutableStateOf(false)
         private set
 
+    /** Lasts while the phone is turned. It is a code, so never part of the saved screen state. */
+    var typed by mutableStateOf("")
+
     private var shared: SharedChoices? = null
     private var edits = link?.edits.orEmpty()
     private var foreground = false
@@ -134,6 +137,7 @@ internal class ChoiceSync(
             if (reply is SyncReply.State) {
                 val key = code ?: reply.code
                 if (key != null && save(SyncLink(key, code == null, edits))) {
+                    typed = ""
                     accept(reply.shared)
                 } else if (key == null) {
                     message = R.string.sync_broken
