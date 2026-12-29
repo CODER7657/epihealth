@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.view.accessibility.AccessibilityManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,7 +44,11 @@ class TodayModel(
     /** It goes on while the phone is turned. */
     fun readPhoto(address: Uri) {
         reading?.cancel()
-        tools.drink.startReading()
+        val isComparing = tools.page == Page.COMPARE
+        // Only one photo is read, so the other page must not wait for one.
+        tools.drink.stopReading()
+        tools.comparing.stopReading()
+        if (isComparing) tools.comparing.startReading() else tools.drink.startReading()
         reading =
             viewModelScope.launch {
                 val result =
@@ -55,12 +60,29 @@ class TodayModel(
                             camera.delete()
                         }
                     }
-                tools.drink.onRead(result)
+                if (isComparing) tools.comparing.onRead(result) else tools.drink.onRead(result)
             }
+    }
+
+    /** Until the app has started or come back once. After a turn of the phone all is still here. */
+    private var isFresh = true
+
+    fun save(to: Bundle) {
+        to.putBundle("comparing", tools.comparing.save())
+        to.putBoolean("onCompare", tools.page == Page.COMPARE)
+    }
+
+    /** Android ended the app, for example behind the camera. */
+    fun restore(from: Bundle) {
+        if (!isFresh) return
+        isFresh = false
+        from.getBundle("comparing")?.let(tools.comparing::restore)
+        if (from.getBoolean("onCompare")) listOf(Page.DETAILS, Page.COMPARE).forEach(tools::open)
     }
 
     /** A fresh start, and not a return or a turn of the phone. */
     fun open() {
+        isFresh = false
         camera.delete() // left over when the phone ended the app in between
         if (choices.showPicture && ValueAnimator.areAnimatorsEnabled() && !screenReader.isSpeaking()) {
             tools.opening.prepare()

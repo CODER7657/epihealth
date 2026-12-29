@@ -55,7 +55,7 @@ class Actions(
     val choosePhoto: () -> Unit = {},
 )
 
-enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR }
+enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR, COMPARE }
 
 /** What the person did on the screen, and the pictures that are ready. It outlives a turn of the phone. */
 class DayTools(
@@ -69,6 +69,7 @@ class DayTools(
     val opening: Opening = Opening(),
 ) {
     private var pages by mutableStateOf(listOf(Page.MAIN))
+    val comparing = Comparing()
     val page get() = pages.last()
 
     fun open(page: Page) {
@@ -129,7 +130,11 @@ fun EpiHealthScreen(
             tools,
             day,
             state.words(day, tools.choices.showPicture),
-            if (tools.page == Page.SUGAR) SUGAR_PAINT else day.paint(),
+            when (tools.page) {
+                Page.SUGAR -> SUGAR_PAINT
+                Page.COMPARE -> COMPARE_PAINT
+                else -> day.paint()
+            },
             readings,
             state.wordsOfDay(now),
         )
@@ -167,6 +172,10 @@ fun EpiHealthScreen(
 
                 Page.LABEL -> {
                     InsideBars(look) { LabelPage(shown, look) }
+                }
+
+                Page.COMPARE -> {
+                    InsideBars(look) { ComparePage(tools.comparing, actions, look) }
                 }
 
                 Page.SUGAR -> {

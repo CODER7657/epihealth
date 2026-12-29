@@ -85,6 +85,7 @@ fun DetailsPage(
         val pages =
             listOf(
                 Page.LABEL to R.string.check_label,
+                Page.COMPARE to R.string.compare_title,
                 Page.SOURCES to R.string.sources,
                 Page.SETTINGS to R.string.settings,
             )

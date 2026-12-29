@@ -70,6 +70,16 @@ fun SugarPage(
         },
         under = {
             Column(if (look.isWide) Modifier.widthIn(max = WIDEST_BUTTON) else Modifier) {
+                BigButton(
+                    R.string.compare_another,
+                    look,
+                    shown.paint,
+                    {
+                        shown.tools.comparing.start(draftOfLabel(shown.tools.drink))
+                        shown.tools.open(Page.COMPARE)
+                    },
+                    isSecond = true,
+                )
                 BigButton(R.string.back_to_day, look, shown.paint, {
                     shown.tools.home()
                     shown.tools.drink.clear()

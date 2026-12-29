@@ -4,6 +4,7 @@ import io.github.coder7657.epihealth.core.FilledLabel
 import io.github.coder7657.epihealth.core.GreyPicture
 import io.github.coder7657.epihealth.core.LabelReader
 import io.github.coder7657.epihealth.core.PhotoProblem
+import io.github.coder7657.epihealth.core.ReadLabel
 import io.github.coder7657.epihealth.core.evenLight
 import io.github.coder7657.epihealth.core.fill
 import io.github.coder7657.epihealth.core.problem
@@ -33,6 +34,8 @@ enum class PhotoFailure { NOT_OPENED, TOO_SMALL, TOO_DARK, TOO_BRIGHT, BLURRED, 
 sealed interface PhotoResult {
     data class Found(
         val filled: FilledLabel,
+        /** Every number that the photo showed, for the comparison. */
+        val read: ReadLabel = ReadLabel(),
     ) : PhotoResult
 
     data class Failed(
@@ -61,15 +64,28 @@ class PhotoReader(
 
     private suspend fun find(picture: GreyPicture): PhotoResult {
         var best = FilledLabel()
+        var numbers = ReadLabel()
         for (quarters in listOf(0, 1, 3, 2)) {
             val upright = picture.quarterTurns(quarters)
             val straight = upright.tilt().let { if (it == 0.0) upright else upright.turned(it) }
-            val filled = LabelReader.read(texts.read(straight)).fill()
+            val read = LabelReader.read(texts.read(straight))
+            val filled = read.fill()
             currentCoroutineContext().ensureActive()
-            if (filled.found.size > best.found.size) best = filled
+            // The numbers are kept also when none of them is sugar or size.
+            val isMore = filled.found.size == best.found.size && read.values.size > numbers.values.size
+            if (filled.found.size > best.found.size || isMore) {
+                best = filled
+                numbers = read
+            }
             if (best.found.size >= ENOUGH) break
         }
-        return if (best.found.isEmpty()) PhotoResult.Failed(PhotoFailure.NOTHING_FOUND) else PhotoResult.Found(best)
+        return if (best.found.isEmpty() && numbers.values.isEmpty()) {
+            PhotoResult.Failed(
+                PhotoFailure.NOTHING_FOUND,
+            )
+        } else {
+            PhotoResult.Found(best, numbers)
+        }
     }
 }
 
