@@ -2,7 +2,7 @@
 
 You need an Android phone with Android 8 or newer. No account, no server and no setup.
 
-1. Download `epihealth-test.apk` on the phone and open it. Android asks if you allow this source. It asks because the app isn't from the Play Store.
+1. Download [epihealth-test.apk](https://github.com/CODER7657/epihealth/releases/download/prototype-1/epihealth-test.apk) on the phone and open it. Android asks if you allow this source. It asks because the app isn't from the Play Store.
 2. Open **EpiHealth TEST**. It shows a list of days. **The weather, air and danger zones in this test app are sample data, not real warnings.**
 3. Choose **Dangerous heat, afternoon**. The top of the page says what is dangerous and what to do.
 4. Turn the dial to see the other hours.
@@ -18,4 +18,4 @@ Your label photos are read on the phone and are not uploaded.
 - English only for now.
 
 ## Run it with real data
-Real weather, air and danger zones drawn on the web page need the server. The steps are in the [README](../README.md#run-it).
+The test app is the same app with a list of sample days in place of the server. Real weather, air and danger zones drawn on the web page need the server. The steps are in the [README](../README.md#run-it).

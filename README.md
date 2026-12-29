@@ -136,10 +136,10 @@ uv run --env-file .env.test pytest
 ```
 
 ## Not done yet
-- No push alerts from a server or background location tracking. The Android app's danger alerts have not been tried on a real phone.
+- No push alerts from a server or background location tracking. The Android app was tried on one real phone (Galaxy S24 Ultra, Android 17) with sample days. Its danger alerts were only tried on an emulator.
 - The Android app stores only your choices in Settings and, while danger alerts are on, the rounded last place and which alerts it showed. If it is closed and opened again without internet, it can't show the zones you saw before, and says so.
 - In the Android app you can't choose a place by hand, or add a second one.
-- Photos of labels were tested with made-up labels and with 27 photos of real packs, not with packs in the hand. The app asks about each number that it isn't sure of, and many photos still need typing. A very blurred or badly curved label isn't read.
+- Photos of labels were tested with made-up labels and with 27 photos of real packs, not with packs in the hand. On a real phone, one label was photographed from a screen. The app asks about each number that it isn't sure of, and many photos still need typing. A very blurred or badly curved label isn't read.
 - A comparison can say "the same" for 10.0 and 10.4, because the app drops the zero after the point.
 - The Android app draws at most seven sugar cubes. The words give the right number.
 - Additives are listed as read from the photo, but not explained.
