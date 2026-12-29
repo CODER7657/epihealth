@@ -132,16 +132,23 @@ internal class DangerAlerts(
             notices.cancelAll()
         }
 
-    /** A check already on its way when switched off cannot put an alert back, even after another opt-in. */
+    /**
+     * A check already on its way when switched off cannot put an alert back, even after another opt-in.
+     * True when the place changed since [saved] was read. Then nothing is said, and the check must run again.
+     */
     @SuppressLint("MissingPermission") // allowed() checks the permission and the channel before posting.
     fun publish(
         started: String,
         known: Known,
         now: Long,
         saved: AlertPlace?,
-    ): Unit =
+        wall: Long = System.currentTimeMillis(),
+    ): Boolean =
         synchronized(lock) {
-            if (session != started || !allowed()) return
+            if (session != started || !allowed()) return false
+            // The open app may have saved another place while the answers were on their way.
+            saw(null, AndroidLocation(app).access())
+            if (savedPlace(now, wall)?.place != saved?.place) return true
             val city = known.city.last?.value
             if (saved == null || (city != null && !known.city.failed && !saved.inside(city))) {
                 losePlace(started)
@@ -163,10 +170,11 @@ internal class DangerAlerts(
                     notices.notify(zone.key.tag, JOB, notification(zone, known, now))
                 }
             } catch (_: SecurityException) {
-                return
+                return false
             }
             // A crash here can repeat a post with the same tag. Saving first could silence it forever.
             if (allowed()) store.edit { putString(MEMORY, decision.memory.encode()) }
+            false
         }
 
     /**

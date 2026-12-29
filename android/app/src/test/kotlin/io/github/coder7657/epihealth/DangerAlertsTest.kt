@@ -1,5 +1,6 @@
 package io.github.coder7657.epihealth
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Application
 import android.app.Notification
@@ -20,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -42,12 +44,16 @@ class DangerAlertsTest {
     private var weather = 0
     private var cityAnswers = true
     private var asked = 0
+
+    /** What the open app does while the check waits for an answer. */
+    private var meanwhile: () -> Unit = {}
     private val server =
         object : Server {
             override suspend fun city() = if (online && cityAnswers) AnswerReader.city(Answers.CITY) else null
 
             override suspend fun zones(): ZoneList? {
                 asked++
+                meanwhile()
                 return if (online) list?.let(AnswerReader::zones) else null
             }
 
@@ -67,6 +73,9 @@ class DangerAlertsTest {
     private val start = 1_800_000_000_000L
     private var steady = 1_000L
     private var wall = start
+
+    @Before
+    fun allowLocation() = shadowOf(app).grantPermissions(ACCESS_COARSE_LOCATION)
 
     private fun pass(millis: Long) {
         steady += millis
@@ -378,6 +387,38 @@ class DangerAlertsTest {
         endAt(end.plusSeconds(3600))
         assertFalse(runCheck())
         assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun aPlaceThatChangesDuringTheCheckGetsNoAlertAndTheNextCheckUsesTheNewOne() {
+        enable()
+        see()
+        index = 350
+        meanwhile = { see(Fix.of(19.07, 72.87, 5.0, steady)!!) }
+        pass(1_000)
+        assertTrue("try again", runCheck())
+        assertTrue(titles().toString(), notices.activeNotifications.isEmpty())
+        meanwhile = {}
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+        // The same place seen again changes nothing.
+        see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        meanwhile = {
+            pass(1_000)
+            see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        }
+        assertFalse(runCheck())
+        assertEquals(2, notices.activeNotifications.size)
+    }
+
+    @Test
+    fun locationTakenAwayDuringTheCheckDeletesThePlaceAndPostsNothing() {
+        enable()
+        see()
+        meanwhile = { shadowOf(app).denyPermissions(ACCESS_COARSE_LOCATION) }
+        assertTrue("try again", runCheck())
+        assertTrue(titles().toString(), notices.activeNotifications.isEmpty())
+        assertFalse(file.exists())
     }
 
     private fun warnOfAir() {
