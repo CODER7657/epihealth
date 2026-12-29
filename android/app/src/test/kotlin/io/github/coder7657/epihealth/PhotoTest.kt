@@ -135,6 +135,18 @@ class PhotoTest {
         }
 
     @Test
+    fun `a photo with only the sizes is turned on, because the numbers may be there`() =
+        runBlocking {
+            var times = 0
+            val found = read { if (++times == 1) "Serving size: 200 ml\nNet quantity: 500 ml" else COLA } as PhotoResult.Found
+            assertEquals("10.6", found.filled.label.sugar)
+            times = 0
+            val sizes = read { if (++times == 1) "Serving size: 200 ml\nNet quantity: 500 ml" else "~" }
+            assertEquals("500", (sizes as PhotoResult.Found).filled.label.pack)
+            assertEquals(4, times)
+        }
+
+    @Test
     fun `quarter turns lose nothing`() {
         val picture = GreyPicture(3, 2, byteArrayOf(1, 2, 3, 4, 5, 6))
         val once = picture.quarterTurns(1)

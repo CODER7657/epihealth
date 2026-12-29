@@ -21,7 +21,7 @@ import java.io.IOException
 
 private const val LONGEST_MS = 25_000L
 
-/** Fewer than these on an upright photo can also mean that the photo is lying on its side. */
+/** Fewer than these, or only the sizes, on an upright photo can also mean that the photo is lying on its side. */
 private const val ENOUGH = 2
 
 /** Finds the letters in a picture. It must stop soon when it is cancelled. */
@@ -77,7 +77,7 @@ class PhotoReader(
                 best = filled
                 numbers = read
             }
-            if (best.found.size >= ENOUGH) break
+            if (best.found.size >= ENOUGH && numbers.values.isNotEmpty()) break
         }
         return if (best.found.isEmpty() && numbers.values.isEmpty()) {
             PhotoResult.Failed(
