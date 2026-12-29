@@ -77,6 +77,12 @@ class AlertMemory internal constructor(
 ) {
     constructor() : this(emptyMap(), null, false, false, null)
 
+    /** An alert about heat or air of the whole city was shown and not taken back. */
+    val hasCityAlert get() = heatShown || airShown
+
+    /** Nobody knows any more if the person is in the city. Back there, a danger is said again. */
+    fun withoutCityAlerts() = AlertMemory(zones, null, false, false, null)
+
     fun encode(): String {
         val body =
             buildString {

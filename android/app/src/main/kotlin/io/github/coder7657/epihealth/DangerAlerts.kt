@@ -33,7 +33,11 @@ private const val CHANNEL = "danger"
 private const val JOB = 1
 private const val SESSION = "session"
 private const val MEMORY = "memory"
+
+/** The notice about the city now says that nobody checks any more. */
+private const val UNKNOWN = "unknown"
 private val lock = Any()
+private val cityKeys = listOf(AlertKey.Air, AlertKey.Heat)
 
 private val AlertKey.tag: String
     get() =
@@ -138,6 +142,14 @@ internal class DangerAlerts(
     ): Unit =
         synchronized(lock) {
             if (session != started || !allowed()) return
+            val city = known.city.last?.value
+            if (saved == null || (city != null && !known.city.failed && !saved.inside(city))) {
+                losePlace(started)
+            } else if (city != null && !known.city.failed && store.contains(UNKNOWN)) {
+                // Before a new alert, so that it is heard.
+                cityKeys.forEach { notices.cancel(it.tag, JOB) }
+                store.edit { remove(UNKNOWN) }
+            }
             val memory = AlertMemory.decode(store.all[MEMORY] as? String)
             val decision = known.alertsAt(now, memory, saved)
             decision.remove.forEach { notices.cancel(it.tag, JOB) }
@@ -152,20 +164,56 @@ internal class DangerAlerts(
             if (allowed()) store.edit { putString(MEMORY, decision.memory.encode()) }
         }
 
+    /**
+     * Heat and air were about a city that the person may have left. Their notice must not stay as if it were still
+     * true. It isn't just taken away either, because that would look as if the danger were over.
+     */
+    @SuppressLint("MissingPermission") // allowed() checks the permission and the channel before posting.
+    fun losePlace(started: String): Unit =
+        synchronized(lock) {
+            if (session != started || !allowed()) return
+            val memory = AlertMemory.decode(store.all[MEMORY] as? String)
+            if (!memory.hasCityAlert) return
+            val shown = cityKeys.filter { key -> notices.activeNotifications.any { it.tag == key.tag } }
+            shown.drop(1).forEach { notices.cancel(it.tag, JOB) }
+            try {
+                shown.firstOrNull()?.let { notices.notify(it.tag, JOB, unknownNotice()) }
+            } catch (_: SecurityException) {
+                return
+            }
+            store.edit {
+                if (shown.isNotEmpty()) putBoolean(UNKNOWN, true)
+                putString(MEMORY, memory.withoutCityAlerts().encode())
+            }
+        }
+
+    /** It takes the place of an alert with the same tag, and makes no sound. */
+    private fun unknownNotice(): Notification {
+        val words = app.getString(R.string.danger_unknown_note)
+        return builder()
+            .setContentTitle(app.getString(R.string.danger_unknown))
+            .setContentText(words)
+            .setStyle(Notification.BigTextStyle().bigText(words))
+            .build()
+    }
+
+    private fun builder(): Notification.Builder {
+        val open = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val tap = PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE)
+        return Notification
+            .Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_danger)
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+    }
+
     private fun notification(
         alert: Alert,
         known: Known,
         now: Long,
     ): Notification {
-        val open = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val tap = PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE)
-        val builder =
-            Notification
-                .Builder(app, CHANNEL)
-                .setSmallIcon(R.drawable.ic_danger)
-                .setContentIntent(tap)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
+        val builder = builder()
         val hazard =
             when (alert) {
                 is Alert.Heat -> "heat"

@@ -63,6 +63,7 @@ internal suspend fun DangerAlerts.check(
 
         // Even without a place a fresh list can withdraw a closed zone.
         val saved = savedPlace(clock(), wall())
+        if (saved == null) losePlace(started)
         if (saved == null && !hasZoneNotice()) return@coroutineScope false
         val list = async { ask(server::zones) }
         var known = Known()

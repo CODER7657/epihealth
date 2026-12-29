@@ -3,6 +3,8 @@
     <string name="danger_alerts">Danger alerts</string>
     <string name="danger_note">To check while the app is closed, this phone saves the last place the app saw, rounded to about 100 metres, and the time. It isn’t sent or backed up. Turning alerts off, or no longer allowing location, deletes it. Heat and air alerts use it for 7 days, zone alerts for 24 hours. Android decides when to check, so an alert can come late or never. Alerts don’t replace official warnings.</string>
     <string name="danger_no_place">Alerts have no place to check. Open EpiHealth with location allowed. Do this at least once every 7 days.</string>
+    <string name="danger_unknown">We can’t check the danger any more</string>
+    <string name="danger_unknown_note">Your last place is too old, or not in the city. This doesn’t mean that the danger is over. Open EpiHealth with location allowed to check again.</string>
     <string name="zone_near">Near the place where you last opened EpiHealth. %1$s</string>
     <string name="danger_blocked">This phone won’t show alerts. In app settings, open Notifications and turn on Danger alerts.</string>
     <string name="danger_failed">This phone couldn’t start the checks. Try again.</string>

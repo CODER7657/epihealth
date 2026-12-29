@@ -345,6 +345,75 @@ class DangerAlertsTest {
         assertTrue(file.exists())
     }
 
+    private fun warnOfAir() {
+        enable()
+        index = 350
+        list = Answers.NO_ZONES
+        see()
+        assertFalse(runCheck())
+        assertEquals(listOf("Dangerous air"), titles())
+    }
+
+    private fun assertOnlyUnknown() {
+        assertEquals(listOf("We can’t check the danger any more"), titles())
+        assertTrue(words().single(), words().single().contains("This doesn’t mean that the danger is over."))
+    }
+
+    @Test
+    fun anAirNoticeDoesNotStayWhenThePlaceIsTooOldAndDoesNotSoundLikeOver() {
+        warnOfAir()
+        pass(8 * 24 * HOUR)
+        val before = asked
+        assertFalse(runCheck())
+        assertOnlyUnknown()
+        assertEquals("nothing is sent without a place", before, asked)
+        // Said once. Who takes it away does not get it again.
+        assertFalse(runCheck())
+        assertOnlyUnknown()
+        notices.cancelAll()
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun anAirNoticeDoesNotStayOutsideTheCityAndWarnsAgainOnReturn() {
+        warnOfAir()
+        pass(HOUR)
+        see(Fix.of(19.07, 72.87, 5.0, steady)!!)
+        assertFalse(runCheck())
+        assertOnlyUnknown()
+        pass(HOUR)
+        see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        assertFalse(runCheck())
+        assertEquals(listOf("Dangerous air"), titles())
+    }
+
+    @Test
+    fun aKnownPlaceInTheCityEndsTheNoticeAboutNotChecking() {
+        warnOfAir()
+        see(null, Access.NONE)
+        assertFalse(runCheck())
+        assertOnlyUnknown()
+        index = 60
+        see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun anUnreachableServerLeavesTheAirNoticeAlone() {
+        warnOfAir()
+        see(Fix.of(19.07, 72.87, 5.0, steady)!!)
+        cityAnswers = false
+        assertTrue(runCheck())
+        assertEquals(listOf("Dangerous air"), titles())
+        // A notice that the person took away is not replaced by another one.
+        notices.cancelAll()
+        cityAnswers = true
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
     private companion object {
         const val HOUR = 3_600_000L
     }
