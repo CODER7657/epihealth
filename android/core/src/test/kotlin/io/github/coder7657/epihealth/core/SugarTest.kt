@@ -105,12 +105,27 @@ class SugarTest {
             ".5",
             "1.2.3",
             "10 6",
-            "<0.5",
+            "<",
+            "<0",
+            "<<0.5",
+            "0.5<",
             "½",
             "9".repeat(400),
         )) {
             drink.copy(sugar = bad).asks(LabelField.SUGAR, NOT_A_NUMBER)
         }
+    }
+
+    @Test
+    fun `less than on the label stays less than, and is never rounded down`() {
+        val sugar = drink.copy(sugar = "<0.5").sugar()
+        assertTrue(sugar.isBelow)
+        assertEquals(1.25, sugar.grams, 1e-9)
+        assertEquals("under half a cube, and not none", 0.5, sugar.cubes, 0.0)
+        assertEquals(1.0, drink.copy(sugar = "< 1").sugar().cubes, 0.0)
+        assertFalse(drink.copy(sugar = "0.5").sugar().isBelow)
+        drink.copy(pack = "<250").asks(LabelField.PACK, NOT_A_NUMBER)
+        drink.copy(sugar = "<1,000").asks(LabelField.SUGAR, UNCLEAR_NUMBER)
     }
 
     @Test

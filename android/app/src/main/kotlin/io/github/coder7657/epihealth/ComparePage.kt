@@ -54,6 +54,7 @@ import io.github.coder7657.epihealth.core.NutrientComparison
 import io.github.coder7657.epihealth.core.Per
 import io.github.coder7657.epihealth.core.PortionAmount
 import io.github.coder7657.epihealth.core.ProductSide
+import io.github.coder7657.epihealth.core.ReadLabel
 import io.github.coder7657.epihealth.core.fill
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -123,9 +124,10 @@ private fun ProductBoxes(
     }
     PhotoPart(comparing.photo, COMPARE_PAINT, look, actions.takePhoto, actions.choosePhoto)
     val read = ((comparing.photo as? PhotoStep.Done)?.result as? PhotoResult.Found)?.read
+    if (read != null && read.values.isEmpty()) PhotoSizes(read, look)
     // The boxes hold one column. What else the photo showed is named here, so nothing read is lost.
     PhotoNumbers(
-        read?.values.orEmpty().filter {
+        read?.values.orEmpty().filter { draft.fromPhoto.isNotEmpty() && !draft.isAsking }.filter {
             (if (it.perPack) Per.PACK else it.per) != draft.per || draft.entries[it.nutrient].isNullOrBlank()
         },
         look,
@@ -163,6 +165,7 @@ private fun ProductBoxes(
         }
         PhotoMark(comparing, nutrient, name, look)
     }
+    if (draft.isAsking) WhichProduct(COMPARE_PAINT, look, comparing::sameProduct, comparing::anotherProduct)
     comparing.problem?.let {
         Text(
             draftWords(it),
@@ -185,6 +188,9 @@ private fun ProductBoxes(
             comparing.confirm()
         },
     )
+    if (!comparing.isReplacing && !draft.isEmpty) {
+        BigButton(R.string.compare_empty, look, COMPARE_PAINT, comparing::empty, isSecond = true)
+    }
 }
 
 /** On the label page: the numbers of a photo that has no sugar, and the way to compare them. */
@@ -201,11 +207,26 @@ internal fun PhotoNumbersWithoutSugar(
         look,
         shown.paint,
         {
-            shown.tools.comparing.start(draftOfPhoto(read))
+            shown.tools.comparing.start(draftOfRead(shown.tools.drink))
             shown.tools.open(Page.COMPARE)
         },
         isSecond = true,
     )
+}
+
+/** A photo of the front of a pack often shows nothing else. */
+@Composable
+private fun PhotoSizes(
+    read: ReadLabel,
+    look: Look,
+) {
+    for ((name, size) in listOf(R.string.label_serving to read.serving, R.string.label_pack to read.pack)) {
+        if (size == null) continue
+        val number = BigDecimal.valueOf(size.value).stripTrailingZeros().toPlainString()
+        val unit = stringResource(if (size.measure == Measure.G) R.string.grams else R.string.millilitres)
+        val amount = stringResource(R.string.amount_of_unit, number, unit)
+        Text(stringResource(R.string.ask_about, stringResource(name), amount), style = look.value)
+    }
 }
 
 @Composable
@@ -216,6 +237,7 @@ private fun PhotoNumbers(
     if (values.isEmpty()) return
     Text(stringResource(R.string.compare_photo_numbers), style = look.row)
     for (value in values) {
+        val number = BigDecimal.valueOf(value.value).stripTrailingZeros().toPlainString()
         val basis =
             when (if (value.perPack) Per.PACK else value.per) {
                 Per.HUNDRED_G -> R.string.per_100_g
@@ -228,7 +250,7 @@ private fun PhotoNumbers(
             stringResource(
                 R.string.compare_photo_number,
                 stringResource(value.nutrient.title()),
-                BigDecimal.valueOf(value.value).stripTrailingZeros().toPlainString(),
+                if (value.isBelow) stringResource(R.string.less_than, number) else number,
                 stringResource(value.unit.title()),
                 stringResource(basis),
             ),
@@ -258,6 +280,7 @@ private fun draftWords(problem: DraftProblem): String =
         DraftProblem.NoMeasure -> stringResource(R.string.compare_choose_measure)
         DraftProblem.NoNumber -> stringResource(R.string.compare_no_number)
         DraftProblem.NotChecked -> stringResource(R.string.compare_not_checked)
+        DraftProblem.OtherProduct -> stringResource(R.string.ask_which_product)
         is DraftProblem.Wrong -> issueWords(problem.issue)
     }
 
@@ -338,6 +361,10 @@ private fun CompareNutrientRow(
                 stringResource(R.string.compare_missing)
             }
 
+            Comparison.CANNOT_TELL -> {
+                stringResource(R.string.compare_cannot_tell)
+            }
+
             Comparison.CANNOT_COMPARE -> {
                 stringResource(
                     if (amounts.a != null && amounts.b != null) R.string.compare_mixed else R.string.compare_need_size,
@@ -369,9 +396,12 @@ private fun amountWords(
     present: Boolean,
 ): String {
     if (amount == null) return stringResource(if (present) R.string.compare_no_size else R.string.compare_missing)
-    val number = amount.value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros()
+    val rounding = if (amount.isBelow) RoundingMode.CEILING else RoundingMode.HALF_UP
+    val number = amount.value.setScale(2, rounding).stripTrailingZeros()
     val text =
-        if (number.signum() == 0 && amount.value.signum() > 0) {
+        if (amount.isBelow) {
+            stringResource(R.string.less_than, number.toPlainString())
+        } else if (number.signum() == 0 && amount.value.signum() > 0) {
             stringResource(R.string.compare_tiny)
         } else if (number.compareTo(amount.value) != 0) {
             stringResource(R.string.compare_about, number.toPlainString())
@@ -399,6 +429,7 @@ private fun issueWords(issue: CompareIssue): String {
     val problem =
         when (issue.problem) {
             CompareProblem.NOT_A_NUMBER -> R.string.compare_number_error
+            CompareProblem.UNCLEAR_NUMBER -> R.string.ask_thousand
             CompareProblem.NEGATIVE -> R.string.compare_negative
             CompareProblem.NOT_ABOVE_ZERO -> R.string.ask_above_zero
             CompareProblem.TOO_LARGE -> R.string.compare_too_large

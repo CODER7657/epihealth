@@ -1,5 +1,6 @@
 package io.github.coder7657.epihealth.core
 
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Labels list both, and they are different amounts. */
@@ -60,13 +61,20 @@ sealed interface LabelAnswer {
         val kind: SugarKind,
         /** False when only one serving is known. */
         val isWholePack: Boolean,
+        /** There is less than [grams], and nobody knows how much. */
+        val isBelow: Boolean = false,
     ) : LabelAnswer {
-        /** To the nearest half. Zero also for a little sugar, which [grams] tells apart from none. */
-        val cubes = (grams / GRAMS_IN_CUBE * 2).roundToInt() / 2.0
+        /**
+         * To the nearest half. Zero also for a little sugar, which [grams] tells apart from none. A limit is rounded up.
+         */
+        val cubes = (grams / GRAMS_IN_CUBE * 2).let { if (isBelow) ceil(it - TINY) else it.roundToInt().toDouble() } / 2
     }
 }
 
 const val GRAMS_IN_CUBE = 4.0
+
+/** For the error of the calculation itself. */
+private const val TINY = 1e-9
 
 /** Ten litres. No packaged drink is larger, so more is a slip of the finger. */
 private const val LARGEST = 10_000.0
@@ -95,7 +103,11 @@ private class Amount(
 
 private fun Label.sum(): LabelAnswer.Sugar {
     val kind = kind ?: ask(LabelField.KIND, LabelProblem.MISSING)
-    val sugar = read(sugar, LabelField.SUGAR) ?: ask(LabelField.SUGAR, LabelProblem.MISSING)
+    val isBelow = isBelow(sugar)
+    val sugar =
+        read(withoutBelow(sugar), LabelField.SUGAR)
+            ?: ask(LabelField.SUGAR, if (isBelow) LabelProblem.NOT_A_NUMBER else LabelProblem.MISSING)
+    if (isBelow && sugar == 0.0) ask(LabelField.SUGAR, LabelProblem.NOT_A_NUMBER)
     val per = per ?: ask(LabelField.PER, LabelProblem.MISSING)
     // It is asked for only when the sugar is counted for one serving. An older entry must not count.
     val serving = if (per == Per.SERVING) amount(serving, servingIn, LabelField.SERVING) else null
@@ -119,7 +131,7 @@ private fun Label.sum(): LabelAnswer.Sugar {
 
             else -> sugar * pack.value / base.value
         }
-    return LabelAnswer.Sugar(grams, kind, isWholePack = per == Per.PACK || pack != null)
+    return LabelAnswer.Sugar(grams, kind, isWholePack = per == Per.PACK || pack != null, isBelow)
 }
 
 private fun amount(

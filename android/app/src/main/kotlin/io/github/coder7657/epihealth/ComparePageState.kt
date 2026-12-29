@@ -12,7 +12,6 @@ import io.github.coder7657.epihealth.core.Confidence
 import io.github.coder7657.epihealth.core.ConfirmedAmount
 import io.github.coder7657.epihealth.core.ConfirmedLabel
 import io.github.coder7657.epihealth.core.ConfirmedSize
-import io.github.coder7657.epihealth.core.LabelField
 import io.github.coder7657.epihealth.core.LabelUnit
 import io.github.coder7657.epihealth.core.LabelValue
 import io.github.coder7657.epihealth.core.Measure
@@ -25,8 +24,11 @@ import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.calculatePortions
 import io.github.coder7657.epihealth.core.compareProducts
 import io.github.coder7657.epihealth.core.fill
+import io.github.coder7657.epihealth.core.foodFill
+import io.github.coder7657.epihealth.core.isBelow
+import io.github.coder7657.epihealth.core.numberText
+import io.github.coder7657.epihealth.core.withoutBelow
 import java.math.BigDecimal
-import java.math.RoundingMode
 
 data class CompareProduct(
     val label: ConfirmedLabel? = null,
@@ -86,6 +88,10 @@ data class ProductDraft(
     val unsure: Set<Nutrient?> = emptySet(),
     /** It is another product than the one confirmed before, so that one's name must not stay. */
     val isNew: Boolean = false,
+    /** A photo's number was typed over, so the person has to say if the others still belong to it. */
+    val isAsking: Boolean = false,
+    /** The person said that they do. */
+    val isSettled: Boolean = false,
 ) {
     val isEmpty get() = per == null && size.isBlank() && entries.values.all { it.isBlank() }
 
@@ -98,7 +104,12 @@ data class ProductDraft(
                 (if (size != next.size || measure != next.measure) setOf(null) else emptySet())
         val from = next.fromPhoto - changed
         val open = next.unsure - changed
-        return next.copy(fromPhoto = from, unsure = if (per != next.per) open + from else open)
+        val isOver = !isSettled && from.isNotEmpty() && (changed - null).any { it in fromPhoto }
+        return next.copy(
+            fromPhoto = from,
+            unsure = if (per != next.per) open + from else open,
+            isAsking = next.isAsking || isOver,
+        )
     }
 }
 
@@ -110,6 +121,8 @@ sealed interface DraftProblem {
     data object NoNumber : DraftProblem
 
     data object NotChecked : DraftProblem
+
+    data object OtherProduct : DraftProblem
 
     data class Wrong(
         val issue: CompareIssue,
@@ -169,7 +182,8 @@ class Comparing {
         val read = draftOfPhoto(result.read)
         // A photo without a number must not empty the typed boxes.
         if (read.entries.isEmpty()) {
-            photo = PhotoStep.Done(PhotoResult.Failed(PhotoFailure.NOTHING_FOUND))
+            val hasSize = result.read.serving != null || result.read.pack != null
+            if (!hasSize) photo = PhotoStep.Done(PhotoResult.Failed(PhotoFailure.NOTHING_FOUND))
             return
         }
         drafts = drafts + (side to read)
@@ -184,6 +198,7 @@ class Comparing {
         val sized = (basis == Per.SERVING || basis == Per.PACK) && draft.size.isNotBlank()
         problem =
             when {
+                draft.isAsking -> DraftProblem.OtherProduct
                 basis == null -> DraftProblem.NoBasis
                 sized && draft.measure == null -> DraftProblem.NoMeasure
                 draft.entries.values.all { it.isBlank() } -> DraftProblem.NoNumber
@@ -222,7 +237,23 @@ class Comparing {
         leave(null)
     }
 
-    fun empty() = change(ProductDraft(isNew = true))
+    fun empty() {
+        change(ProductDraft(isNew = true))
+        photo = PhotoStep.None
+    }
+
+    fun sameProduct() {
+        val side = side ?: return
+        drafts = drafts + (side to draft.copy(isAsking = false, isSettled = true))
+        problem = null
+    }
+
+    /** Only the typed numbers stay. */
+    fun anotherProduct() {
+        val typed = draft.entries.filter { (nutrient, text) -> nutrient !in draft.fromPhoto && text.isNotBlank() }
+        empty()
+        change(ProductDraft(entries = typed, isNew = true))
+    }
 
     /** Starts from the label that was just confirmed. It never removes what is here without asking. */
     fun start(first: ProductDraft) {
@@ -293,6 +324,8 @@ private fun ProductDraft.save() =
         out.putStringArray("fromPhoto", fromPhoto.map { it?.name.orEmpty() }.toTypedArray())
         out.putStringArray("unsure", unsure.map { it?.name.orEmpty() }.toTypedArray())
         out.putBoolean("isNew", isNew)
+        out.putBoolean("isAsking", isAsking)
+        out.putBoolean("isSettled", isSettled)
     }
 
 private fun draftFrom(from: Bundle): ProductDraft {
@@ -310,6 +343,8 @@ private fun draftFrom(from: Bundle): ProductDraft {
         boxes("fromPhoto"),
         boxes("unsure"),
         from.getBoolean("isNew"),
+        from.getBoolean("isAsking"),
+        from.getBoolean("isSettled"),
     )
 }
 
@@ -362,16 +397,26 @@ internal fun draftOfLabel(drink: DrinkLabel): ProductDraft {
             Per.PACK -> label.pack to label.packIn
             else -> "" to null
         }
-    // A photo's numbers go with its own sugar, or with the sugar that was typed because the photo showed none.
-    val isSame = LabelField.SUGAR in drink.fromPhoto || LabelField.SUGAR !in drink.read.fill().found
-    val read = drink.read.takeIf { isSame }?.let { draftOfPhoto(it, label.per) }
-    val others = read?.entries.orEmpty() - sugar
+    // After another sugar was typed, the person first has to say that it is the same product.
+    val read = if (drink.food.doubt == null) draftOfPhoto(drink.read, label.per).corrected(drink.food) else null
+    // The number was read as the other kind of sugar. It must not stand there a second time.
+    val kindRead =
+        drink.read
+            .fill()
+            .label.kind
+    val isOtherKind = label.kind != null && kindRead != null && kindRead != label.kind
+    val sugars = if (isOtherKind) setOf(Nutrient.TOTAL_SUGAR, Nutrient.ADDED_SUGAR) else setOf(sugar)
+    val others = read?.entries.orEmpty() - sugars
     return ProductDraft(
         label.per,
         measure,
         size,
         others + (sugar to label.sugar),
-        others.keys,
+        read
+            ?.fromPhoto
+            .orEmpty()
+            .filter { it in others }
+            .toSet(),
         read
             ?.unsure
             .orEmpty()
@@ -382,13 +427,32 @@ internal fun draftOfLabel(drink: DrinkLabel): ProductDraft {
     )
 }
 
+/** What the photo showed without sugar. */
+internal fun draftOfRead(drink: DrinkLabel) = draftOfPhoto(drink.read).corrected(drink.food)
+
+/** What the person typed or corrected on the page of all numbers takes the place of what the photo said. */
+private fun ProductDraft.corrected(food: FoodNumbers): ProductDraft {
+    if (per == null || food.entry.per != per) return this
+    val typed = food.entry.amounts.filterValues { it.isNotBlank() }
+    val asked =
+        food.read
+            .foodFill()
+            .entry.amounts.keys
+    val kept = entries.filterKeys { it !in asked && it !in typed }
+    return copy(
+        entries = kept + typed,
+        fromPhoto = fromPhoto.filter { it == null || it in kept }.toSet() + food.fromPhoto.filter { it in typed },
+        unsure = unsure.filter { it == null || it in kept }.toSet() + food.unsure.filter { it in typed },
+    )
+}
+
 private fun LabelValue.typed(): String? {
     val target = nutrient.entryUnit()
     val number = BigDecimal.valueOf(value)
     return when {
-        unit == target -> plain(number)
-        unit == LabelUnit.G && target == LabelUnit.MG -> plain(number.movePointRight(3))
-        unit == LabelUnit.MG && target == LabelUnit.G -> plain(number.movePointLeft(3))
+        unit == target -> plain(number, isBelow)
+        unit == LabelUnit.G && target == LabelUnit.MG -> plain(number.movePointRight(3), isBelow)
+        unit == LabelUnit.MG && target == LabelUnit.G -> plain(number.movePointLeft(3), isBelow)
         else -> null
     }
 }
@@ -396,8 +460,10 @@ private fun LabelValue.typed(): String? {
 private fun plain(value: Double) = plain(BigDecimal.valueOf(value))
 
 /** Three places after a point would look like a thousand, except below one. */
-private fun plain(value: BigDecimal): String =
-    value.setScale(if (value < BigDecimal.ONE) 5 else 2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+private fun plain(
+    value: BigDecimal,
+    isBelow: Boolean = false,
+): String = numberText(value, if (value < BigDecimal.ONE) 5 else 2, isBelow)
 
 internal val compareNutrients =
     listOf(
@@ -446,12 +512,19 @@ internal fun Nutrient.entryUnit(): LabelUnit =
 
 private val typedDecimal = Regex("""-?[0-9]+(?:[.,]([0-9]+))?""")
 
-/** The number with plain digits, or null. "1,000" could be one or a thousand, so it is neither. */
-private fun typedNumber(text: String): String? {
-    val digits = text.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
-    val match = digits.takeIf { it.length <= COMPARE_NUMBER_LIMIT }?.let(typedDecimal::matchEntire) ?: return null
-    val isThousand = match.groupValues[1].length == 3 && !digits.removePrefix("-").startsWith("0")
-    return digits.takeUnless { isThousand }?.replace(',', '.')
+private fun plainDigits(text: String) = text.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+
+/** The number with plain digits, or null. An unclear one is none. */
+private fun typedNumber(text: String): String? =
+    plainDigits(text)
+        .takeIf { it.length <= COMPARE_NUMBER_LIMIT && typedDecimal.matches(it) && !isUnclear(it) }
+        ?.replace(',', '.')
+
+/** "1,000" could be one or a thousand, so it is neither. */
+private fun isUnclear(text: String): Boolean {
+    val digits = plainDigits(text)
+    val match = typedDecimal.matchEntire(digits) ?: return false
+    return match.groupValues[1].length == 3 && !digits.removePrefix("-").startsWith("0")
 }
 
 internal fun confirmManualLabel(
@@ -462,14 +535,18 @@ internal fun confirmManualLabel(
 ): CompareResult<ConfirmedLabel> {
     fun wrong(
         field: CompareField,
+        text: String,
         nutrient: Nutrient? = null,
-    ) = CompareResult.Invalid(CompareIssue(field, CompareProblem.NOT_A_NUMBER, nutrient))
+    ): CompareResult.Invalid {
+        val problem = if (isUnclear(text)) CompareProblem.UNCLEAR_NUMBER else CompareProblem.NOT_A_NUMBER
+        return CompareResult.Invalid(CompareIssue(field, problem, nutrient))
+    }
     val isSized = (per == Per.SERVING || per == Per.PACK) && size.isNotBlank()
     val given =
         if (isSized) {
             val field = if (per == Per.PACK) CompareField.PACK else CompareField.SERVING
             val value = typedNumber(size)?.toDoubleOrNull()
-            if (value == null || measure == null) return wrong(field)
+            if (value == null || measure == null) return wrong(field, size)
             ConfirmedSize(value, measure)
         } else {
             null
@@ -478,8 +555,9 @@ internal fun confirmManualLabel(
         buildMap {
             for ((nutrient, text) in entries) {
                 if (text.isBlank()) continue
-                val number = typedNumber(text) ?: return wrong(CompareField.AMOUNT, nutrient)
-                put(nutrient, ConfirmedAmount(number, nutrient.entryUnit(), per))
+                val plain = withoutBelow(text)
+                val number = typedNumber(plain) ?: return wrong(CompareField.AMOUNT, plain, nutrient)
+                put(nutrient, ConfirmedAmount(number, nutrient.entryUnit(), per, isBelow(text)))
             }
         }
     val label = ConfirmedLabel(amounts, given.takeIf { per == Per.SERVING }, given.takeIf { per == Per.PACK })

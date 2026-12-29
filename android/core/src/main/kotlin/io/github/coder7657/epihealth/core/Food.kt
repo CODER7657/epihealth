@@ -60,7 +60,7 @@ fun ReadLabel.foodFill(): FoodFill {
             .distinctBy { it.nutrient }
     val entry =
         FoodEntry(
-            column.associate { it.nutrient to plain(it.value, it.unit, unitOf(it.nutrient)) },
+            column.associate { it.nutrient to plain(it.value, it.unit, unitOf(it.nutrient), it.isBelow) },
             per,
             serving?.let { plain(it.value) }.orEmpty(),
             serving?.measure,
@@ -87,12 +87,13 @@ private fun plain(
     value: Double,
     from: LabelUnit = LabelUnit.G,
     to: LabelUnit = from,
+    isBelow: Boolean = false,
 ): String {
     var number = BigDecimal.valueOf(value)
     if (from == LabelUnit.MG && to == LabelUnit.G) number = number.movePointLeft(3)
     if (from == LabelUnit.G && to == LabelUnit.MG) number = number.movePointRight(3)
     val places = if (number < BigDecimal.ONE) 6 else 2
-    return number.setScale(places, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    return numberText(number, places, isBelow)
 }
 
 enum class FoodProblem {
@@ -106,6 +107,9 @@ enum class FoodProblem {
     LARGER_THAN_PACK,
     MORE_THAN_FITS,
     NOT_CHECKED,
+
+    /** A number was typed over, and the rest may be of the product before. */
+    OTHER_PRODUCT,
 }
 
 sealed interface FoodAnswer {
@@ -146,8 +150,10 @@ fun FoodEntry.answer(): FoodAnswer {
     val numbers = mutableMapOf<Nutrient, ConfirmedAmount>()
     for (nutrient in given) {
         try {
-            val value = typed(amounts.getValue(nutrient)).toPlainString()
-            numbers[nutrient] = ConfirmedAmount(value, unitOf(nutrient), per)
+            val text = amounts.getValue(nutrient)
+            val value = typed(withoutBelow(text))
+            if (isBelow(text) && value.signum() == 0) throw Unclear(FoodProblem.NOT_A_NUMBER)
+            numbers[nutrient] = ConfirmedAmount(value.toPlainString(), unitOf(nutrient), per, isBelow(text))
         } catch (unclear: Unclear) {
             return FoodAnswer.Ask(unclear.problem, nutrient)
         }
@@ -193,7 +199,18 @@ val SODIUM_A_DAY_MG = BigDecimal("2000")
 fun saltPartOfDay(
     portions: List<NutrientPortions>,
     size: (NutrientPortions) -> PortionAmount?,
-): BigDecimal? =
+): BigDecimal? = largestSaltPart(portions, size)?.first
+
+/** True when the label gives only a limit for it, for example "less than 40 mg sodium". */
+fun isSaltPartBelow(
+    portions: List<NutrientPortions>,
+    size: (NutrientPortions) -> PortionAmount?,
+): Boolean = largestSaltPart(portions, size)?.second == true
+
+private fun largestSaltPart(
+    portions: List<NutrientPortions>,
+    size: (NutrientPortions) -> PortionAmount?,
+): Pair<BigDecimal, Boolean>? =
     portions
         .mapNotNull { portion ->
             val day =
@@ -202,5 +219,5 @@ fun saltPartOfDay(
                     Nutrient.SODIUM -> SODIUM_A_DAY_MG
                     else -> return@mapNotNull null
                 }
-            size(portion)?.let { it.value.movePointRight(2).divide(day, 0, RoundingMode.CEILING) }
-        }.maxOrNull()
+            size(portion)?.let { it.value.movePointRight(2).divide(day, 0, RoundingMode.CEILING) to it.isBelow }
+        }.maxWithOrNull(compareBy({ it.first }, { !it.second }))

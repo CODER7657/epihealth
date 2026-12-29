@@ -191,7 +191,7 @@ class LabelLayoutsTest {
             Trans Fat Nil
             Saturated Fat 0 g
             """,
-            LabelValue(PROTEIN, 0.5, G, HUNDRED_ML, CHECK),
+            LabelValue(PROTEIN, 0.5, G, HUNDRED_ML, CHECK, isBelow = true),
             LabelValue(TOTAL_SUGAR, 11.2, G, HUNDRED_ML, SURE),
             LabelValue(TRANS_FAT, 0.0, G, HUNDRED_ML, CHECK),
             LabelValue(SATURATED_FAT, 0.0, G, HUNDRED_ML, SURE),
@@ -315,7 +315,7 @@ class LabelLayoutsTest {
             """,
             LabelValue(CARBOHYDRATE, 60.1, G, HUNDRED_G, SURE),
             LabelValue(SATURATED_FAT, 6.5, G, HUNDRED_G, SURE),
-            LabelValue(TRANS_FAT, 0.1, G, HUNDRED_G, CHECK),
+            LabelValue(TRANS_FAT, 0.1, G, HUNDRED_G, CHECK, isBelow = true),
             LabelValue(SODIUM, 820.0, MG, HUNDRED_G, CHECK),
         )
     }
@@ -440,7 +440,7 @@ class LabelLayoutsTest {
             Trans fat (g) | Nil | Nil
             """,
             LabelValue(PROTEIN, 2.5, G, SERVING, SURE),
-            LabelValue(TOTAL_SUGAR, 0.5, G, SERVING, CHECK),
+            LabelValue(TOTAL_SUGAR, 0.5, G, SERVING, CHECK, isBelow = true),
             LabelValue(TRANS_FAT, 0.0, G, SERVING, CHECK),
             LabelValue(PROTEIN, 5.0, G, HUNDRED_G, SURE, position = 1),
             LabelValue(TOTAL_SUGAR, 0.9, G, HUNDRED_G, SURE, position = 1),

@@ -232,6 +232,40 @@ class CompareTest {
     }
 
     @Test
+    fun `a limit is less only when that is certain`() {
+        fun below(
+            value: String,
+            per: Per = HUNDRED_G,
+            serving: ConfirmedSize? = null,
+            nutrient: Nutrient = PROTEIN,
+            unit: LabelUnit = LabelUnit.G,
+        ) = ConfirmedLabel(mapOf(nutrient to ConfirmedAmount(value, unit, per, isBelow = true)), serving)
+        val limit = below("0.5")
+        for ((other, outcome) in listOf(
+            "0" to Comparison.CANNOT_TELL,
+            "0.5" to Comparison.CANNOT_TELL,
+            // Printed 0.55 can stand for 0.545, and printed 1 for 0.5.
+            "0.55" to Comparison.LOWER,
+            "1" to Comparison.CANNOT_TELL,
+            "1.0" to Comparison.LOWER,
+        )) {
+            assertEquals(other, outcome, compare(limit, label(other)).per100.outcome)
+            val turned = if (outcome == Comparison.LOWER) Comparison.HIGHER else outcome
+            assertEquals(other, turned, compare(label(other), limit).per100.outcome)
+            assertEquals(null, compare(limit, label(other)).per100.difference)
+        }
+        assertEquals("two limits", Comparison.CANNOT_TELL, compare(limit, below("9")).per100.outcome)
+        val serving = portion(below("0.5", SERVING, size(50.0))).per100!!
+        assertValue("1", serving.value)
+        assertEquals(true, serving.isBelow)
+        val sodium = compareProducts(below("0.1", nutrient = Nutrient.SALT), label("30", nutrient = SODIUM, unit = LabelUnit.MG))
+        val row = sodium.valid().single { it.nutrient == SODIUM }
+        assertEquals("less than 40 mg against 30 mg", Comparison.CANNOT_TELL, row.per100.outcome)
+        val nothing = calculatePortions(below("0")) as CompareResult.Invalid
+        assertEquals(CompareProblem.NOT_A_NUMBER, nothing.issue.problem)
+    }
+
+    @Test
     fun `invalid values give field and problem without amounts`() {
         fun issue(input: ConfirmedLabel): CompareIssue = (calculatePortions(input) as CompareResult.Invalid).issue
 

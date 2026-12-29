@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -90,8 +92,16 @@ class DrinkLabel {
     var answer by mutableStateOf<LabelAnswer?>(null)
         private set
 
+    /** The label before its sugar was typed over. */
+    private var old = Label()
+
     fun change(label: Label) {
         val changed = this.label.changesTo(label)
+        if (LabelField.SUGAR in changed && this.label.sugar.isNotBlank()) {
+            val isAsked = food.doubt != null
+            food.onNewSugar(LabelField.SUGAR in fromPhoto)
+            if (food.doubt != null && !isAsked) old = this.label
+        }
         // The number was read from one column, and the person says that it is another one.
         val isMoved = LabelField.PER in changed && fromPhoto.containsAll(setOf(LabelField.PER, LabelField.SUGAR))
         fromPhoto = fromPhoto - changed
@@ -117,8 +127,7 @@ class DrinkLabel {
         photo = PhotoStep.Done(result)
         if (result !is PhotoResult.Found) return
         food.fill(result.read)
-        // Without sugar or size, only an earlier photo's numbers leave the boxes. Typed ones stay.
-        label = if (result.filled.found.isEmpty()) label.without(fromPhoto) else result.filled.label
+        label = result.filled.label
         fromPhoto = result.filled.found
         unsure = result.filled.unsure
         answer = null
@@ -133,6 +142,34 @@ class DrinkLabel {
         // The size of a serving is on the page only when the sugar is counted for one.
         val open = unsure.filter { it != LabelField.SERVING || label.per == Per.SERVING }
         answer = open.minOrNull()?.let { LabelAnswer.Ask(it, LabelProblem.NOT_CHECKED) } ?: label.answer()
+        if (answer is LabelAnswer.Sugar) food.use()
+    }
+
+    /** A number was corrected, and the others still belong to it. */
+    fun sameProduct() {
+        val isMine = food.doubt == NewProduct.ON_LABEL
+        food.same()
+        if (isMine) food.take(label, unsure)
+    }
+
+    /** Only what was typed since then stays. */
+    fun anotherProduct() {
+        if (food.doubt == NewProduct.ON_LABEL) {
+            label = label.without(LabelField.entries.toSet() - old.changesTo(label))
+            food.clear()
+        } else {
+            label = Label()
+            food.keepTyped()
+        }
+        fromPhoto = emptySet()
+        unsure = emptySet()
+        photo = PhotoStep.None
+        answer = null
+    }
+
+    fun openFood() {
+        food.take(label, unsure)
+        if (label.sugar.isNotBlank()) food.use()
     }
 
     fun clear() {
@@ -181,13 +218,14 @@ fun LabelPage(
     BigTitle(stringResource(R.string.label_title), look, Modifier.semantics { heading() })
     Text(stringResource(R.string.label_lead), Modifier.padding(bottom = 16.dp), style = look.lead)
     PhotoPart(drink.photo, paint, look, shown.actions.takePhoto, shown.actions.choosePhoto)
-    PhotoNumbersWithoutSugar(shown, look)
+    if (drink.food.doubt == null) PhotoNumbersWithoutSugar(shown, look)
     Part(R.string.label_sugar, R.string.label_sugar_note, paint, look, drink, LabelField.KIND, LabelField.SUGAR) {
         val kinds = listOf(SugarKind.ADDED to R.string.added_sugar, SugarKind.TOTAL to R.string.total_sugar)
         Pick(kinds, label.kind, paint, look) { drink.change(label.copy(kind = it)) }
         NumberField(R.string.label_sugar, label.sugar, paint, look) { drink.change(label.copy(sugar = it)) }
         Text(stringResource(R.string.grams), style = look.value)
     }
+    if (drink.food.doubt != null) WhichProduct(paint, look, drink::sameProduct, drink::anotherProduct)
     Part(R.string.label_per, R.string.label_per_note, paint, look, drink, LabelField.PER) {
         val pers =
             listOf(
@@ -219,10 +257,30 @@ fun LabelPage(
     })
     Column(Modifier.padding(top = 12.dp)) {
         BigButton(R.string.food_open, look, paint, {
-            drink.food.take(label, drink.unsure)
+            drink.openFood()
             shown.tools.open(Page.FOOD)
         }, isSecond = true)
+        if (label != Label() || !drink.food.isEmpty) {
+            Spacer(Modifier.height(12.dp))
+            BigButton(R.string.compare_empty, look, paint, drink::clear, isSecond = true)
+        }
     }
+}
+
+/** Whoever types over a number corrects it, or has the next product in the hand. Only the person knows. */
+@Composable
+internal fun WhichProduct(
+    paint: Paint,
+    look: Look,
+    onSame: () -> Unit,
+    onOther: () -> Unit,
+) = Column(
+    Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    Arrangement.spacedBy(12.dp),
+) {
+    Text(stringResource(R.string.which_product), style = look.lead)
+    BigButton(R.string.same_product, look, paint, onSame, isSecond = true)
+    BigButton(R.string.another_product, look, paint, onOther, isSecond = true)
 }
 
 private val MEASURES = listOf(Measure.ML to R.string.millilitres, Measure.G to R.string.grams)
@@ -319,7 +377,11 @@ private fun PhotoStep.words() =
 private fun PhotoResult.words() =
     when (this) {
         is PhotoResult.Found -> {
-            if (filled.found.isEmpty()) R.string.compare_photo_no_sugar else R.string.photo_found
+            when {
+                read.values.isEmpty() && (read.serving != null || read.pack != null) -> R.string.photo_only_size
+                filled.found.isEmpty() -> R.string.compare_photo_no_sugar
+                else -> R.string.photo_found
+            }
         }
 
         is PhotoResult.Failed -> {

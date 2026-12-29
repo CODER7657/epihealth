@@ -1,7 +1,6 @@
 package io.github.coder7657.epihealth.core
 
 import java.math.BigDecimal
-import java.math.RoundingMode
 
 /** The numbers of a photo in the fields of the page. What the photo doesn't show stays empty. */
 data class FilledLabel(
@@ -40,7 +39,7 @@ fun ReadLabel.fill(): FilledLabel {
                     Nutrient.ADDED_SUGAR -> SugarKind.ADDED
                     else -> null
                 },
-            sugar = sugar?.run { if (unit == LabelUnit.MG) value / 1000 else value }.typed(),
+            sugar = sugar?.run { if (unit == LabelUnit.MG) value / 1000 else value }.typed(sugar?.isBelow == true),
             per = if (sugar?.perPack == true) Per.PACK else sugar?.per,
             serving = serving?.value.typed(),
             servingIn = serving?.measure,
@@ -63,12 +62,8 @@ private fun ReadLabel.steps(sugar: LabelValue) =
     }
 
 /** As a person would type it. Three places after a point would look like a thousand, except below one. */
-private fun Double?.typed(): String {
+private fun Double?.typed(isBelow: Boolean = false): String {
     if (this == null) return ""
     val places = if (this < 1) 3 else 2
-    return BigDecimal
-        .valueOf(this)
-        .setScale(places, RoundingMode.HALF_UP)
-        .stripTrailingZeros()
-        .toPlainString()
+    return numberText(BigDecimal.valueOf(this), places, isBelow)
 }

@@ -32,6 +32,7 @@ import io.github.coder7657.epihealth.core.NutrientPortions
 import io.github.coder7657.epihealth.core.Per
 import io.github.coder7657.epihealth.core.PortionAmount
 import io.github.coder7657.epihealth.core.Source
+import io.github.coder7657.epihealth.core.isSaltPartBelow
 import io.github.coder7657.epihealth.core.saltPartOfDay
 import io.github.coder7657.epihealth.core.unitOf
 import java.math.BigDecimal
@@ -79,6 +80,10 @@ fun FoodPage(
     for (nutrient in FOOD_NUTRIENTS) NutrientField(nutrient, shown, look)
     Size(CompareField.SERVING, shown, look)
     Size(CompareField.PACK, shown, look)
+    if (food.doubt != null) {
+        val drink = shown.tools.drink
+        WhichProduct(shown.paint, look, drink::sameProduct, drink::anotherProduct)
+    }
     Column(Modifier.testTag("question").semantics { liveRegion = LiveRegionMode.Assertive }) {
         (food.answer as? FoodAnswer.Ask)?.let {
             Text(it.words(), Modifier.padding(vertical = 12.dp), style = look.lead)
@@ -89,7 +94,7 @@ fun FoodPage(
         BigButton(R.string.food_clear, look, shown.paint, food::clear, isSecond = true)
     }
     (food.answer as? FoodAnswer.Known)?.let { Results(it.portions, shown, look) }
-    Printed(shown, look)
+    if (food.doubt == null) Printed(shown, look)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -211,6 +216,7 @@ private fun FoodAnswer.Ask.words(): String {
                 FoodProblem.LARGER_THAN_PACK -> R.string.ask_larger_than_pack
                 FoodProblem.MORE_THAN_FITS -> R.string.food_more_than_fits
                 FoodProblem.NOT_CHECKED -> R.string.ask_not_checked
+                FoodProblem.OTHER_PRODUCT -> R.string.ask_which_product
             },
         )
     return if (name == null) question else stringResource(R.string.ask_about, name, question)
@@ -269,7 +275,9 @@ private fun PortionAmount?.words(): String {
     if (this == null) return stringResource(R.string.not_known)
     val places = if (value.signum() == 0 || value.setScale(2, RoundingMode.HALF_UP).signum() != 0) 2 else 6
     val shown =
-        if (value.signum() != 0 && value.setScale(places, RoundingMode.HALF_UP).signum() == 0) {
+        if (isBelow) {
+            stringResource(R.string.less_than, number(value.setScale(places, RoundingMode.CEILING).toDouble(), places))
+        } else if (value.signum() != 0 && value.setScale(places, RoundingMode.HALF_UP).signum() == 0) {
             stringResource(R.string.less_than, number(0.000001, 6))
         } else {
             number(value.toDouble(), places)
@@ -284,14 +292,16 @@ private fun SaltPart(
     look: Look,
 ) = Column(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(4.dp)) {
     val parts =
-        listOf(
-            R.string.salt_part_serving to saltPartOfDay(portions) { it.perServing },
-            R.string.salt_part_pack to saltPartOfDay(portions) { it.perPack },
+        listOf<Pair<Int, (NutrientPortions) -> PortionAmount?>>(
+            R.string.salt_part_serving to { it.perServing },
+            R.string.salt_part_pack to { it.perPack },
         )
-    for ((words, part) in parts) {
-        if (part == null) continue
-        val text = stringResource(words, number(part.toDouble(), 0))
-        val over = stringResource(R.string.over_a_day).takeIf { part > BigDecimal("100") }
+    for ((words, size) in parts) {
+        val part = saltPartOfDay(portions, size) ?: continue
+        val isBelow = isSaltPartBelow(portions, size)
+        val percent = number(part.toDouble(), 0)
+        val text = stringResource(words, if (isBelow) stringResource(R.string.less_than, percent) else percent)
+        val over = stringResource(R.string.over_a_day).takeIf { part > BigDecimal("100") && !isBelow }
         Text(listOfNotNull(text, over).joinToString(" "), style = look.value)
     }
 }

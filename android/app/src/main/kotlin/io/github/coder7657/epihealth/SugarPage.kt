@@ -25,6 +25,7 @@ import io.github.coder7657.epihealth.core.Pictures
 import io.github.coder7657.epihealth.core.Source
 import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.dayAt
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /** The light of the picture. A drink has no hour. */
@@ -104,16 +105,27 @@ private fun HeatAdvice(
 private fun LabelAnswer.Sugar.words(hasPicture: Boolean): DayWords {
     val time = stringResource(if (isWholePack) R.string.this_drink else R.string.one_serving)
     val isAdded = kind == SugarKind.ADDED
-    val title =
+    val exact =
         when {
             grams > 0 && cubes == 0.0 -> stringResource(R.string.cubes_few)
             cubes == 0.5 -> stringResource(R.string.cubes_half)
             cubes == 1.0 -> stringResource(R.string.cubes_one)
             else -> stringResource(R.string.cubes, halves(cubes))
         }
+    val title =
+        when {
+            !isBelow -> exact
+            cubes == 0.5 -> stringResource(R.string.cubes_few)
+            else -> stringResource(R.string.less_than_start, exact)
+        }
     // Juice without added sugar still has sugar.
     val of = if (isAdded && grams == 0.0) R.string.of_added_sugar else R.string.of_sugar
-    val sum = number(Math.round(grams * 10) / 10.0)
+    val sum =
+        if (isBelow) {
+            stringResource(R.string.less_than_start, number(ceil(grams * 10 - 1e-9) / 10.0))
+        } else {
+            number(Math.round(grams * 10) / 10.0)
+        }
     // The amount in a pack is worked out from the numbers on the label. Only that of a serving is what was typed.
     val amount =
         if (isWholePack) {

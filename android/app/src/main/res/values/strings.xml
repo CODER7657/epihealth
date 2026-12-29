@@ -254,6 +254,7 @@
     <string name="photo_too_bright">The photo is too bright. Turn the pack away from the light, and try again.</string>
     <string name="photo_blurred">The photo is blurred. Hold the phone still, and try again.</string>
     <string name="photo_nothing_found">We found no numbers of sugar or size. Hold the pack flat, take only the label, and try again. Or type the numbers.</string>
+    <string name="photo_only_size">We found only the size. Please check it with the pack. For the sugar and the other numbers, take a photo of the table with the numbers, or type them.</string>
     <string name="photo_no_reader">Photos can’t be read on this phone. Please type the numbers.</string>
     <string name="no_camera">No camera app was found. Please choose a photo, or type the numbers.</string>
     <string name="label_sugar">Sugar</string>
@@ -281,7 +282,11 @@
     <string name="ask_serving">it is needed to work out the whole pack.</string>
     <string name="ask_pack">it is needed to work out the sugar.</string>
     <string name="ask_number">please type only a number, for example 10.6</string>
-    <string name="ask_thousand">do you mean a thousand? Then leave out the comma or point.</string>
+    <string name="ask_thousand">this can be read in two ways. For a thousand, type 1000. For one, type 1.</string>
+    <string name="which_product">You changed a number. Is this still the same product?</string>
+    <string name="same_product">Yes, the same product</string>
+    <string name="another_product">No, another product</string>
+    <string name="ask_which_product">Please say first if this is still the same product.</string>
     <string name="ask_above_zero">it must be more than 0.</string>
     <string name="ask_too_large">this is more than any drink has. Please check it.</string>
     <string name="ask_measure">is it ml or g?</string>
@@ -299,6 +304,8 @@
     <string name="cubes_few">Under ½ a cube</string>
     <!-- %1$s is a whole number, for example 6 -->
     <string name="and_a_half">%1$s½</string>
+    <!-- %1$s is an amount, for example 2 cubes -->
+    <string name="less_than_start">Less than %1$s</string>
     <string name="of_sugar">of sugar</string>
     <string name="of_added_sugar">of added sugar</string>
     <!-- %1$s and %2$s are numbers -->

@@ -8,6 +8,8 @@ data class ConfirmedAmount(
     val value: String,
     val unit: LabelUnit,
     val per: Per,
+    /** The label says only that there is less than [value]. */
+    val isBelow: Boolean = false,
 )
 
 data class ConfirmedSize(
@@ -28,6 +30,8 @@ data class PortionAmount(
     /** Null for a printed serving amount when the serving size is unknown. */
     val measure: Measure?,
     val calculated: Boolean,
+    /** There is less than [value], and nobody knows how much. */
+    val isBelow: Boolean = false,
 )
 
 data class NutrientPortions(
@@ -41,6 +45,9 @@ enum class CompareField { AMOUNT, SERVING, PACK }
 
 enum class CompareProblem {
     NOT_A_NUMBER,
+
+    /** "1,000" is a thousand for one person and one for another. */
+    UNCLEAR_NUMBER,
     NEGATIVE,
     NOT_ABOVE_ZERO,
     TOO_LARGE,
@@ -68,13 +75,22 @@ sealed interface CompareResult<out T> {
     ) : CompareResult<Nothing>
 }
 
-enum class Comparison { LOWER, HIGHER, SAME, CANNOT_COMPARE, NOT_ON_LABEL }
+enum class Comparison {
+    LOWER,
+    HIGHER,
+    SAME,
+    CANNOT_COMPARE,
+    NOT_ON_LABEL,
+
+    /** Of one there is only "less than" something, and the other one could be more or less. */
+    CANNOT_TELL,
+}
 
 data class AmountComparison(
     val outcome: Comparison,
     val a: PortionAmount?,
     val b: PortionAmount?,
-    /** The nominal A minus B, even when the printed precision gives SAME. */
+    /** The nominal A minus B, even when the printed precision gives SAME. Null when one of them is only a limit. */
     val difference: BigDecimal? = null,
     val differenceUnit: LabelUnit? = null,
     /** Availability includes a calculated sodium equivalent and is independent of the basis. */
@@ -185,6 +201,7 @@ private fun validate(label: ConfirmedLabel): CompareIssue? {
             when {
                 value == null -> CompareProblem.NOT_A_NUMBER
                 value.signum() < 0 -> CompareProblem.NEGATIVE
+                amount.isBelow && value.signum() == 0 -> CompareProblem.NOT_A_NUMBER
                 (nutrient == Nutrient.ENERGY) != (amount.unit == LabelUnit.KCAL) -> CompareProblem.WRONG_UNIT
                 value > limit -> CompareProblem.MORE_THAN_FITS
                 else -> continue
@@ -225,8 +242,12 @@ private data class Portion(
     val unit: LabelUnit,
     val measure: Measure?,
     val calculated: Boolean,
+    val isBelow: Boolean,
 ) {
-    fun display(): PortionAmount = PortionAmount(quotient(numerator, divisor), unit, measure, calculated)
+    fun display(): PortionAmount = PortionAmount(quotient(numerator, divisor), unit, measure, calculated, isBelow)
+
+    /** The smallest amount that can stand behind the printed one, over the [divisor]. */
+    val least: BigDecimal get() = if (isBelow) BigDecimal.ZERO else numerator - halfStep
 
     fun equivalent(
         unit: LabelUnit,
@@ -248,7 +269,16 @@ private fun portionsOf(label: ConfirmedLabel): Map<Nutrient, Portions> {
             val value = checkNotNull(amount.decimal())
             val own = label.sizeOf(amount.per)
             val measure = own?.measure
-            val printed = Portion(value, value.ulp() * half, BigDecimal.ONE, amount.unit, measure, calculated = false)
+            val printed =
+                Portion(
+                    value,
+                    value.ulp() * half,
+                    BigDecimal.ONE,
+                    amount.unit,
+                    measure,
+                    calculated = false,
+                    amount.isBelow,
+                )
             val base = own?.decimal()
 
             fun scale(
@@ -302,6 +332,15 @@ private fun compare(
     }
     val left = a.inUnit(unit)
     val right = b.inUnit(unit)
+    if (left.isBelow || right.isBelow) {
+        val outcome =
+            when {
+                left.isBelow && left.numerator * right.divisor < right.least * left.divisor -> Comparison.LOWER
+                right.isBelow && right.numerator * left.divisor < left.least * right.divisor -> Comparison.HIGHER
+                else -> Comparison.CANNOT_TELL
+            }
+        return AmountComparison(outcome, shownA, shownB, hasA = true, hasB = true)
+    }
     val difference = left.numerator * right.divisor - right.numerator * left.divisor
     val tolerance = left.halfStep * right.divisor + right.halfStep * left.divisor
     // Half-open rounding intervals must overlap. A shared endpoint alone is insufficient.

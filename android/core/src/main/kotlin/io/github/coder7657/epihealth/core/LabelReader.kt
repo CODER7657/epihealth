@@ -30,6 +30,8 @@ data class LabelValue(
     val perPack: Boolean = false,
     /** Zero based, counting even empty cells and percentages. */
     val position: Int = 0,
+    /** The label prints "<" or "less than" before it, so [value] is only a limit. */
+    val isBelow: Boolean = false,
 )
 
 data class LabelSize(
@@ -92,6 +94,7 @@ object LabelReader {
             Regex("""^(?:dietary )?sodium""") to Nutrient.SODIUM,
             Regex("^salt") to Nutrient.SALT,
         )
+    private val lessThan = Regex("""\bless\s*than\s*(?=[0-9olsb.,])""")
     private val markErrors =
         Regex(
             """\b(?:per\s*)?[il1][o0][o0]\s*(?:m[il1]|gm?s?)\b|""" +
@@ -228,6 +231,7 @@ object LabelReader {
                     .replace('é', 'e')
                     .replace('≤', '<')
                     .replace('\u00a0', ' ')
+                    .replace(lessThan, "<")
             val clean =
                 spaces
                     .replace(foreign.replace(plain, " "), " ")
@@ -589,7 +593,7 @@ object LabelReader {
                 val implicit = field == "calories" && common == null && suffix.isEmpty()
                 val check = per == null || checkRow || unusual || conflict || perPack || implicit
                 val trust = if (check) Confidence.CHECK else confidence(digits)
-                values.add(LabelValue(nutrient, value, actual, per, trust, perPack, index))
+                values.add(LabelValue(nutrient, value, actual, per, trust, perPack, index, digits.startsWith('<')))
                 spans.add(spanOf(digits, value, if (actual == LabelUnit.G) 1000 else 1))
             }
         }

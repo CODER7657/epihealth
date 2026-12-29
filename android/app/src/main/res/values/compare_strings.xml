@@ -17,6 +17,7 @@
     <string name="compare_product_amount">%1$s, %2$s</string>
     <string name="compare_less">%1$s has less</string>
     <string name="compare_same">the same</string>
+    <string name="compare_cannot_tell">We can’t tell which has less: a label says only “less than”.</string>
     <string name="compare_missing">not on the label</string>
     <string name="compare_mixed">can\'t be compared: one is in g, one in ml</string>
     <string name="compare_no_size">size needed</string>
@@ -28,7 +29,7 @@
     <string name="compare_field">%1$s (%2$s)</string>
     <string name="compare_amount_name">Amount</string>
     <string name="compare_invalid_label">%1$s. %2$s Change this product to correct it.</string>
-    <string name="compare_number_error">Enter a number like 2 or 2.5, without thousands separators.</string>
+    <string name="compare_number_error">please type only a number, for example 2.5</string>
     <string name="compare_negative">Enter zero or a positive number.</string>
     <string name="compare_wrong_unit">Check the unit printed beside this number.</string>
     <string name="compare_too_large">This size is too large. Check the number and its unit.</string>
