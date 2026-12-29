@@ -117,9 +117,12 @@ class AlertsTest {
         val changedTime = zone.copy(expiresAt = zone.expiresAt.plusSeconds(60), shape = Samples.zone().shape)
         val same = check(danger.memory, zones = listOf(changedTime))
         assertTrue(same.show.isEmpty())
+        assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, changedTime.expiresAt)), same.update)
+        assertTrue(check(AlertMemory.decode(same.memory.encode()), zones = listOf(changedTime)).update.isEmpty())
         val changedWords = changedTime.copy(advice = Advice(null, listOf("Stay indoors."), Samples.SOURCE))
         val update = check(same.memory, zones = listOf(changedWords))
         assertEquals(1, update.show.size)
+        assertTrue("one notice is enough", update.update.isEmpty())
         assertTrue(check(update.memory, zones = listOf(changedWords)).show.isEmpty())
         val eased = check(update.memory, zones = listOf(changedWords.copy(severity = Severity.CAUTION)))
         assertEquals(listOf(AlertKey.Zone(zone.id)), eased.remove)
@@ -393,6 +396,30 @@ class AlertsTest {
         val next = check(memory, conditions = danger)
         assertTrue(next.show.isEmpty())
         assertEquals("the zone is remembered", listOf(AlertKey.Zone("zone")), next.remove)
+        val still = check(memory, zones = listOf(zone.copy(id = "zone")), place = null)
+        assertEquals("its end was not saved", listOf(zone.expiresAt), still.update.map { it.expiresAt })
+    }
+
+    @Test
+    fun aNewEndOnlyCountsFromAZoneThatCanBeTrusted() {
+        val first = check(zones = listOf(zone))
+        val longer = zone.copy(expiresAt = zone.expiresAt.plusSeconds(3600))
+        val shorter = zone.copy(expiresAt = zone.expiresAt.minusSeconds(60))
+        for (changed in listOf(longer, shorter)) {
+            assertEquals(1, check(first.memory, zones = listOf(changed), brokenIds = listOf(null)).update.size)
+            assertEquals(1, check(first.memory, zones = listOf(changed), place = null).update.size)
+        }
+        val ignored =
+            listOf(
+                check(first.memory, zones = listOf(longer), zonesFailed = true),
+                check(first.memory, zones = listOf(longer), zoneAge = TRUST_ZONES_MS + 1),
+                check(first.memory, zones = listOf(longer, shorter)),
+                check(first.memory, zones = listOf(longer.copy(isKept = true))),
+                check(first.memory, zones = listOf(longer.copy(severity = Severity.CAUTION))),
+                check(first.memory, zones = listOf(zone.copy(expiresAt = Samples.NOW)), brokenIds = listOf(null)),
+                check(zones = listOf(longer), place = null),
+            )
+        for (result in ignored) assertTrue(result.update.isEmpty())
     }
 
     @Test

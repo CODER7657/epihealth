@@ -345,6 +345,41 @@ class DangerAlertsTest {
         assertTrue(file.exists())
     }
 
+    private fun timeout() =
+        notices.activeNotifications
+            .single()
+            .notification.timeoutAfter
+
+    @Test
+    fun aZoneThatEndsLaterOrEarlierChangesItsNoticeSilentlyAndNeverBringsItBack() {
+        enable()
+        see()
+        assertFalse(runCheck())
+        val zone = sample.zones.single()
+        val end = zone.expiresAt
+        val before = timeout()
+
+        fun endAt(at: java.time.Instant) {
+            list = Answers.ZONES.replace(Regex("\"expires_at\":\"[^\"]*\""), "\"expires_at\":\"$at\"")
+            assertEquals(at, AnswerReader.zones(list!!).zones.single().expiresAt)
+        }
+        endAt(end.plusSeconds(6 * 3600))
+        assertFalse(runCheck())
+        assertEquals(before + 6 * HOUR, timeout())
+        val flags = notices.activeNotifications.single().notification.flags
+        assertTrue("no second sound", flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        // Also when the person has moved on, because the notice is still there.
+        see(null, Access.NONE)
+        endAt(end.minusSeconds(60))
+        assertFalse(runCheck())
+        assertEquals(before - 60_000, timeout())
+        notices.cancelAll()
+        see()
+        endAt(end.plusSeconds(3600))
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
     private fun warnOfAir() {
         enable()
         index = 350

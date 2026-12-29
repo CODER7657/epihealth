@@ -157,6 +157,11 @@ internal class DangerAlerts(
                 for (alert in decision.show) {
                     notices.notify(alert.key.tag, JOB, notification(alert, known, now))
                 }
+                // A notice that the person took away stays away. For the others Android makes no sound again.
+                val showing = notices.activeNotifications.map { it.tag }
+                for (zone in decision.update.filter { it.key.tag in showing }) {
+                    notices.notify(zone.key.tag, JOB, notification(zone, known, now))
+                }
             } catch (_: SecurityException) {
                 return
             }
