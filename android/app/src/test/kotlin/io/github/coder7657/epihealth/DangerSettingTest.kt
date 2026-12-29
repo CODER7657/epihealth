@@ -52,6 +52,13 @@ class DangerSettingTest {
     }
 
     @Test
+    fun theNotePromisesOnlyWhatHappensToThePlace() {
+        show()
+        val words = "If you no longer allow location, it’s deleted the next time EpiHealth opens or checks."
+        compose.onNodeWithText(words, substring = true).assertExists()
+    }
+
+    @Test
     fun noLineWhenAPlaceIsSaved() {
         shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
         val alerts = DangerAlerts(app)

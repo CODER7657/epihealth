@@ -98,6 +98,10 @@ class GoodTimePageTest {
         compose.onNodeWithText("Protect children, elderly individuals", substring = true).assertExists()
         compose.onNodeWithText("Central Pollution Control Board, India").assertHasClickAction()
         compose.onNodeWithText("Now to midnight").assertExists()
+        // The air is a warning too.
+        compose.onNodeWithText("We know of no warning for these hours.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Apart from the air, we know of no warning for these hours.", substring = true).assertExists()
+        compose.onNodeWithText("That doesn’t mean they are safe.", substring = true).assertExists()
     }
 
     @Test
