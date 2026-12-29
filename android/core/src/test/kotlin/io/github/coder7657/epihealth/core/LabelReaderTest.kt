@@ -88,6 +88,7 @@ class LabelReaderTest {
         val food =
             read(
                 """
+                Serving size: 20 g
                 Per serving
                 Per 100 g
                 Added
@@ -213,7 +214,7 @@ class LabelReaderTest {
 
     @Test
     fun `the words under RDA are still part of the percent heading`() {
-        val food = read("Per 100g Per Serve %RDA\nper serve\nSodium (mg) 42.5 8.5 1%")
+        val food = read("Serving size 20 g\nPer 100g Per Serve %RDA\nper serve\nSodium (mg) 42.5 8.5 1%")
         assertEquals(
             listOf(
                 LabelValue(Nutrient.SODIUM, 42.5, LabelUnit.MG, HUNDRED_G, SURE),
@@ -257,7 +258,9 @@ class LabelReaderTest {
                     7 -> original + "mg"
                     else -> original.replaceRange(2, 3, "OlSB".random(random).toString())
                 }
-            val text = "Per100ml Per serving %RDA\nTotal sugars(g) ${cells[0]} ${cells[1]} 4%"
+            val size = "%.4f".format(java.util.Locale.ROOT, 100.0 * second / first)
+            val text =
+                "Serving size $size ml\nPer100ml Per serving %RDA\nTotal sugars(g) ${cells[0]} ${cells[1]} 4%"
             for (entry in read(text).values.filter { it.confidence == SURE }) {
                 sure++
                 assertEquals(Nutrient.TOTAL_SUGAR, entry.nutrient)
@@ -284,7 +287,7 @@ class LabelReaderTest {
 
     @Test
     fun `a pack and a portion stay apart`() {
-        val food = read("Per portion | Per pack\nProtein 2.4g | 9.6g")
+        val food = read("Serving size 25 g\nPack size 100 g\nPer portion | Per pack\nProtein 2.4g | 9.6g")
         assertEquals(
             listOf(
                 LabelValue(Nutrient.PROTEIN, 2.4, LabelUnit.G, SERVING, SURE),
@@ -329,10 +332,9 @@ class LabelReaderTest {
             }
 
         repeat(1500) {
-            val first = random.nextInt(2, 9)
-            val other = random.nextInt(1, first)
+            val n = random.nextInt(1, 9)
             val basis = listOf("100g", "Per 100 g", "Per100g").random(random)
-            val portion = listOf("Per serving", "Per serve", "Per portion", "30g serve").random(random)
+            val portion = listOf("Per serving", "Per serve", "Per portion", "50g serve").random(random)
             val marks = listOf(basis, portion).shuffled(random)
             val heading = word() + " " + marks.joinToString(" " + word() + " ") + " " + word()
             val expected = mutableListOf<LabelValue>()
@@ -340,11 +342,12 @@ class LabelReaderTest {
             val sodium = mutableListOf<String>()
             for ((position, mark) in marks.withIndex()) {
                 val per = if (mark == basis) HUNDRED_G else SERVING
-                val n = if (per == HUNDRED_G) first else other
-                protein.add("$n.2")
-                sodium.add("$n.7")
-                expected.add(LabelValue(Nutrient.PROTEIN, n + 0.2, LabelUnit.G, per, CHECK, position = position))
-                expected.add(LabelValue(Nutrient.SODIUM, n + 0.7, LabelUnit.MG, per, CHECK, position = position))
+                // A serving is half of 100 g in every row, as on a real label.
+                val amounts = if (per == HUNDRED_G) listOf(2 * n + 0.4, 2 * n + 1.4) else listOf(n + 0.2, n + 0.7)
+                protein.add("${amounts[0]}")
+                sodium.add("${amounts[1]}")
+                expected.add(LabelValue(Nutrient.PROTEIN, amounts[0], LabelUnit.G, per, CHECK, position = position))
+                expected.add(LabelValue(Nutrient.SODIUM, amounts[1], LabelUnit.MG, per, CHECK, position = position))
             }
             val text =
                 """
@@ -358,6 +361,8 @@ class LabelReaderTest {
             val clean = text.replace(heading, marks.joinToString(" | "))
             assertEquals(clean, expected.map { it.copy(confidence = SURE) }, read(clean).values)
 
+            val first = random.nextInt(2, 9)
+            val other = random.nextInt(1, first)
             val extra = noise.random(random)
             val title = word()
             val separator = if (random.nextBoolean()) ", " else "; "
@@ -470,14 +475,14 @@ class LabelReaderTest {
 
     @Test
     fun `a contradiction affects only its column`() {
-        val food = read("Per 100g Per serve\nTotal Sugars (g) 7.2 2.1\nAdded Sugars (g) 6.9 2.4")
+        val food = read("Per 100g Per serve\nTotal Sugars (g) 7.2 2.1\nAdded Sugars (g) 7.2 2.2")
         assertEquals(listOf(SURE, SURE, CHECK, CHECK), food.values.map { it.confidence })
         assertEquals(listOf(0, 0, 1, 1), food.values.map { it.position })
     }
 
     @Test
     fun `a part with no heading can flag only the total in its position`() {
-        val food = read("Per 100g Per serve\nTotal Sugars (g) 7.2 2.1\nAdded Sugars (g) 8.4")
+        val food = read("Serving size 30 g\nPer 100g Per serve\nTotal Sugars (g) 7.2 2.1\nAdded Sugars (g) 8.4")
         assertEquals(
             listOf(
                 LabelValue(Nutrient.TOTAL_SUGAR, 7.2, LabelUnit.G, HUNDRED_G, CHECK),
@@ -486,5 +491,50 @@ class LabelReaderTest {
             ),
             food.values,
         )
+    }
+
+    private fun sure(text: String) =
+        read(text).values.filter { it.confidence == SURE }.map { "${it.nutrient} ${it.value}" }
+
+    @Test
+    fun `two columns that agree stay sure, also with rounding`() {
+        assertEquals(
+            listOf("PROTEIN 7.2", "TOTAL_SUGAR 24.6", "TRANS_FAT 0.1", "PROTEIN 2.2", "TOTAL_SUGAR 7.4", "TRANS_FAT 0.0"),
+            sure(
+                """
+                Serving size: 30 g
+                Per 100 g   Per serving
+                Protein (g) 7.2 2.2
+                Total Sugars (g) 24.6 7.4
+                Trans fat (g) 0.1 0.0
+                """,
+            ),
+        )
+    }
+
+    @Test
+    fun `two columns that disagree are asked about`() {
+        for (row in listOf("4.6 12.3", "24.6 2.3", "2.6 12.3", "0.0 12.3", "24.6 0.0")) {
+            val text = "Serving size: 50 g\nPer 100 g   Per serving\nProtein (g) 7.2 3.6\nTotal Sugars (g) $row"
+            assertEquals(row, listOf("PROTEIN 7.2", "PROTEIN 3.6"), sure(text))
+        }
+    }
+
+    @Test
+    fun `without the serving size the rows are compared with each other`() {
+        val right = "Per 100 g   Per serving\nProtein (g) 7.2 3.6\nTotal Sugars (g) 24.6 12.3"
+        assertEquals(4, sure(right).size)
+        assertEquals(emptyList<String>(), sure(right.replace("24.6", "4.6")))
+        // One row alone has nothing that it could agree with.
+        assertEquals(emptyList<String>(), sure("Per 100 g   Per serving\nTotal Sugars (g) 4.6 12.3"))
+    }
+
+    @Test
+    fun `a serving size that no column agrees with is not sure`() {
+        val text = "Serving size: 2.5 g\nPer 100 g   Per serving\nProtein (g) 7.2 0.9\nTotal Sugars (g) 24.6 3.1"
+        assertEquals(emptyList<String>(), sure(text))
+        assertEquals(CHECK, read(text).serving?.confidence)
+        assertEquals(SURE, read(text.replace("2.5", "12.5")).serving?.confidence)
+        assertEquals(4, sure(text.replace("2.5", "12.5")).size)
     }
 }

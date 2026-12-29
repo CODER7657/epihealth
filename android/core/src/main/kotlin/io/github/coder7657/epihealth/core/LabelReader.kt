@@ -1,5 +1,7 @@
 package io.github.coder7657.epihealth.core
 
+import kotlin.math.pow
+
 enum class Nutrient {
     ENERGY,
     PROTEIN,
@@ -278,8 +280,22 @@ object LabelReader {
         val pack: Boolean = false,
     )
 
+    /** The real amounts that can stand behind a printed number, in milligrams or kilocalories. */
+    private class Span(
+        val low: Double,
+        val high: Double,
+    )
+
+    private data class Basis(
+        val per: Per,
+        val pack: Boolean,
+    )
+
     private class Table {
         private val values = mutableListOf<LabelValue>()
+
+        /** One for each of the [values]. */
+        private val spans = mutableListOf<Span>()
         private val servings = mutableListOf<LabelSize>()
         private val packs = mutableListOf<LabelSize>()
         private var columns = emptyList<Column>()
@@ -574,7 +590,66 @@ object LabelReader {
                 val check = per == null || checkRow || unusual || conflict || perPack || implicit
                 val trust = if (check) Confidence.CHECK else confidence(digits)
                 values.add(LabelValue(nutrient, value, actual, per, trust, perPack, index))
+                spans.add(spanOf(digits, value, if (actual == LabelUnit.G) 1000 else 1))
             }
+        }
+
+        /**
+         * A digit that is lost in one column shows in the other one. Which of the two is wrong can't be known, so both
+         * are asked about. False if a size may be the wrong number.
+         */
+        private fun compareColumns(
+            serving: LabelSize?,
+            pack: LabelSize?,
+        ): Pair<List<LabelValue>, Boolean> {
+            val unsure = mutableSetOf<Int>()
+            var isSizeRight = true
+
+            fun sizeOf(basis: Basis) =
+                when {
+                    basis.pack -> pack
+                    basis.per.hundredOf != null -> LabelSize(100.0, checkNotNull(basis.per.hundredOf), Confidence.SURE)
+                    else -> serving
+                }
+            val columns =
+                values.indices
+                    .filter { values[it].per != null }
+                    .groupBy { Basis(checkNotNull(values[it].per), values[it].perPack) }
+                    .toList()
+            for ((at, first) in columns.withIndex()) {
+                for (second in columns.drop(at + 1)) {
+                    val rows =
+                        first.second.flatMap { a ->
+                            second.second.filter { values[it].nutrient == values[a].nutrient }.map { a to it }
+                        }
+                    val from = sizeOf(first.first)
+                    val to = sizeOf(second.first)
+                    if (from != null && to != null && from.measure == to.measure) {
+                        val wrong = rows.filterNot { (a, b) -> meet(spans[a] * to.value, spans[b] * from.value) }
+                        wrong.forEach { unsure += it.toList() }
+                        if (wrong.isNotEmpty()) isSizeRight = false
+                    } else {
+                        // Every row has to grow by the same factor, whatever the size of a serving is.
+                        for (row in rows) {
+                            val others = rows.filter { values[it.first].nutrient != values[row.first].nutrient }
+                            if (others.isEmpty() || others.any { !haveOneFactor(row, it) }) unsure += row.toList()
+                        }
+                    }
+                }
+            }
+            return values.mapIndexed { i, value ->
+                if (i in unsure) value.copy(confidence = Confidence.CHECK) else value
+            } to isSizeRight
+        }
+
+        private fun haveOneFactor(
+            row: Pair<Int, Int>,
+            other: Pair<Int, Int>,
+        ): Boolean {
+            val (a, b) = row.toList().map(spans::get)
+            val (c, d) = other.toList().map(spans::get)
+            // b / a and d / c have to overlap. Written without a division, because a number can be zero.
+            return b.low * c.low <= d.high * a.high * ROUNDING && d.low * a.low <= b.high * c.high * ROUNDING
         }
 
         fun result(
@@ -584,6 +659,7 @@ object LabelReader {
             val serving = servings.distinct().singleOrNull()
             val pack = packs.distinct().singleOrNull()
             val clash = serving != null && pack != null && serving.measure == pack.measure && serving.value > pack.value
+            val (values, isSizeRight) = compareColumns(serving, pack)
             val unplaced = values.filter { it.per == null }.groupBy { it.position }
             val checked =
                 values.groupBy { it.per to it.perPack }.flatMap { (basis, entries) ->
@@ -601,12 +677,35 @@ object LabelReader {
                 }
             return ReadLabel(
                 checked,
-                if (clash) serving.copy(confidence = Confidence.CHECK) else serving,
-                if (clash) pack.copy(confidence = Confidence.CHECK) else pack,
+                if (clash || !isSizeRight) serving?.copy(confidence = Confidence.CHECK) else serving,
+                if (clash || !isSizeRight) pack?.copy(confidence = Confidence.CHECK) else pack,
                 split(items),
                 codes(items) + extra,
             )
         }
+    }
+
+    /** Only for the error of the calculation itself. */
+    private const val ROUNDING = 1 + 1e-9
+
+    private operator fun Span.times(factor: Double) = Span(low * factor, high * factor)
+
+    private fun meet(
+        a: Span,
+        b: Span,
+    ) = a.low <= b.high * ROUNDING && b.low <= a.high * ROUNDING
+
+    /** Half a step of the last printed place up and down. "Nil" also stands for a little. */
+    private fun spanOf(
+        digits: String,
+        value: Double,
+        factor: Int,
+    ): Span {
+        if (digits == "nil") return Span(0.0, 0.5 * factor)
+        if (digits.startsWith('<')) return Span(0.0, value * factor)
+        val places = digits.length - 1 - digits.indexOfAny(charArrayOf('.', ',')).let { if (it < 0) digits.length - 1 else it }
+        val half = 0.5 / 10.0.pow(places)
+        return Span(maxOf(0.0, value - half) * factor, (value + half) * factor)
     }
 
     private fun decimal(text: String): Double? {
