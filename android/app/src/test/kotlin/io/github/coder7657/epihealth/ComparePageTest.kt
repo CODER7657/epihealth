@@ -248,6 +248,16 @@ class ComparePageTest {
     }
 
     @Test
+    fun `25 g and 25 ml are two products`() {
+        val solid = ProductDraft(Per.SERVING, Measure.G, "25", mapOf(Nutrient.PROTEIN to "3"))
+        comparing.start(solid)
+        comparing.start(solid)
+        assertNull(comparing.offered)
+        comparing.start(solid.copy(measure = Measure.ML))
+        assertEquals(Measure.ML, comparing.offered?.measure)
+    }
+
+    @Test
     fun `the confirmed label starts the comparison and never replaces one unasked`() {
         val drink = tools.drink
         drink.change(Label(SugarKind.ADDED, "7", Per.HUNDRED_ML, pack = "250", packIn = Measure.ML))

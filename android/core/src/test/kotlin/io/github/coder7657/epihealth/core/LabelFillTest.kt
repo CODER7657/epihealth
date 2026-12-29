@@ -3,6 +3,7 @@ package io.github.coder7657.epihealth.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
 
 class LabelFillTest {
     private fun sugar(
@@ -91,6 +92,15 @@ class LabelFillTest {
         assertEquals(setOf(LabelField.PACK), read.fill().unsure)
         val unsure = ReadLabel(listOf(sugar(10.6, Per.HUNDRED_ML, confidence = Confidence.CHECK)))
         assertEquals(setOf(LabelField.KIND, LabelField.SUGAR, LabelField.PER), unsure.fill().unsure)
+    }
+
+    @Test
+    fun `a little never becomes none`() {
+        val little = ReadLabel(listOf(LabelValue(Nutrient.TOTAL_SUGAR, 0.0004, LabelUnit.G, Per.HUNDRED_G, Confidence.CHECK)))
+        assertEquals("0.0004", little.fill().label.sugar)
+        assertEquals("0.0004", numberText(BigDecimal("0.0004"), 2, isBelow = false))
+        assertEquals("0.0000004", numberText(BigDecimal("0.0000004"), 5, isBelow = false))
+        assertEquals("0", numberText(BigDecimal("0.000"), 2, isBelow = false))
     }
 
     @Test

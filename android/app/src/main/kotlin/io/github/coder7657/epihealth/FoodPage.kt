@@ -75,6 +75,9 @@ fun FoodPage(
     val food = shown.tools.drink.food
     BigTitle(stringResource(R.string.food_title), look, Modifier.semantics { heading() })
     Text(stringResource(R.string.food_lead), Modifier.padding(bottom = 16.dp), style = look.lead)
+    if (shown.tools.drink.hasOldNumbers) {
+        Text(stringResource(R.string.photo_before), Modifier.padding(bottom = 16.dp), style = look.lead)
+    }
     OfficialLineText(Lines.L20, shown, look)
     Basis(shown, look)
     for (nutrient in FOOD_NUTRIENTS) NutrientField(nutrient, shown, look)

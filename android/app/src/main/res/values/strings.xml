@@ -255,6 +255,7 @@
     <string name="photo_blurred">The photo is blurred. Hold the phone still, and try again.</string>
     <string name="photo_nothing_found">We found no numbers of sugar or size. Hold the pack flat, take only the label, and try again. Or type the numbers.</string>
     <string name="photo_only_size">We found only the size. Please check it with the pack. For the sugar and the other numbers, take a photo of the table with the numbers, or type them.</string>
+    <string name="photo_before">The numbers here are from the photo before. Please check each one again.</string>
     <string name="photo_no_reader">Photos can’t be read on this phone. Please type the numbers.</string>
     <string name="no_camera">No camera app was found. Please choose a photo, or type the numbers.</string>
     <string name="label_sugar">Sugar</string>

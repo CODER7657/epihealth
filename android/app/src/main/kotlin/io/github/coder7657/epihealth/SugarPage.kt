@@ -123,6 +123,8 @@ private fun LabelAnswer.Sugar.words(hasPicture: Boolean): DayWords {
     val sum =
         if (isBelow) {
             stringResource(R.string.less_than_start, number(ceil(grams * 10 - 1e-9) / 10.0))
+        } else if (grams > 0 && Math.round(grams * 10) == 0L) {
+            stringResource(R.string.less_than_start, number(0.1))
         } else {
             number(Math.round(grams * 10) / 10.0)
         }

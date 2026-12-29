@@ -24,6 +24,7 @@ import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.calculatePortions
 import io.github.coder7657.epihealth.core.compareProducts
 import io.github.coder7657.epihealth.core.fill
+import io.github.coder7657.epihealth.core.fillOf
 import io.github.coder7657.epihealth.core.foodFill
 import io.github.coder7657.epihealth.core.isBelow
 import io.github.coder7657.epihealth.core.numberText
@@ -94,6 +95,13 @@ data class ProductDraft(
     val isSettled: Boolean = false,
 ) {
     val isEmpty get() = per == null && size.isBlank() && entries.values.all { it.isBlank() }
+
+    /** 25 g and 25 ml are two products. */
+    fun hasNumbersOf(other: ProductDraft) =
+        per == other.per && measure == other.measure && size == other.size && entries == other.entries
+
+    /** After a photo that couldn't be read, nobody knows if the numbers of the one before are still meant. */
+    fun askedAgain() = copy(unsure = unsure + fromPhoto)
 
     /** A number that was typed over is the person's own. Another column asks for the photo's numbers again. */
     fun changedTo(wanted: ProductDraft): ProductDraft {
@@ -173,22 +181,37 @@ class Comparing {
         if (photo == PhotoStep.Reading) photo = PhotoStep.None
     }
 
-    /** Takes the place of all boxes, because two labels must never be mixed. A failed photo changes nothing. */
+    /**
+     * Takes the place of all boxes, because two labels must never be mixed. A failed photo takes nothing away, but the
+     * numbers of the photo before are asked about again.
+     */
     fun onRead(result: PhotoResult) {
         val side = side ?: return
         if (photo != PhotoStep.Reading) return
         photo = PhotoStep.Done(result)
-        if (result !is PhotoResult.Found) return
+        if (result !is PhotoResult.Found) return askAgain(side)
         val read = draftOfPhoto(result.read)
         // A photo without a number must not empty the typed boxes.
         if (read.entries.isEmpty()) {
             val hasSize = result.read.serving != null || result.read.pack != null
             if (!hasSize) photo = PhotoStep.Done(PhotoResult.Failed(PhotoFailure.NOTHING_FOUND))
-            return
+            return askAgain(side)
         }
         drafts = drafts + (side to read)
         problem = null
     }
+
+    private fun askAgain(side: ProductSide) {
+        drafts = drafts + (side to draft.askedAgain())
+        problem = null
+    }
+
+    /** The photo gave no numbers, and those in the boxes are from the one before. */
+    val hasOldNumbers: Boolean
+        get() {
+            val result = (photo as? PhotoStep.Done)?.result ?: return false
+            return draft.fromPhoto.isNotEmpty() && (result !is PhotoResult.Found || result.read.values.isEmpty())
+        }
 
     fun confirm() {
         val side = side ?: return
@@ -261,7 +284,7 @@ class Comparing {
         offered = null
         when {
             drafts.values.all { it.isEmpty } -> takeFirst(first)
-            listOf(old?.per, old?.size, old?.entries) != listOf(first.per, first.size, first.entries) -> offered = first
+            old == null || !old.hasNumbersOf(first) -> offered = first
         }
     }
 
@@ -404,7 +427,8 @@ internal fun draftOfLabel(drink: DrinkLabel): ProductDraft {
         drink.read
             .fill()
             .label.kind
-    val isOtherKind = label.kind != null && kindRead != null && kindRead != label.kind
+    val isOtherKind =
+        kindRead != null && kindRead != label.kind && label.kind?.let { drink.read.fillOf(it, label.per) == null } == true
     val sugars = if (isOtherKind) setOf(Nutrient.TOTAL_SUGAR, Nutrient.ADDED_SUGAR) else setOf(sugar)
     val others = read?.entries.orEmpty() - sugars
     return ProductDraft(

@@ -122,7 +122,7 @@ private fun ProductBoxes(
         BigButton(R.string.compare_cancel, look, COMPARE_PAINT, comparing::keep, isSecond = true)
         BigButton(R.string.compare_empty, look, COMPARE_PAINT, comparing::empty, isSecond = true)
     }
-    PhotoPart(comparing.photo, COMPARE_PAINT, look, actions.takePhoto, actions.choosePhoto)
+    PhotoPart(comparing.photo, COMPARE_PAINT, look, actions.takePhoto, actions.choosePhoto, comparing.hasOldNumbers)
     val read = ((comparing.photo as? PhotoStep.Done)?.result as? PhotoResult.Found)?.read
     if (read != null && read.values.isEmpty()) PhotoSizes(read, look)
     // The boxes hold one column. What else the photo showed is named here, so nothing read is lost.

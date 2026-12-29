@@ -14,6 +14,7 @@ import io.github.coder7657.epihealth.core.ReadLabel
 import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.answer
 import io.github.coder7657.epihealth.core.fill
+import io.github.coder7657.epihealth.core.fillOf
 import io.github.coder7657.epihealth.core.foodFill
 
 /** Where a number was typed over, so that the rest may be of another product. */
@@ -87,6 +88,18 @@ class FoodNumbers {
         isSettled = false
     }
 
+    /** After a photo that couldn't be read, nobody knows if the numbers of the one before are still meant. */
+    fun askAgain() {
+        val photo = read.foodFill().entry
+        unsure = unsure + fromPhoto
+        unsureSizes = unsureSizes +
+            buildSet {
+                if (photo.serving.isNotBlank() && entry.serving == photo.serving) add(CompareField.SERVING)
+                if (photo.pack.isNotBlank() && entry.pack == photo.pack) add(CompareField.PACK)
+            }
+        answer = null
+    }
+
     /** The sugar on the drink's page was typed over. */
     fun onNewSugar(wasFromPhoto: Boolean) {
         val nutrients = read.values.map { it.nutrient } + entry.amounts.filterValues { it.isNotBlank() }.keys
@@ -134,7 +147,9 @@ class FoodNumbers {
         val before = taken?.first
         taken = label to open
         val nutrient = label.nutrient
-        var next = entry.withoutOldKind(nutrient, before)
+        // The photo can have shown both kinds. Then each keeps its own number.
+        val hasOwn = label.kind?.let { read.fillOf(it, label.per) } != null
+        var next = if (hasOwn) entry else entry.withoutOldKind(nutrient, before)
         if (before != null && label.serving.isBlank() && next.serving == before.serving) {
             next = next.copy(serving = "", servingIn = null)
         }
@@ -153,6 +168,10 @@ class FoodNumbers {
             next = next.copy(pack = label.pack, packIn = label.packIn)
         }
         if (next != entry) put(next)
+        // What was agreed to there isn't asked about here a second time.
+        if (nutrient != null && isAgreed && next.amounts[nutrient] == label.sugar) unsure = unsure - nutrient
+        if (LabelField.SERVING !in open && label.serving.isNotBlank()) unsureSizes = unsureSizes - CompareField.SERVING
+        if (LabelField.PACK !in open && label.pack.isNotBlank()) unsureSizes = unsureSizes - CompareField.PACK
     }
 
     /** The person says that the number is of the other kind of sugar, so it must not stand there twice. */

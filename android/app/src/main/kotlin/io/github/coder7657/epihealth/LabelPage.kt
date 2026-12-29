@@ -49,8 +49,10 @@ import io.github.coder7657.epihealth.core.LabelField
 import io.github.coder7657.epihealth.core.LabelProblem
 import io.github.coder7657.epihealth.core.Measure
 import io.github.coder7657.epihealth.core.Per
+import io.github.coder7657.epihealth.core.ReadLabel
 import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.answer
+import io.github.coder7657.epihealth.core.fillOf
 
 /** Longer texts are no number, and would only push the page apart. */
 private const val LONGEST = 12
@@ -111,7 +113,26 @@ class DrinkLabel {
         if (photo == PhotoStep.Reading) photo = PhotoStep.None
         this.label = label
         answer = null
+        if (LabelField.KIND in changed && LabelField.SUGAR !in changed) takeOwnNumber()
     }
+
+    /** 8 g in total are not 8 g added: the other kind has its own number on the photo, or none. */
+    private fun takeOwnNumber() {
+        val kind = label.kind ?: return
+        if (food.doubt != null || (LabelField.SUGAR !in fromPhoto && label.sugar.isNotBlank())) return
+        val own = food.read.fillOf(kind, label.per)
+        label = label.copy(sugar = own?.label?.sugar.orEmpty())
+        val sugar = setOf(LabelField.SUGAR)
+        fromPhoto = if (own == null) fromPhoto - sugar else fromPhoto + sugar
+        unsure = if (own == null || LabelField.SUGAR !in own.unsure) unsure - sugar else unsure + sugar
+    }
+
+    /** The last photo couldn't be read, and there are numbers of the one before. */
+    val hasOldNumbers: Boolean
+        get() {
+            val isFailed = (photo as? PhotoStep.Done)?.result is PhotoResult.Failed
+            return isFailed && (fromPhoto.isNotEmpty() || food.read != ReadLabel())
+        }
 
     fun startReading() {
         photo = PhotoStep.Reading
@@ -121,11 +142,19 @@ class DrinkLabel {
         if (photo == PhotoStep.Reading) photo = PhotoStep.None
     }
 
-    /** Takes the place of all fields, because two labels must never be mixed. A failed photo changes nothing. */
+    /**
+     * Takes the place of all fields, because two labels must never be mixed. A failed photo takes nothing away, but
+     * the numbers of the photo before are asked about again.
+     */
     fun onRead(result: PhotoResult) {
         if (photo != PhotoStep.Reading) return
         photo = PhotoStep.Done(result)
-        if (result !is PhotoResult.Found) return
+        if (result !is PhotoResult.Found) {
+            unsure = unsure + fromPhoto
+            food.askAgain()
+            answer = null
+            return
+        }
         food.fill(result.read)
         label = result.filled.label
         fromPhoto = result.filled.found
@@ -217,7 +246,7 @@ fun LabelPage(
     Text(stringResource(R.string.this_drink), style = look.time)
     BigTitle(stringResource(R.string.label_title), look, Modifier.semantics { heading() })
     Text(stringResource(R.string.label_lead), Modifier.padding(bottom = 16.dp), style = look.lead)
-    PhotoPart(drink.photo, paint, look, shown.actions.takePhoto, shown.actions.choosePhoto)
+    PhotoPart(drink.photo, paint, look, shown.actions.takePhoto, shown.actions.choosePhoto, drink.hasOldNumbers)
     if (drink.food.doubt == null) PhotoNumbersWithoutSugar(shown, look)
     Part(R.string.label_sugar, R.string.label_sugar_note, paint, look, drink, LabelField.KIND, LabelField.SUGAR) {
         val kinds = listOf(SugarKind.ADDED to R.string.added_sugar, SugarKind.TOTAL to R.string.total_sugar)
@@ -351,10 +380,12 @@ internal fun PhotoPart(
     look: Look,
     onTake: () -> Unit,
     onChoose: () -> Unit,
+    hasOldNumbers: Boolean = false,
 ) = Column(Modifier.padding(bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
     val isReading = step == PhotoStep.Reading
     Box(Modifier.testTag("photo").semantics { liveRegion = LiveRegionMode.Polite }) {
-        step.words()?.let { Text(stringResource(it), style = look.lead) }
+        val words = listOfNotNull(step.words(), R.string.photo_before.takeIf { hasOldNumbers })
+        if (words.isNotEmpty()) Text(words.map { stringResource(it) }.joinToString(" "), style = look.lead)
     }
     BigButton(
         if (isReading) R.string.reading_photo else R.string.take_photo,

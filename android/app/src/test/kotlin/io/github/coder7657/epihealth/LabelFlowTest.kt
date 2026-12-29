@@ -9,10 +9,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.CompareField
 import io.github.coder7657.epihealth.core.CompareResult
 import io.github.coder7657.epihealth.core.Comparison
 import io.github.coder7657.epihealth.core.Known
 import io.github.coder7657.epihealth.core.Label
+import io.github.coder7657.epihealth.core.LabelAnswer
 import io.github.coder7657.epihealth.core.LabelField
 import io.github.coder7657.epihealth.core.LabelReader
 import io.github.coder7657.epihealth.core.Measure
@@ -22,6 +24,7 @@ import io.github.coder7657.epihealth.core.ReadLabel
 import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.fill
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -189,9 +192,96 @@ class LabelFlowTest {
     }
 
     @Test
+    fun `the other kind of sugar brings its own number from the photo`() {
+        photo("Per 100 g\nCarbohydrate 20.5 g\nTotal Sugars 8.0 g\nAdded Sugars 2.0 g\nNet quantity: 100 g")
+        val both = mapOf(Nutrient.TOTAL_SUGAR to "8", Nutrient.ADDED_SUGAR to "2", Nutrient.CARBOHYDRATE to "20.5")
+        drink.change(drink.label.copy(kind = SugarKind.ADDED))
+        assertEquals("2", drink.label.sugar)
+        assertTrue("nobody agreed to this one yet", LabelField.SUGAR in drink.unsure)
+        assertEquals(null, food.doubt)
+        assertEquals(both, draftOfLabel(drink).entries)
+        drink.agree(LabelField.entries.toSet())
+        food.take(drink.label, drink.unsure)
+        assertEquals(both - Nutrient.CARBOHYDRATE, food.entry.amounts)
+        assertFalse("agreed to on the label page", Nutrient.ADDED_SUGAR in food.unsure)
+        drink.change(drink.label.copy(kind = SugarKind.TOTAL))
+        assertEquals("8", drink.label.sugar)
+    }
+
+    @Test
+    fun `without a number of that kind the box is empty, and a typed one stays`() {
+        photo()
+        drink.change(drink.label.copy(kind = SugarKind.ADDED))
+        assertEquals("", drink.label.sugar)
+        drink.confirm()
+        assertTrue("${drink.answer}", drink.answer is LabelAnswer.Ask)
+        drink.change(drink.label.copy(kind = SugarKind.TOTAL))
+        assertEquals("24.6", drink.label.sugar)
+        drink.change(Label(SugarKind.TOTAL, "7", Per.HUNDRED_G))
+        drink.change(drink.label.copy(kind = SugarKind.ADDED))
+        assertEquals("7", drink.label.sugar)
+    }
+
+    @Test
+    fun `after a failed photo the numbers of the one before are asked about again`() {
+        photo()
+        food.agree(Nutrient.SODIUM)
+        drink.confirm()
+        drink.startReading()
+        drink.onRead(PhotoResult.Failed(PhotoFailure.BLURRED))
+        assertEquals("nothing is taken away", "24.6", drink.label.sugar)
+        assertEquals(null, drink.answer)
+        drink.confirm()
+        assertTrue("${drink.answer}", drink.answer is LabelAnswer.Ask)
+        assertEquals(setOf(Nutrient.TOTAL_SUGAR, Nutrient.SODIUM), food.unsure)
+        assertEquals(setOf(CompareField.SERVING, CompareField.PACK), food.unsureSizes)
+        show(Page.LABEL)
+        assertEquals(1, see("from the photo before"))
+        tap("All numbers on the label")
+        assertEquals(1, see("from the photo before"))
+    }
+
+    @Test
+    fun `a failed photo leaves typed numbers as they are`() {
+        drink.change(Label(SugarKind.TOTAL, "9", Per.HUNDRED_G, pack = "200", packIn = Measure.G))
+        drink.startReading()
+        drink.onRead(PhotoResult.Failed(PhotoFailure.BLURRED))
+        show(Page.LABEL)
+        assertEquals(0, see("from the photo before"))
+        drink.confirm()
+        assertTrue("${drink.answer}", drink.answer is LabelAnswer.Sugar)
+    }
+
+    @Test
+    fun `the comparison asks again too after a failed photo`() {
+        comparePhoto(biscuit)
+        comparing.change(comparing.draft.copy(entries = comparing.draft.entries + (Nutrient.PROTEIN to "3")))
+        for (result in listOf(PhotoResult.Failed(PhotoFailure.TOO_DARK), found("Net quantity: 500 ml"))) {
+            comparing.draft.unsure.forEach(comparing::agree)
+            comparing.startReading()
+            comparing.onRead(result)
+            assertEquals("$result", setOf<Nutrient?>(Nutrient.TOTAL_SUGAR, Nutrient.SODIUM), comparing.draft.unsure)
+        }
+        show(Page.COMPARE)
+        assertEquals(1, see("from the photo before"))
+        tap("Confirm first product")
+        assertEquals(DraftProblem.NotChecked, comparing.problem)
+    }
+
+    @Test
+    fun `a little sugar is not said to be none`() {
+        drink.change(Label(SugarKind.TOTAL, "0.03", Per.HUNDRED_G, pack = "100", packIn = Measure.G))
+        drink.confirm()
+        show(Page.SUGAR)
+        val little = "Less than 0.1 g of sugar in total in the whole pack"
+        compose.onNode(hasContentDescription(little, substring = true)).assertExists()
+    }
+
+    @Test
     fun `another kind of sugar takes the old kind's number away`() {
         photo()
         drink.change(drink.label.copy(kind = SugarKind.ADDED))
+        drink.change(drink.label.copy(sugar = "24.6"))
         assertEquals(
             mapOf(Nutrient.ADDED_SUGAR to "24.6", Nutrient.SODIUM to "400.5"),
             draftOfLabel(drink).entries,
@@ -279,7 +369,7 @@ class LabelFlowTest {
         tap("All numbers on the label")
         food.agree(Nutrient.TOTAL_SUGAR)
         food.agree(Nutrient.SODIUM)
-        food.agree(io.github.coder7657.epihealth.core.CompareField.PACK)
+        food.agree(CompareField.PACK)
         tap("These numbers are right")
         assertEquals(1, see("Per 100 g: less than 0.5 g"))
         assertEquals(1, see("Whole pack: less than 1 g (calculated)"))

@@ -51,6 +51,20 @@ fun ReadLabel.fill(): FilledLabel {
     )
 }
 
+/**
+ * The number that the photo showed for this kind of sugar in the same column, or for a column that couldn't be read.
+ * Null when there is none.
+ */
+fun ReadLabel.fillOf(
+    kind: SugarKind,
+    per: Per?,
+): FilledLabel? {
+    val nutrient = if (kind == SugarKind.TOTAL) Nutrient.TOTAL_SUGAR else Nutrient.ADDED_SUGAR
+    val mine = values.filter { it.nutrient == nutrient }
+    val column = mine.filter { (if (it.perPack) Per.PACK else it.per) == per }.ifEmpty { mine.filter { it.per == null } }
+    return copy(values = column).fill().takeIf { LabelField.SUGAR in it.found }
+}
+
 /** How much is still to be asked before the sugar of the whole pack is known. */
 private fun ReadLabel.steps(sugar: LabelValue) =
     when {
