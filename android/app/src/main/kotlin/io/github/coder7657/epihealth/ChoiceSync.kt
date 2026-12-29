@@ -253,6 +253,7 @@ internal class ChoiceSync(
     private fun forget(words: Int?) {
         cancelExchange()
         val isForgotten = save(null)
+        typed = ""
         shared = null
         edits = emptyMap()
         needsRead = false

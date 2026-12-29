@@ -304,8 +304,10 @@ class SyncTest {
             assertFalse(first.phone.file.exists())
             assertFalse(device("first").sync.isLinked)
             val alone = device("alone")
+            alone.sync.typed = "ABCD"
             alone.choices.deleteAll()
             assertNull(alone.sync.message)
+            assertEquals("a half typed code goes too", "", alone.sync.typed)
         }
 
     @Test

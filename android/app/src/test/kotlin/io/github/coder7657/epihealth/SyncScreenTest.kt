@@ -103,6 +103,7 @@ class SyncScreenTest {
         tap(R.string.sync_title)
         tap(R.string.sync_type)
         compose.onNodeWithText(app.getString(R.string.sync_type)).performTextInput("abcd")
+        compose.onNodeWithText("This device will take over the other device’s choices.").assertExists()
         tap(R.string.sync_join)
         text(R.string.sync_bad_code).assertExists()
         compose.onNodeWithText("abcd").performTextInput(CODE.lowercase().replace('-', ' ') + " ")

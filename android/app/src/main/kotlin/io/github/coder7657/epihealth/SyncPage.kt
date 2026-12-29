@@ -122,6 +122,7 @@ private fun SetUpSync(
                     cursorColor = paint.text,
                 ),
         )
+        Text(stringResource(R.string.sync_takes_over), style = look.row)
         BigButton(R.string.sync_join, look, paint, {
             focus.clearFocus()
             sync.join(sync.typed)

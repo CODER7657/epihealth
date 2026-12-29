@@ -4,6 +4,7 @@
     <string name="sync_make">Make a code</string>
     <string name="sync_type">Type a code</string>
     <string name="sync_join">Use this code</string>
+    <string name="sync_takes_over">This device will take over the other device’s choices.</string>
     <string name="sync_cancel_code">Cancel</string>
     <string name="sync_code">Your code</string>
     <string name="sync_copy">Copy code</string>
