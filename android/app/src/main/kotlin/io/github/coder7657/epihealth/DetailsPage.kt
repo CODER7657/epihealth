@@ -85,6 +85,7 @@ fun DetailsPage(
     Column(Modifier.padding(top = 28.dp)) {
         val pages =
             listOf(
+                Page.GOOD_TIME to R.string.good_time,
                 Page.LABEL to R.string.check_label,
                 Page.COMPARE to R.string.compare_title,
                 Page.TIPS to R.string.tips_title,

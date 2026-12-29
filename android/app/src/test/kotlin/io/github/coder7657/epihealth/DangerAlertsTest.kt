@@ -1,0 +1,351 @@
+package io.github.coder7657.epihealth
+
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.job.JobScheduler
+import android.content.Context
+import androidx.core.content.edit
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.coder7657.epihealth.core.AnswerReader
+import io.github.coder7657.epihealth.core.Area
+import io.github.coder7657.epihealth.core.Fix
+import io.github.coder7657.epihealth.core.TRUST_FIX_MS
+import io.github.coder7657.epihealth.core.ZoneList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class DangerAlertsTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val notices = app.getSystemService(NotificationManager::class.java)
+    private val jobs = app.getSystemService(JobScheduler::class.java)
+    private val store = app.getSharedPreferences("danger", Context.MODE_PRIVATE)
+    private val alerts = DangerAlerts(app)
+    private val here = Fix.of(23.04, 72.56, 5.0, 0)!!
+    private val sample = AnswerReader.zones(Answers.ZONES)
+    private var online = true
+    private var list: String? = Answers.ZONES
+    private var index = 92
+    private var weather = 0
+    private var cityAnswers = true
+    private var asked = 0
+    private val server =
+        object : Server {
+            override suspend fun city() = if (online && cityAnswers) AnswerReader.city(Answers.CITY) else null
+
+            override suspend fun zones(): ZoneList? {
+                asked++
+                return if (online) list?.let(AnswerReader::zones) else null
+            }
+
+            override suspend fun conditions(area: Area) =
+                if (online) {
+                    weather++
+                    assertEquals(Area(230, 726), area)
+                    AnswerReader
+                        .conditions(Answers.CALM.replace("92", index.toString()), area)
+                        .copy(serverNow = sample.serverNow)
+                } else {
+                    null
+                }
+        }
+
+    private val file = File(app.noBackupFilesDir, "alert-place")
+    private val start = 1_800_000_000_000L
+    private var steady = 1_000L
+    private var wall = start
+
+    private fun pass(millis: Long) {
+        steady += millis
+        wall += millis
+    }
+
+    private fun see(
+        fix: Fix? = here,
+        access: Access = Access.PRECISE,
+        current: DangerAlerts = alerts,
+    ) = current.saw(fix, access, steady, wall)
+
+    private fun runCheck(current: DangerAlerts = alerts) =
+        runBlocking {
+            current.check(server, { steady }, { wall })
+        }
+
+    private fun enable() {
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        assertTrue(alerts.start())
+    }
+
+    private fun titles() =
+        notices.activeNotifications.map { it.notification.extras.getString(Notification.EXTRA_TITLE) }
+
+    private fun words() =
+        notices.activeNotifications.map {
+            it.notification.extras
+                .getCharSequence(Notification.EXTRA_TEXT)
+                .toString()
+        }
+
+    private fun pending() = jobs.allPendingJobs.filter { it.service.className == DangerJob::class.java.name }
+
+    @Test
+    fun offByDefaultKeepsNoPlaceAndAsksNothing() {
+        assertFalse(alerts.enabled)
+        see()
+        assertFalse(file.exists())
+        assertTrue(pending().isEmpty())
+        alerts.resume()
+        assertTrue(pending().isEmpty())
+        assertFalse(runCheck())
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun refusedOrRemovedNotificationsPostNothing() {
+        shadowOf(app).denyPermissions(POST_NOTIFICATIONS)
+        assertTrue(alerts.start())
+        see()
+        assertFalse(runCheck())
+        assertEquals(0, asked)
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        assertFalse(runCheck())
+        assertEquals(1, notices.activeNotifications.size)
+        notices.cancelAll()
+        shadowOf(app).denyPermissions(POST_NOTIFICATIONS)
+        index = 350
+        assertFalse(runCheck())
+        assertEquals(1, weather)
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun removedLocationPermissionDeletesThePlace() {
+        enable()
+        see()
+        assertTrue(file.exists())
+        // Location only switched off: there is no new place, but the permission is still there.
+        see(null)
+        assertTrue(file.exists())
+        see(null, Access.NONE)
+        assertFalse(file.exists())
+        assertFalse(runCheck())
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun aDamagedFileIsNoPlace() {
+        enable()
+        see()
+        val good = file.readBytes()
+        val damaged =
+            listOf(
+                ByteArray(0),
+                good.copyOf(good.size - 1),
+                good + 0,
+                good.clone().also { it[20] = (it[20] + 1).toByte() },
+                ByteArray(good.size) { 0x7f },
+            )
+        for (bytes in damaged) {
+            file.writeBytes(bytes)
+            assertNull(alerts.savedPlace(steady, wall))
+        }
+        assertFalse(runCheck())
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun theSavedPlaceIsRoundedAndHoldsNoExactNumbers() {
+        enable()
+        see(Fix.of(23.0412345, 72.5654321, 5.0, 0)!!)
+        val place = alerts.savedPlace(steady, wall)!!.place
+        assertEquals(23.041, place.lat, 1e-9)
+        assertEquals(72.565, place.lon, 1e-9)
+        assertEquals(90.0, place.reachMetres, 1e-9)
+    }
+
+    @Test
+    fun testLocationsAndOldOnesAreNeverSaved() {
+        enable()
+        see(Fix.of(23.04, 72.56, 5.0, 0, isTest = true)!!)
+        assertFalse(file.exists())
+        steady = TRUST_FIX_MS + 1
+        see()
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun aPlaceTwoMinutesOldStillWarnsAndSaysWhereItIsFrom() {
+        enable()
+        see()
+        pass(120_000)
+        assertFalse(runCheck())
+        assertEquals(listOf("Heat. You may be in a danger zone"), titles())
+        val text = words().single()
+        assertTrue(text, text.startsWith("Near the place where you last opened EpiHealth."))
+        assertTrue(text, text.contains("Drink sufficient water") && text.contains("Health Ministry"))
+    }
+
+    @Test
+    fun zonesUseThePlaceFor24HoursAndCityDangerFor7Days() {
+        enable()
+        index = 350
+        see()
+        pass(23 * HOUR)
+        assertFalse(runCheck())
+        assertEquals(2, notices.activeNotifications.size)
+        alerts.stop()
+
+        enable()
+        see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        pass(25 * HOUR)
+        assertFalse(runCheck())
+        assertEquals(listOf("Dangerous air"), titles())
+        alerts.stop()
+
+        enable()
+        see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        pass(6 * 24 * HOUR)
+        assertFalse(runCheck())
+        assertEquals(listOf("Dangerous air"), titles())
+        alerts.stop()
+
+        enable()
+        see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        pass(8 * 24 * HOUR)
+        val before = asked
+        assertFalse(runCheck())
+        assertNull(alerts.savedPlace(steady, wall))
+        assertEquals(before, asked)
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun outsideTheCityAsksNoWeatherAndWarnsOfNothing() {
+        enable()
+        index = 350
+        see(Fix.of(19.07, 72.87, 5.0, 0)!!)
+        assertFalse(runCheck())
+        assertEquals(0, weather)
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun aMovedClockDoesNotTrustThePlace() {
+        enable()
+        see()
+        for (shift in listOf(-HOUR, HOUR, 6_000L)) {
+            wall += shift
+            assertNull(alerts.savedPlace(steady, wall))
+            wall -= shift
+        }
+        assertNotNull(alerts.savedPlace(steady, wall))
+    }
+
+    @Test
+    fun aZoneStillWarnsWhenTheCityAnswerFails() {
+        enable()
+        see()
+        cityAnswers = false
+        assertTrue(runCheck())
+        assertEquals(listOf("Heat. You may be in a danger zone"), titles())
+        assertEquals(0, weather)
+    }
+
+    @Test
+    fun persistedJobPlaceAndHistorySurviveRestartAndDismissal() {
+        enable()
+        see()
+        val job = pending().single()
+        assertTrue(job.isPeriodic && job.isPersisted)
+        assertNotNull(job.requiredNetwork)
+        assertFalse(runCheck())
+        assertNotNull(
+            notices.activeNotifications
+                .single()
+                .notification.contentIntent,
+        )
+        notices.cancelAll()
+        jobs.cancelAll()
+        val restarted = DangerAlerts(app)
+        assertTrue(restarted.enabled)
+        restarted.resume()
+        assertEquals(1, pending().size)
+        repeat(3) { assertFalse(runCheck(restarted)) }
+        assertTrue(notices.activeNotifications.isEmpty())
+        store.edit { putString("memory", "broken") }
+        assertFalse(runCheck(restarted))
+        assertEquals(1, notices.activeNotifications.size)
+    }
+
+    @Test
+    fun offlineRetriesAndFailedListStillLetsAirThroughWithoutRemovingTheZone() {
+        enable()
+        see()
+        assertFalse(runCheck())
+        online = false
+        assertTrue(runCheck())
+        assertEquals(1, notices.activeNotifications.size)
+        online = true
+        list = null
+        index = 350
+        assertTrue(runCheck())
+        assertEquals(2, notices.activeNotifications.size)
+        list = Answers.NO_ZONES
+        assertFalse(runCheck())
+        assertEquals(listOf("Dangerous air"), titles())
+    }
+
+    @Test
+    fun interruptedSaveReplacesTheSameNoticeAndAnOldPlaceStillAllowsWithdrawal() {
+        enable()
+        see()
+        assertFalse(runCheck())
+        val tag = notices.activeNotifications.single().tag
+        // The post reached Android but the last write did not reach disk.
+        store.edit { remove("memory") }
+        assertFalse(runCheck())
+        assertEquals(tag, notices.activeNotifications.single().tag)
+        list = Answers.NO_ZONES
+        pass(8 * 24 * HOUR)
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun offDeletesPlaceJobNoticesAndMemory() {
+        enable()
+        see()
+        assertFalse(runCheck())
+        assertEquals(1, notices.activeNotifications.size)
+        alerts.stop()
+        assertFalse(file.exists())
+        assertTrue(store.all.isEmpty())
+        assertTrue(notices.activeNotifications.isEmpty())
+        assertTrue(pending().isEmpty())
+        see()
+        assertFalse(file.exists())
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+        // Choosing alerts again saves the place again, also when the location itself has not changed.
+        enable()
+        see()
+        assertTrue(file.exists())
+    }
+
+    private companion object {
+        const val HOUR = 3_600_000L
+    }
+}

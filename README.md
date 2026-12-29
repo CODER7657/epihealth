@@ -59,7 +59,11 @@ The first page says how the heat, the air and the open zones are where you are, 
 
 **Check a food label** shows how much sugar a packaged drink has, as cubes. You take a photo of the label, choose one, or type the numbers, and you say that they are right. The photo is read on the phone, with [Tesseract](https://github.com/adaptech-cz/Tesseract4Android). It isn't sent or kept. **Settings** can read the warning aloud when you open the app, turn off the picture, and delete your choices.
 
-It has no accounts, map, push alerts or background tracking, and it can't draw zones.
+**Good time to be outside** shows the hours of today and tomorrow with no known warning. Only the air of now is known, so it never says an hour is safe.
+
+**Danger alerts** (off until you turn them on) let the phone check about every 15 minutes while the app is closed, when Android allows it. The phone keeps the last place the app saw, rounded to about 100 metres, in storage that isn't backed up: 24 hours for zones, 7 days for city-wide heat and air. It isn't sent. Alerts can come late or not at all, and don't replace official warnings.
+
+It has no accounts, map, push alerts from a server or background location tracking, and it can't draw zones.
 
 A release build only accepts an https address. There is no public server yet, so without an address it can only say that it can't check.
 
@@ -112,8 +116,8 @@ uv run --env-file .env.test pytest
 ```
 
 ## Not done yet
-- No push alerts or background tracking.
-- The Android app stores only your choices in Settings. If it is closed and opened again without internet, it can't show the zones you saw before, and says so.
+- No push alerts from a server or background location tracking. The Android app's danger alerts have not been tried on a real phone.
+- The Android app stores only your choices in Settings and, while danger alerts are on, the rounded last place and which alerts it showed. If it is closed and opened again without internet, it can't show the zones you saw before, and says so.
 - In the Android app you can't choose a place by hand, or add a second one.
 - Photos of labels were tested only with made-up English labels, not with real packs. The app doesn't read a very blurred or badly curved one. It asks about each number that it isn't sure of.
 - The Android app draws at most seven sugar cubes. The words give the right number.

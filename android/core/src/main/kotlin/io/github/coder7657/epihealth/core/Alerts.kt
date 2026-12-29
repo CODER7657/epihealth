@@ -175,13 +175,18 @@ private fun StringBuilder.appendField(value: String?) {
 }
 
 /**
- * Makes notification decisions using the same area, fix, answer ages and city time as [Known.reportAt].
+ * Only [saved] allows notifications about a previous place. Answer ages and server time stay strict.
  * [now] is milliseconds on the phone's steady clock. Notification keys are stable across updates.
  */
 fun Known.alertsAt(
     now: Long,
     memory: AlertMemory = AlertMemory(),
+    saved: AlertPlace? = null,
 ): AlertDecision {
+    val past = saved?.takeIf { where == Whereabouts.NotAsked }
+    // Zones need no city answer. Heat and air are only for a person who was last seen inside the city.
+    val near = past?.takeIf { it.forZones }
+    val inCity = past != null && !city.failed && past.inside(city.last?.value)
     val show = mutableListOf<Alert>()
     val remove = mutableListOf<AlertKey>()
     val loadedZones = zones.last
@@ -208,8 +213,16 @@ fun Known.alertsAt(
             }
         }
         val here = (where as? Whereabouts.Found)?.fix
-        if (here != null && !here.isTest && now - here.takenAt in 0..TRUST_FIX_MS) {
-            val dangers = report.affecting.map { it.zone }.filter { !it.isKept && it.severity == Severity.DANGER }
+        val live = here != null && !here.isTest && now - here.takenAt in 0..TRUST_FIX_MS
+        if (live || near != null) {
+            // With no live fix, report.others holds all active zones, already checked against server time.
+            val matches =
+                if (near != null) {
+                    report.others.filter { it.zone.shape.position(near.place) != Position.OUTSIDE }
+                } else {
+                    report.affecting
+                }
+            val dangers = matches.map { it.zone }.filter { !it.isKept && it.severity == Severity.DANGER }
             for (zone in dangers.distinctBy { it.id }) {
                 if (!zone.id.canRemember()) continue
                 val before = memory.zones[zone.id]
@@ -235,7 +248,7 @@ fun Known.alertsAt(
     val conditions = report.conditions
     val loadedConditions = lastConditions.last
     if (clock != null && conditions != null && loadedConditions != null &&
-        loadedConditions.at in loadedConditions.askedAt..now && report.hasFreshConditions()
+        loadedConditions.at in loadedConditions.askedAt..now && report.hasFreshConditions(inCity)
     ) {
         val today = clock.atZone(CITY_TIME).toLocalDate()
         val weather = conditions.weather
@@ -260,7 +273,9 @@ fun Known.alertsAt(
         if (air.available && observed != null && Gap.AIR_OLD !in report.gaps) {
             val warnings = conditions.warnings.filter { it.hazard == "air" && it.keptFrom == null }
             // A readable pollutant can survive a broken overall index.
-            val index = report.readings(report.dayAt()).air?.value ?: air.worst?.takeIf { it in 0..1000 }
+            val index =
+                air.overall?.let { maxOf(it.index, air.worst ?: 0) }?.takeIf { it in 0..1000 }
+                    ?: air.worst?.takeIf { it in 0..1000 }
             val dangerous =
                 (index != null && isDangerousAir(index)) ||
                     warnings.any { it.airTrouble == AirTrouble.DANGEROUS }
@@ -298,7 +313,8 @@ private fun AirRecovery.advance(observed: Instant): AirRecovery =
         else -> copy(latest = observed)
     }
 
-private fun Report.hasFreshConditions() = conditionsAreHere && gaps.none { it in badConditions }
+private fun Report.hasFreshConditions(inCity: Boolean) =
+    (conditionsAreHere || inCity) && gaps.none { it in badConditions }
 
 private val badConditions = setOf(Gap.CONDITIONS_OLD, Gap.LOCATION_OLD, Gap.LOCATION_TEST)
 private val incompleteConditions =

@@ -21,10 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,6 +63,9 @@ fun SettingsPage(
         if (!it) tools.pictures?.sleep()
     }
     Switch(R.string.dial_clicks, R.string.dial_clicks_note, choices.dialClicks, shown, look, choices::chooseClicks)
+    val app = LocalContext.current.applicationContext
+    val alerts = remember(app) { DangerAlerts(app) }
+    DangerSetting(alerts, shown, look)
     val open = Modifier.clickable(role = Role.Button) { tools.open(Page.SOURCES) }
     Setting(R.string.sources_and_privacy, R.string.sources_and_privacy_note, shown.paint, look, open) {
         Text(stringResource(R.string.open), style = look.value)
@@ -69,7 +74,7 @@ fun SettingsPage(
     Setting(R.string.tips_title, R.string.tips_note, shown.paint, look, tips) {
         Text(stringResource(R.string.open), style = look.value)
     }
-    DeleteChoices(shown, look)
+    DeleteChoices(shown, look, alerts)
 }
 
 /** It asks first, because the choices can't be brought back. */
@@ -77,11 +82,12 @@ fun SettingsPage(
 private fun DeleteChoices(
     shown: Shown,
     look: Look,
+    alerts: DangerAlerts,
 ) {
     val tools = shown.tools
     val choices = tools.choices
     var isAsking by rememberSaveable { mutableStateOf(false) }
-    val hasChoices = choices.isAnySaved || tools.sync?.isLinked == true
+    val hasChoices = choices.isAnySaved || tools.sync?.isLinked == true || alerts.enabled
     val ask =
         if (hasChoices) {
             Modifier.clickable(role = Role.Button) { isAsking = !isAsking }
@@ -97,6 +103,7 @@ private fun DeleteChoices(
             Text(stringResource(R.string.delete_question), style = look.lead)
             if (tools.sync?.isLinked == true) Text(stringResource(R.string.sync_delete_note), style = look.row)
             BigButton(R.string.delete, look, shown.paint, {
+                alerts.stop()
                 choices.deleteAll()
                 tools.reader.stop()
                 isAsking = false

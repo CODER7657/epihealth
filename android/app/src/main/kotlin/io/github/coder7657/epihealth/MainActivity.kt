@@ -29,6 +29,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val alerts by lazy { DangerAlerts(applicationContext) }
+    private val phone by lazy { AndroidLocation(applicationContext) }
     private val model: AppModel by viewModels {
         viewModelFactory {
             initializer {
@@ -98,7 +100,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) today.open() else today.restore(savedInstanceState)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { model.state.collect { state = it } }
+                launch {
+                    model.state.collect {
+                        alerts.saw(model.lastPlace, phone.access())
+                        state = it
+                    }
+                }
                 model.watch()
             }
         }
@@ -114,6 +121,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        alerts.resume()
         // Before anything is drawn, because the last state on the screen can be hours old.
         state = model.stateNow()
         if (today.tools.choices.showPicture) today.pictures.wake()
