@@ -19,6 +19,8 @@ private const val SMALL_PHONE_MB = 128
 /** Keeps the dial and the pictures while the phone is turned. Of it, only the [Choices] are saved. */
 class TodayModel(
     context: Context,
+    /** Finds the letters in the photo of a label. */
+    letters: TextReader = Tesseract(context),
     private val onNoVoice: () -> Unit,
 ) : ViewModel() {
     val pictures = DayPictures(viewModelScope, context.isSmallPhone(), read = DayPictures.reader(context.assets))
@@ -51,7 +53,7 @@ class TodayModel(
         }
     }
 
-    private val photos = PhotoReader(Tesseract(context))
+    private val photos = PhotoReader(letters)
     private val files = context.contentResolver
     val camera = CameraFile(context)
     private var reading: Job? = null
