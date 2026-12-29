@@ -1,0 +1,1771 @@
+{
+ "android": {
+  "heading_danger": [
+   "Android → home and read aloud",
+   "A confirmed danger zone wins."
+  ],
+  "heading_caution": [
+   "Android → home and read aloud",
+   "A confirmed caution zone wins."
+  ],
+  "heading_maybe_danger": [
+   "Android → home and read aloud",
+   "A possible danger zone wins."
+  ],
+  "heading_maybe_caution": [
+   "Android → home and read aloud",
+   "A possible caution zone wins."
+  ],
+  "heading_not_covered": [
+   "Android → home and read aloud",
+   "The place is outside the covered area."
+  ],
+  "heat_danger": [
+   "Android → home and read aloud",
+   "The temperature at that time is above {HEAT_DANGER} °C, or a heat danger zone applies."
+  ],
+  "heat_caution": [
+   "Android → home and read aloud",
+   "The temperature is above {HEAT_CAUTION} °C but not above {HEAT_DANGER} °C, or a heat warning zone applies."
+  ],
+  "heat_cooler": [
+   "Android → home and read aloud",
+   "This hour is not above {HEAT_CAUTION} °C, on a day that has a heat warning."
+  ],
+  "no_heat_warning": [
+   "Android → home and read aloud",
+   "Heat could be checked: not above {HEAT_CAUTION} °C and no heat zone."
+  ],
+  "air_danger": [
+   "Android → home and read aloud",
+   "Air index {AIR_DANGER} or more, or an air danger zone, and it is the main warning."
+  ],
+  "air_caution": [
+   "Android → home and read aloud",
+   "Air index from {BAD_AIR} up to the danger limit of {AIR_DANGER}, or an air warning zone."
+  ],
+  "air_care": [
+   "Android → home and read aloud",
+   "Air index {AIR_CARE} and it is the main warning. The next words are “with the air”."
+  ],
+  "air_care_end": [
+   "Android → home and read aloud",
+   "Moderate air is the main warning."
+  ],
+  "uv_danger": [
+   "Android → home and read aloud",
+   "An official has set a sun danger zone here. A high sun number alone does not show this."
+  ],
+  "until": [
+   "Android → home and read aloud",
+   "The selected warning or reading has a time label."
+  ],
+  "today": [
+   "Android → home and read aloud",
+   "The selected warning or reading has a time label."
+  ],
+  "tonight": [
+   "Android → home and read aloud",
+   "The selected warning or reading has a time label."
+  ],
+  "tomorrow": [
+   "Android → home and read aloud",
+   "The selected warning or reading has a time label."
+  ],
+  "later_tomorrow": [
+   "Android → home and read aloud",
+   "The selected warning or reading has a time label."
+  ],
+  "right_now": [
+   "Android → home and read aloud",
+   "The selected warning or reading has a time label."
+  ],
+  "could_be_dangerous": [
+   "Android → home and read aloud",
+   "The app could not check, so it does not say that nothing is wrong."
+  ],
+  "still_heat_warning": [
+   "Android → home and read aloud",
+   "The hour is cooler but today still has a heat warning."
+  ],
+  "danger_tomorrow": [
+   "Android → home and read aloud",
+   "Tomorrow has heat danger. A start time is shown only when it is known."
+  ],
+  "danger_tomorrow_from": [
+   "Android → home and read aloud",
+   "Tomorrow has heat danger. A start time is shown only when it is known."
+  ],
+  "tomorrow_heat_warning": [
+   "Android → home and read aloud",
+   "Tomorrow has a heat warning alongside the selected result."
+  ],
+  "also_heat_warning": [
+   "Android → home and read aloud",
+   "A different warning takes precedence over today’s heat warning."
+  ],
+  "also_air_care": [
+   "Android → home and read aloud",
+   "There is also moderate air pollution."
+  ],
+  "also_bad_air": [
+   "Android → home and read aloud",
+   "There is also bad air."
+  ],
+  "also_air_danger": [
+   "Android → home and read aloud",
+   "There is also dangerous air."
+  ],
+  "air_of_now": [
+   "Android → home and read aloud",
+   "A later hour is selected and the available air warning is for now."
+  ],
+  "ask_title": [
+   "Android → home and read aloud",
+   "Before the app has a place to check."
+  ],
+  "ask_title_end": [
+   "Android → home and read aloud",
+   "Before the app has a place to check."
+  ],
+  "ask_lead": [
+   "Android → home and read aloud",
+   "Before the app has a place to check."
+  ],
+  "checking": [
+   "Android → home and read aloud",
+   "The app is looking up the area."
+  ],
+  "checking_end": [
+   "Android → home and read aloud",
+   "The app is looking up the area."
+  ],
+  "cant_check": [
+   "Android → home and read aloud",
+   "The selected time cannot be fully checked. Which words follow depends on what is missing."
+  ],
+  "cant_check_heat": [
+   "Android → home and read aloud",
+   "The selected time cannot be fully checked. Which words follow depends on what is missing."
+  ],
+  "cant_check_all": [
+   "Android → home and read aloud",
+   "The selected time cannot be fully checked. Which words follow depends on what is missing."
+  ],
+  "cant_check_everything": [
+   "Android → home and read aloud",
+   "A warning shows but other checks are missing."
+  ],
+  "strong_sun": [
+   "Android → home and read aloud",
+   "No heat warning now, and the sun (UV index) is “{STRONG_SUN}” or higher."
+  ],
+  "no_data_for_hour": [
+   "Android → home and read aloud",
+   "The selected hour cannot be checked for heat."
+  ],
+  "checked_with_forecast": [
+   "Android → home and read aloud",
+   "The no-heat-warning lead uses today’s forecast."
+  ],
+  "line_heat_now": [
+   "Android → home and read aloud",
+   "A heat value is available for now or for the selected hour."
+  ],
+  "line_heat_at": [
+   "Android → home and read aloud",
+   "A heat value is available for now or for the selected hour."
+  ],
+  "line_heat_unknown": [
+   "Android → home and read aloud",
+   "A heat or air figure is missing for the selected view."
+  ],
+  "line_air_unknown": [
+   "Android → home and read aloud",
+   "A heat or air figure is missing for the selected view."
+  ],
+  "air_good": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the good band.",
+   "aqi"
+  ],
+  "line_air_good": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the good band.",
+   "aqi"
+  ],
+  "air_satisfactory": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the satisfactory band.",
+   "aqi"
+  ],
+  "line_air_satisfactory": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the satisfactory band.",
+   "aqi"
+  ],
+  "air_moderate": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the moderate band.",
+   "aqi"
+  ],
+  "line_air_moderate": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the moderate band.",
+   "aqi"
+  ],
+  "air_poor": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the poor band.",
+   "aqi"
+  ],
+  "line_air_poor": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the poor band.",
+   "aqi"
+  ],
+  "air_very_poor": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the very poor band.",
+   "aqi"
+  ],
+  "line_air_very_poor": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the very poor band.",
+   "aqi"
+  ],
+  "air_severe": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the severe band.",
+   "aqi"
+  ],
+  "line_air_severe": [
+   "Android → home and read aloud; Android → What to do / More → readings",
+   "The air index is in the severe band.",
+   "aqi"
+  ],
+  "sun_low": [
+   "Android → What to do / More → readings",
+   "The rounded sun index is in the low band.",
+   "uv"
+  ],
+  "sun_moderate": [
+   "Android → What to do / More → readings",
+   "The rounded sun index is in the moderate band.",
+   "uv"
+  ],
+  "sun_high": [
+   "Android → What to do / More → readings",
+   "The rounded sun index is in the high band.",
+   "uv"
+  ],
+  "sun_very_high": [
+   "Android → What to do / More → readings",
+   "The rounded sun index is in the very high band.",
+   "uv"
+  ],
+  "sun_extreme": [
+   "Android → What to do / More → readings",
+   "The rounded sun index is in the extreme band.",
+   "uv"
+  ],
+  "gap_location_not_allowed": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "Location permission is missing. Home can show the first applicable reason."
+  ],
+  "gap_location_off": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The phone location setting is off. Home can show the first applicable reason."
+  ],
+  "gap_location_not_found": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "There is no location fix. Home can show the first applicable reason."
+  ],
+  "gap_location_old": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The last fix is too old. Home can show the first applicable reason."
+  ],
+  "gap_location_test": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The fix came from a test app. Home can show the first applicable reason."
+  ],
+  "gap_city_not_loaded": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The covered area did not load. Home can show the first applicable reason."
+  ],
+  "gap_zones_not_loaded": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The official zones did not load. Home can show the first applicable reason."
+  ],
+  "gap_zones_old": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The zone list is too old. Home can show the first applicable reason."
+  ],
+  "gap_zones_unreadable": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "A zone could not be read. Home can show the first applicable reason."
+  ],
+  "gap_conditions_not_loaded": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "Conditions did not load. Home can show the first applicable reason."
+  ],
+  "gap_conditions_old": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "Conditions could not be refreshed. Home can show the first applicable reason."
+  ],
+  "gap_warnings_unreadable": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "A warning could not be read. Home can show the first applicable reason."
+  ],
+  "gap_weather_missing": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "There is no available weather. Home can show the first applicable reason."
+  ],
+  "gap_weather_old": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The weather is old. Home can show the first applicable reason."
+  ],
+  "gap_weather_incomplete": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "Weather data is incomplete or out of date. Home can show the first applicable reason."
+  ],
+  "gap_air_missing": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "There is no available air data. Home can show the first applicable reason."
+  ],
+  "gap_air_old": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The air data is old. Home can show the first applicable reason."
+  ],
+  "gap_air_incomplete": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "Air data is incomplete or out of date. Home can show the first applicable reason."
+  ],
+  "gap_server_unsure": [
+   "Android → Sources and safety → What we can’t check; Android → home and read aloud",
+   "The server could not check everything. Home can show the first applicable reason."
+  ],
+  "zone_maybe": [
+   "Android → Sources and safety",
+   "A zone’s position is possible because the location is rough or moving."
+  ],
+  "zone_maybe_unsure": [
+   "Android → Sources and safety",
+   "A zone’s position is possible, with an old or questionable location."
+  ],
+  "zone_starts": [
+   "Android → Sources and safety",
+   "A zone starts later."
+  ],
+  "later_zones": [
+   "Android → Sources and safety",
+   "A zone starts later."
+  ],
+  "zone_outside": [
+   "Android → Sources and safety",
+   "A checked location is outside a zone."
+  ],
+  "zone_not_checked": [
+   "Android → Sources and safety",
+   "The position relative to a zone is unknown."
+  ],
+  "other_zones": [
+   "Android → Sources and safety",
+   "Other open zones are listed."
+  ],
+  "zone_set_by_until": [
+   "Android → Sources and safety",
+   "The entry is for a zone that is already open. The name, if present, is filled in at runtime."
+  ],
+  "zone_until": [
+   "Android → Sources and safety",
+   "The entry is for a zone that is already open. The name, if present, is filled in at runtime."
+  ],
+  "kept_zone": [
+   "Android → Sources and safety",
+   "The app kept an older zone because the newest data cannot be read."
+  ],
+  "kept_warning": [
+   "Android → Sources and safety",
+   "The app kept a warning from earlier data."
+  ],
+  "data_from": [
+   "Android → Sources and safety",
+   "Weather or air data is available and its source is shown."
+  ],
+  "data_source": [
+   "Android → Sources and safety",
+   "Weather or air data is available and its source is shown."
+  ],
+  "where_numbers_from": [
+   "Android → Sources and safety",
+   "Weather or air data is available and its source is shown."
+  ],
+  "old_data": [
+   "Android → Sources and safety",
+   "The available data is marked stale."
+  ],
+  "air_estimate": [
+   "Android → Sources and safety",
+   "Air data is available."
+  ],
+  "uv_note": [
+   "Android → Sources and safety",
+   "Weather data is available.",
+   "uv"
+  ],
+  "zones_here": [
+   "Android → Sources and safety",
+   "At least one zone affects the place."
+  ],
+  "not_checked": [
+   "Android → Sources and safety",
+   "There is at least one gap."
+  ],
+  "prototype_note": [
+   "Android → Sources and safety",
+   "The page’s About section is shown."
+  ],
+  "sugar_section": [
+   "Android → Sources and safety",
+   "The page’s sugar explanation is shown."
+  ],
+  "sugar_note": [
+   "Android → Sources and safety",
+   "The page’s sugar explanation is shown."
+  ],
+  "severity_danger": [
+   "Android → Sources and safety; Android → What to do / More; Android → dial",
+   "A danger or caution zone, warning, reading or dial band is labelled."
+  ],
+  "severity_caution": [
+   "Android → Sources and safety; Android → What to do / More; Android → dial",
+   "A danger or caution zone, warning, reading or dial band is labelled."
+  ],
+  "hazard_heat": [
+   "Android → Sources and safety; Android → What to do / More; Android → home and read aloud",
+   "A zone or warning names its hazard, with a title if one is present."
+  ],
+  "hazard_air": [
+   "Android → Sources and safety; Android → What to do / More; Android → home and read aloud",
+   "A zone or warning names its hazard, with a title if one is present."
+  ],
+  "hazard_uv": [
+   "Android → Sources and safety; Android → What to do / More; Android → home and read aloud",
+   "A zone or warning names its hazard, with a title if one is present."
+  ],
+  "hazard_mosquito": [
+   "Android → Sources and safety; Android → What to do / More; Android → home and read aloud",
+   "A zone or warning names its hazard, with a title if one is present."
+  ],
+  "hazard_and_title": [
+   "Android → Sources and safety; Android → What to do / More; Android → home and read aloud",
+   "A zone or warning names its hazard, with a title if one is present."
+  ],
+  "advice_missing": [
+   "Android → home and read aloud; Android → What to do / More",
+   "Advice has no usable official source. Home can show this under the current warning."
+  ],
+  "health_ministry": [
+   "Android → What to do / More",
+   "A source is shown for advice, or an expanded row exposes the source and any recorded check date."
+  ],
+  "tap_for_words": [
+   "Android → What to do / More",
+   "A source is shown for advice, or an expanded row exposes the source and any recorded check date."
+  ],
+  "open_source": [
+   "Android → What to do / More",
+   "A source is shown for advice, or an expanded row exposes the source and any recorded check date."
+  ],
+  "advice_checked": [
+   "Android → What to do / More",
+   "A source is shown for advice, or an expanded row exposes the source and any recorded check date."
+  ],
+  "do_drink": [
+   "Android → What to do / More",
+   "Short title on the official heat advice that begins “Drink sufficient water”.",
+   "heat"
+  ],
+  "do_ors": [
+   "Android → What to do / More",
+   "Short title on the official heat advice that begins “Use Oral Rehydration Solution”.",
+   "heat"
+  ],
+  "do_fruit": [
+   "Android → What to do / More",
+   "Short title on the official heat advice that begins “Eat seasonal fruits”.",
+   "heat"
+  ],
+  "do_wear": [
+   "Android → What to do / More",
+   "Short title on the official heat advice that begins “Wear thin loose”.",
+   "heat"
+  ],
+  "do_go_out": [
+   "Android → What to do / More",
+   "Short title on the official heat advice that begins “If going outdoor”.",
+   "heat"
+  ],
+  "for_heat": [
+   "Android → What to do / More",
+   "Another current warning can be opened for its advice."
+  ],
+  "for_air": [
+   "Android → What to do / More",
+   "Another current warning can be opened for its advice."
+  ],
+  "for_sun": [
+   "Android → What to do / More",
+   "Another current warning can be opened for its advice."
+  ],
+  "heat_now": [
+   "Android → What to do / More → readings",
+   "The readings show heat, today’s maximum, sun and air figures when available."
+  ],
+  "highest": [
+   "Android → What to do / More → readings",
+   "The readings show heat, today’s maximum, sun and air figures when available."
+  ],
+  "sun_now": [
+   "Android → What to do / More → readings",
+   "The readings show heat, today’s maximum, sun and air figures when available."
+  ],
+  "air_now": [
+   "Android → What to do / More → readings",
+   "The readings show heat, today’s maximum, sun and air figures when available."
+  ],
+  "degrees": [
+   "Android → What to do / More → readings",
+   "The readings show heat, today’s maximum, sun and air figures when available."
+  ],
+  "not_known": [
+   "Android → What to do / More → readings; Android → dial",
+   "A reading or dial band cannot be determined."
+  ],
+  "no_warning": [
+   "Android → What to do / More → readings; Android → dial",
+   "A reading is shown with no warning: below the warning limit in Part 1."
+  ],
+  "ring_tomorrow": [
+   "Android → dial",
+   "The band is on the part of the dial after midnight."
+  ],
+  "approximate_note": [
+   "Android → What to do / More",
+   "Only approximate location is allowed."
+  ],
+  "check_label": [
+   "Android → What to do / More",
+   "The user can open the food label checker."
+  ],
+  "label_title": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_lead": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_sugar": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_sugar_note": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "added_sugar": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "total_sugar": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "grams": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "millilitres": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_per": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_per_note": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "per_100_ml": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "per_100_g": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "per_serving": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_serving": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_serving_note": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_pack": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "label_pack_note": [
+   "Android → Food label",
+   "The user enters or confirms the sugar kind, amount, unit, basis and serving or pack size."
+  ],
+  "ask_about": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_kind": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_sugar": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_per": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_serving": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_pack": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_number": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_thousand": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_measure": [
+   "Android → Food label",
+   "A field is missing or ambiguous; the app asks a question about it."
+  ],
+  "ask_above_zero": [
+   "Android → Food label",
+   "A number is zero or below."
+  ],
+  "ask_too_large": [
+   "Android → Food label",
+   "The entered sugar amount exceeds the app’s input limit."
+  ],
+  "ask_more_than_fits": [
+   "Android → Food label",
+   "The amount of sugar exceeds the amount that fits in the entered size."
+  ],
+  "ask_other_measure": [
+   "Android → Food label",
+   "The serving and pack use different units that cannot be compared."
+  ],
+  "ask_larger_than_pack": [
+   "Android → Food label",
+   "The serving size is larger than the pack size."
+  ],
+  "cubes": [
+   "Android → Food label → sugar result",
+   "After calculation, the result compares the sugar amount with cubes and labels the sugar kind."
+  ],
+  "cubes_one": [
+   "Android → Food label → sugar result",
+   "After calculation, the result compares the sugar amount with cubes and labels the sugar kind."
+  ],
+  "cubes_half": [
+   "Android → Food label → sugar result",
+   "After calculation, the result compares the sugar amount with cubes and labels the sugar kind."
+  ],
+  "cubes_few": [
+   "Android → Food label → sugar result",
+   "After calculation, the result compares the sugar amount with cubes and labels the sugar kind."
+  ],
+  "and_a_half": [
+   "Android → Food label → sugar result",
+   "After calculation, the result compares the sugar amount with cubes and labels the sugar kind."
+  ],
+  "of_sugar": [
+   "Android → Food label → sugar result",
+   "After calculation, the result compares the sugar amount with cubes and labels the sugar kind."
+  ],
+  "of_added_sugar": [
+   "Android → Food label → sugar result",
+   "After calculation, the result compares the sugar amount with cubes and labels the sugar kind."
+  ],
+  "this_drink": [
+   "Android → Food label → sugar result",
+   "The pack total can be calculated."
+  ],
+  "pack_added": [
+   "Android → Food label → sugar result",
+   "The pack total can be calculated."
+  ],
+  "pack_total": [
+   "Android → Food label → sugar result",
+   "The pack total can be calculated."
+  ],
+  "one_serving": [
+   "Android → Food label → sugar result",
+   "Only the serving amount is available."
+  ],
+  "serving_added": [
+   "Android → Food label → sugar result",
+   "Only the serving amount is available."
+  ],
+  "serving_total": [
+   "Android → Food label → sugar result",
+   "Only the serving amount is available."
+  ],
+  "only_serving": [
+   "Android → Food label → sugar result",
+   "Only the serving amount is available."
+  ],
+  "picture_shows": [
+   "Android → Food label → sugar result",
+   "The picture is on and shows fewer cubes than the amount represents."
+  ],
+  "read_aloud_note": [
+   "Android → Settings",
+   "The Read aloud control is available."
+  ],
+  "danger_note": [
+   "Android → danger alerts settings",
+   "The person turns on or reads about danger alerts."
+  ],
+  "danger_no_place": [
+   "Android → danger alerts settings",
+   "The person turns on or reads about danger alerts."
+  ],
+  "zone_near": [
+   "Android → phone notification",
+   "Danger alerts are on and the check finds a heat or zone danger near the saved place."
+  ],
+  "zone_alert": [
+   "Android → phone notification",
+   "Danger alerts are on and the check finds a heat or zone danger near the saved place."
+  ],
+  "zone_unknown": [
+   "Android → phone notification",
+   "Danger alerts are on and the check finds a heat or zone danger near the saved place."
+  ],
+  "heat_today": [
+   "Android → phone notification",
+   "Danger alerts are on and the check finds a heat or zone danger near the saved place."
+  ],
+  "heat_action": [
+   "Android → phone notification",
+   "Under a heat alert."
+  ],
+  "air_action": [
+   "Android → phone notification",
+   "Under an air alert."
+  ],
+  "air_protect": [
+   "Android → phone notification",
+   "Under an air alert."
+  ],
+  "sun_action": [
+   "Android → phone notification",
+   "Under a sun zone alert."
+  ],
+  "mosquito_action": [
+   "Android → phone notification",
+   "Under a mosquito disease zone alert.",
+   "mosquito"
+  ],
+  "good_time": [
+   "Android → Good time to be outside",
+   "Heading of the page about hours to be outside."
+  ],
+  "outside_heat": [
+   "Android → Good time to be outside",
+   "No hour of that day is left without a warning, because of heat."
+  ],
+  "outside_air": [
+   "Android → Good time to be outside",
+   "The air index is {BAD_AIR} or more."
+  ],
+  "outside_zone": [
+   "Android → Good time to be outside",
+   "No hour of that day is left without a warning, because of a danger zone."
+  ],
+  "outside_unknown": [
+   "Android → Good time to be outside",
+   "Something needed to judge the hours is missing or old."
+  ],
+  "outside_not_safe": [
+   "Android → Good time to be outside",
+   "Shown with the hours for which the app knows of no heat, air or zone warning."
+  ],
+  "air_only_now": [
+   "Android → Good time to be outside",
+   "Shown for a day, depending on the warnings and on what could be checked."
+  ],
+  "salt_part_serving": [
+   "Android → Food label → all numbers, result",
+   "Salt or sodium and the serving size are known. Worked out against the daily limit in Part 1.",
+   "L04"
+  ],
+  "salt_part_pack": [
+   "Android → Food label → all numbers, result",
+   "Salt or sodium and the pack size are known. Worked out against the daily limit in Part 1.",
+   "L04"
+  ],
+  "over_a_day": [
+   "Android → Food label → all numbers, result",
+   "The serving or pack has more salt or sodium than the daily limit in Part 1.",
+   "L04"
+  ],
+  "no_energy_line": [
+   "Android → Food label → all numbers, result",
+   "The label gives energy."
+  ],
+  "no_additive_text": [
+   "Android → Food label → all numbers, result",
+   "The photo shows additives."
+  ],
+  "food_more_than_fits": [
+   "Android → Food label and Compare two products",
+   "A typed amount is larger than the size allows."
+  ],
+  "compare_more_than_fits": [
+   "Android → Food label and Compare two products",
+   "A typed amount is larger than the size allows."
+  ],
+  "compare_less": [
+   "Android → Compare two products → result",
+   "One product has a smaller amount of a nutrient than the other. Nothing else is judged."
+  ],
+  "compare_same": [
+   "Android → Compare two products → result",
+   "Both products have a comparable amount."
+  ],
+  "tips_note": [
+   "Android → Tips for you",
+   "The person chooses a group; the last two show when that group has no official line."
+  ],
+  "tips_no_heat_line": [
+   "Android → Tips for you",
+   "The person chooses a group; the last two show when that group has no official line."
+  ],
+  "tips_no_air_line": [
+   "Android → Tips for you",
+   "The person chooses a group; the last two show when that group has no official line."
+  ]
+ },
+ "not_health_android": {
+  "about_app": "About this app",
+  "accuracy": "Location accuracy: about %1$s",
+  "added_sugar_name": "Added sugar",
+  "additives_printed": "Additives, as read from the photo",
+  "air_board": "Central Pollution Control Board, India",
+  "alert_action": "%1$s — %2$s",
+  "allow_precise": "Allow precise location",
+  "am": "am",
+  "amount_of": "%1$s: %2$s",
+  "amount_of_unit": "%1$s %2$s",
+  "app_name": "EpiHealth",
+  "ask_again": "Ask me again",
+  "ask_not_checked": "please compare it with the pack. Then tap “Yes, it’s right”, or correct it.",
+  "back_to_day": "Back to my day",
+  "back_to_now": "Back to now",
+  "calculated": "%1$s (calculated)",
+  "cant_open_link": "No app on this phone can open this link.",
+  "checking_lead": "Looking up your area.",
+  "choose_photo": "Choose a photo",
+  "compare_about": "about %1$s",
+  "compare_amount": "%1$s %2$s per %3$s",
+  "compare_amount_name": "Amount",
+  "compare_another": "Compare with another product",
+  "compare_basis": "What are the amounts for on the label?",
+  "compare_basis_unread": "we could not read for what amount",
+  "compare_calculated": "%1$s (calculated)",
+  "compare_cancel": "Keep this product",
+  "compare_carb": "Carbohydrate",
+  "compare_choose_basis": "Choose 100 g, 100 ml or one serving to continue.",
+  "compare_choose_measure": "Choose grams or millilitres for the serving size.",
+  "compare_confirm_first": "Confirm first product",
+  "compare_confirm_second": "Confirm second product",
+  "compare_distinguish_name": "%1$s (%2$s)",
+  "compare_empty": "Empty all boxes",
+  "compare_energy": "Energy",
+  "compare_entry_hint": "Copy the numbers from the label. Leave a box empty if the label leaves it out.",
+  "compare_field": "%1$s (%2$s)",
+  "compare_first": "First product",
+  "compare_g": "g",
+  "compare_invalid_label": "%1$s. %2$s Change this product to correct it.",
+  "compare_kcal": "kcal",
+  "compare_keep_old": "Keep the old comparison",
+  "compare_mg": "mg",
+  "compare_missing": "not on the label",
+  "compare_mixed": "can't be compared: one is in g, one in ml",
+  "compare_name_hint": "You can type a name for each product.",
+  "compare_need_size": "can't be compared: the serving or pack size is needed",
+  "compare_negative": "Enter zero or a positive number.",
+  "compare_no_number": "Type at least one number from the label.",
+  "compare_no_size": "size needed",
+  "compare_not_checked": "Look at each number marked “We are not sure”, and press “Yes, it’s right” or correct it.",
+  "compare_number_error": "Enter a number like 2 or 2.5, without thousands separators.",
+  "compare_old": "You have a comparison already. Starting a new one with this label removes its numbers.",
+  "compare_photo_no_sugar": "We read some numbers, but no sugar or pack size. Check each one on the pack.",
+  "compare_photo_number": "%1$s: %2$s %3$s, %4$s",
+  "compare_photo_numbers": "Numbers read from the photo",
+  "compare_product_amount": "%1$s, %2$s",
+  "compare_protein": "Protein",
+  "compare_replace_first": "Change first product",
+  "compare_replace_second": "Change second product",
+  "compare_results": "Amounts side by side",
+  "compare_salt": "Salt",
+  "compare_sat_fat": "Saturated fat",
+  "compare_second": "Second product",
+  "compare_size_hint": "If the pack doesn't show the size, leave it empty.",
+  "compare_sodium": "Sodium",
+  "compare_start_again": "Start a new comparison",
+  "compare_tiny": "less than 0.01",
+  "compare_title": "Compare two products",
+  "compare_too_large": "This size is too large. Check the number and its unit.",
+  "compare_total_fat": "Total fat",
+  "compare_trans_fat": "Trans fat",
+  "compare_wrong_unit": "Check the unit printed beside this number.",
+  "danger_alerts": "Danger alerts",
+  "danger_blocked": "This phone won’t show alerts. In app settings, open Notifications and turn on Danger alerts.",
+  "danger_failed": "This phone couldn’t start the checks. Try again.",
+  "delete": "Delete",
+  "delete_choices": "Delete my choices",
+  "delete_choices_note": "Clears everything saved on this phone",
+  "delete_question": "Delete all your choices? This can’t be undone.",
+  "dial_clicks": "Dial clicks",
+  "dial_clicks_note": "A short sound and a light tap at each hour",
+  "dial_name": "Time of day",
+  "energy_name": "Energy",
+  "font_note": "Font: Archivo, SIL Open Font License 1.1.",
+  "food_are_right": "These numbers are right",
+  "food_clear": "Clear all numbers",
+  "food_lead": "Type or check the numbers as they are printed. Leave empty what is not on the label. Nothing here is saved or sent.",
+  "food_nothing": "Type at least one number from the label.",
+  "food_open": "All numbers on the label",
+  "food_per": "The numbers are for",
+  "food_title": "All numbers on the label",
+  "from_photo": "From your photo",
+  "ingredients_printed": "Ingredients, as read from the photo. Please compare with the pack.",
+  "keep": "Keep them",
+  "kilocalories": "kcal",
+  "kilometres": "%1$s km",
+  "language": "en-IN",
+  "later_at": "Later today, %1$s",
+  "less_than": "less than %1$s",
+  "metres": "%1$s m",
+  "midnight": "midnight",
+  "milligrams": "mg",
+  "more": "More",
+  "no_camera": "No camera app was found. Please choose a photo, or type the numbers.",
+  "no_voice": "This phone has no English voice for reading aloud.",
+  "noon": "noon",
+  "nothing_saved": "Nothing is saved on this phone",
+  "now": "Now",
+  "now_at": "Now, %1$s",
+  "open": "Open",
+  "open_app_settings": "Open app settings",
+  "open_location_settings": "Open location settings",
+  "outside_hours": "%1$s to %2$s",
+  "outside_today": "Today",
+  "outside_tomorrow": "Tomorrow",
+  "per_100": "Per 100 g or ml",
+  "per_100_g_name": "Per 100 g",
+  "per_100_ml_name": "Per 100 ml",
+  "per_pack": "The whole pack",
+  "per_pack_name": "Whole pack",
+  "per_serving_name": "One serving",
+  "photo_blurred": "The photo is blurred. Hold the phone still, and try again.",
+  "photo_found": "Here is what we could read. Compare each number with the pack, and correct what is wrong.",
+  "photo_no_reader": "Photos can’t be read on this phone. Please type the numbers.",
+  "photo_not_opened": "This photo couldn’t be opened. Please try another one, or type the numbers.",
+  "photo_note": "The photo is read on this phone. It isn’t sent, and we don’t keep it.",
+  "photo_nothing_found": "We found no numbers of sugar or size. Hold the pack flat, take only the label, and try again. Or type the numbers.",
+  "photo_reader_note": "Photos are read with Tesseract, a free program under the Apache License 2.0. It works without the internet.",
+  "photo_reading": "Reading the photo. This can take some seconds.",
+  "photo_too_bright": "The photo is too bright. Turn the pack away from the light, and try again.",
+  "photo_too_dark": "The photo is too dark. Go into the light, and try again.",
+  "photo_too_small": "The photo is too small to read. Go closer to the label, and try again.",
+  "photo_unsure": "We are not sure. Is this right?",
+  "picture": "3D picture",
+  "picture_note": "Turn off for words and colour only",
+  "pm": "pm",
+  "privacy_note": "Your exact location stays on this phone. Only a rough area, about 11 km wide, is sent to get the weather.",
+  "protein_name": "Protein",
+  "read_aloud": "Read aloud",
+  "reading_photo": "Reading…",
+  "salt_and_sodium": "Salt and sodium",
+  "salt_name": "Salt",
+  "saturated_fat_name": "Saturated fat",
+  "settings": "Settings",
+  "sodium_name": "Sodium",
+  "sources": "Sources and safety",
+  "sources_and_privacy": "Sources and privacy",
+  "sources_and_privacy_note": "Who wrote the advice, and what is sent",
+  "sync_back": "Back to Settings",
+  "sync_bad_code": "That code should have six groups of four letters or numbers. Check the code and try again.",
+  "sync_broken": "We couldn’t read the answer about your shared choices. Try again later.",
+  "sync_cancel_code": "Cancel",
+  "sync_code": "Your code",
+  "sync_copied": "Code copied",
+  "sync_copy": "Copy code",
+  "sync_delete": "Delete the shared choices everywhere",
+  "sync_delete_confirm": "Delete everywhere",
+  "sync_delete_note": "This also stops sharing on this device. The shared copy stays. To remove it too, first use “Delete the shared choices everywhere”.",
+  "sync_delete_question": "Delete the shared choices for all devices using this code? Each device will keep its own choices.",
+  "sync_deleted": "Shared choices were deleted. Your choices are still here.",
+  "sync_gone": "The shared choices are gone. Your choices are still here. Make a new code to share again.",
+  "sync_join": "Use this code",
+  "sync_limited": "Too many tries. Wait a few minutes and try again.",
+  "sync_linked": "These devices now share your choices",
+  "sync_make": "Make a code",
+  "sync_no_code": "We couldn’t find shared choices for that code. Check it or ask the other device for a new code.",
+  "sync_offline_delete": "We couldn’t check if the shared choices were deleted. Check your internet and try again.",
+  "sync_offline_setup": "We couldn’t connect. Check your internet and try again.",
+  "sync_privacy": "If you share choices between two devices, only read aloud, the picture, dial clicks and the language are sent. They are kept until you delete them, or for 12 months without use.",
+  "sync_stop": "Stop on this device",
+  "sync_stopped": "Sharing stopped on this device. Your choices are still here.",
+  "sync_storage": "This device couldn’t save the sharing code. Try again.",
+  "sync_title": "Same choices on two devices",
+  "sync_type": "Type a code",
+  "sync_unavailable": "Sharing is out of reach right now. Try again later.",
+  "sync_wait": "Checking your shared choices…",
+  "sync_warning": "Anyone with this code can change these choices.",
+  "take_photo": "Take a photo",
+  "these_are_right": "These are right",
+  "tips_child": "I care for a small child",
+  "tips_exercise": "I like to exercise outside",
+  "tips_lead": "Choose all that fit. This stays on this phone only. It is not in backups, never sent and never synced.",
+  "tips_older": "I’m 60 or older",
+  "tips_outdoors": "I work outdoors",
+  "tips_pregnant": "I’m pregnant",
+  "tips_private": "Stays on this phone only.",
+  "tips_title": "Tips for you",
+  "tomorrow_at": "Tomorrow, %1$s",
+  "total_fat_name": "Total fat",
+  "total_sugar_name": "Total sugar",
+  "trans_fat_name": "Trans fat",
+  "try_again": "Try again",
+  "trying": "Trying…",
+  "turn_dial": "Turn the dial to see later",
+  "use_location": "Use my location",
+  "welcome": "Welcome",
+  "what_to_do": "What to do",
+  "who_name": "World Health Organization",
+  "wipe_glass": "Wipe the glass to try again.",
+  "yes_right": "Yes, it’s right",
+  "your_place": "Your place"
+ },
+ "hazards": {
+  "heat": "An active heat zone applies, or local heat reaches a warning level.",
+  "air": "An active air pollution zone applies, or the worst pollutant reaches the air warning cutoff.",
+  "uv": "An active sun zone applies, or a fresh UV index reaches the server’s advice cutoff.",
+  "mosquito": "An active mosquito disease zone applies to the place or may contain it."
+ },
+ "lines": {
+  "L01": [
+   "Android → Food label → all numbers, result, under total and added sugar",
+   "The person typed or checked a number for total and added sugar."
+  ],
+  "L02": [
+   "Android → Food label → all numbers, result, under added sugar",
+   "The person typed or checked a number for added sugar."
+  ],
+  "L03": [
+   "Android → Food label → all numbers, result, under total and added sugar",
+   "The person typed or checked a number for total and added sugar."
+  ],
+  "L04": [
+   "Android → Food label → all numbers, result, under salt and sodium",
+   "The person typed or checked a number for salt and sodium."
+  ],
+  "L05": [
+   "Android → Food label → all numbers, result, under salt and sodium",
+   "The person typed or checked a number for salt and sodium."
+  ],
+  "L07": [
+   "Android → Food label → all numbers, result, under saturated fat",
+   "The person typed or checked a number for saturated fat."
+  ],
+  "L08": [
+   "Android → Food label → all numbers, result, under saturated fat",
+   "The person typed or checked a number for saturated fat."
+  ],
+  "L09": [
+   "Android → Food label → all numbers, result, under trans fat",
+   "The person typed or checked a number for trans fat."
+  ],
+  "L10": [
+   "Android → Food label → all numbers, result, under trans fat",
+   "The person typed or checked a number for trans fat."
+  ],
+  "L11": [
+   "Android → Food label → all numbers, result, under total fat",
+   "The person typed or checked a number for total fat."
+  ],
+  "L14": [
+   "Android → Food label → all numbers, result, under protein",
+   "The person typed or checked a number for protein."
+  ],
+  "L15": [
+   "Android → Food label → all numbers, result, under protein",
+   "The person typed or checked a number for protein."
+  ],
+  "L16": [
+   "Android → Food label → all numbers, result, under protein",
+   "The person typed or checked a number for protein."
+  ],
+  "L20": [
+   "Android → Food label → all numbers, result, at the foot",
+   "Every result."
+  ],
+  "L21": [
+   "Android → Food label → all numbers, result, under Ingredients",
+   "Ingredients were read from the photo."
+  ],
+  "L22": [
+   "Android → home → Tips for you",
+   "The person chose “I work outdoors” and today has a heat warning."
+  ],
+  "L23": [
+   "Android → home → Tips for you",
+   "The person chose “I work outdoors” and today has a heat warning."
+  ],
+  "L24": [
+   "Android → home → Tips for you",
+   "The person chose “I work outdoors” and today has a heat warning."
+  ],
+  "L25": [
+   "Android → home → Tips for you",
+   "The person chose “I care for a small child” and today has a heat warning."
+  ],
+  "L26": [
+   "Android → home → Tips for you",
+   "The person chose “I care for a small child” and today has a heat warning."
+  ],
+  "L27": [
+   "Android → home → Tips for you",
+   "The person chose “I’m 60 or older” and today has a heat warning."
+  ],
+  "L28": [
+   "Android → home → Tips for you",
+   "The person chose “I’m pregnant” and today has a heat warning."
+  ],
+  "L32": [
+   "Android → home → Tips for you",
+   "The person chose “I’m pregnant” and today has a bad air warning."
+  ],
+  "L33": [
+   "Android → home → Tips for you",
+   "The person chose “I care for a small child” and today has a bad air warning."
+  ]
+ },
+ "code": {
+  "Danger here": [
+   "Website → public status",
+   "A confirmed or possible zone applies."
+  ],
+  "Take care here": [
+   "Website → public status",
+   "A confirmed or possible zone applies."
+  ],
+  "You may be in a danger zone": [
+   "Website → public status",
+   "A confirmed or possible zone applies."
+  ],
+  "You may be in a warning zone": [
+   "Website → public status",
+   "A confirmed or possible zone applies."
+  ],
+  "No warnings right now": [
+   "Website → public status",
+   "The checks are complete and nothing applies, or are incomplete."
+  ],
+  "We can't check everything right now": [
+   "Website → public status",
+   "The checks are complete and nothing applies, or are incomplete."
+  ],
+  "We don't cover this place yet, only ${city.name}": [
+   "Website → public status",
+   "The selected place is outside the covered area."
+  ],
+  "Choose a place to check": [
+   "Website → public status",
+   "No place has been chosen yet."
+  ],
+  "Official zones could not be loaded.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "The official zones may be out of date.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Weather and air data could not be loaded.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Weather and air data could not be updated.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Weather data is missing.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Weather data is old.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Weather data is not complete or not up to date.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Air data is missing.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Air data is old.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Air data is not complete or not up to date.": [
+   "Website → public status",
+   "The data it names is missing, old or could not be loaded."
+  ],
+  "Can't reach the server, so no warnings can be shown.": [
+   "Website → public status",
+   "The server can't be reached, or its answer can't be read."
+  ],
+  "The weather answer can't be read.": [
+   "Website → public status",
+   "The server can't be reached, or its answer can't be read."
+  ],
+  "Student prototype for testing. Do not use it for real health decisions.": [
+   "Website → every page",
+   "Always."
+  ],
+  "A zone from an earlier list is still shown. It may be over.": [
+   "Website → warning card",
+   "A zone is kept from an earlier list."
+  ],
+  "From an earlier list, because this zone could not be read just now.": [
+   "Website → warning card",
+   "A zone is kept from an earlier list."
+  ],
+  "From an earlier list. It may be over.": [
+   "Website → warning card",
+   "A zone is kept from an earlier list."
+  ],
+  "You may be inside this zone, because your location is not exact. Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}. ${earlierText(zone)}": [
+   "Website → warning card",
+   "The person may be in the zone because the location is rough."
+  ],
+  "No advice is shown, because its official source is missing.": [
+   "Website → warning card",
+   "The official source of the advice is missing."
+  ],
+  "People see fixed advice from an official source for the hazard you choose.": [
+   "Website → page for officials",
+   "An official chooses a hazard for a new zone."
+  ],
+  "Air: no overall index": [
+   "Website → Weather and air",
+   "Air or weather readings are shown, missing or old."
+  ],
+  "Model estimate, not an official CPCB reading.": [
+   "Website → Weather and air",
+   "Air or weather readings are shown, missing or old."
+  ],
+  "Old data.": [
+   "Website → Weather and air",
+   "Air or weather readings are shown, missing or old."
+  ],
+  "Not known": [
+   "Website → Weather and air",
+   "Air or weather readings are shown, missing or old."
+  ],
+  "up to {} C forecast for today": [
+   "Website → warning card. Android → warning details",
+   "The server has a heat, air or sun reading for the warning."
+  ],
+  "Air estimate is {…} ({…}: {…})": [
+   "Website → warning card. Android → warning details",
+   "The server has a heat, air or sun reading for the warning."
+  ],
+  "UV index is {…}: protect yourself from the sun": [
+   "Website → warning card. Android → warning details",
+   "The server has a heat, air or sun reading for the warning."
+  ],
+  "Estimated with CPCB's method from a weather model, not from CPCB stations.": [
+   "Website → Weather and air. Android → Sources and safety",
+   "Air readings are shown or missing."
+  ],
+  "Not enough data for an overall index: CPCB needs 3 pollutants, one of them PM2.5 or PM10.": [
+   "Website → Weather and air. Android → Sources and safety",
+   "Air readings are shown or missing."
+  ],
+  "Air data is not available right now.": [
+   "Website → Weather and air. Android → Sources and safety",
+   "Air readings are shown or missing."
+  ],
+  "This place is outside {…}.": [
+   "Website → public status. Android → home",
+   "The place is outside the covered area."
+  ],
+  "The zones can't be read right now.": [
+   "Website → public status",
+   "The zones cannot be read by the server."
+  ],
+  "Extreme heat alert (red)": [
+   "Website → heat warning card. Android → warning details",
+   "The day reaches this heat level.",
+   "heatplan"
+  ],
+  "Heat alert (orange)": [
+   "Website → heat warning card. Android → warning details",
+   "The day reaches this heat level.",
+   "heatplan"
+  ],
+  "Hot day advisory (yellow)": [
+   "Website → heat warning card. Android → warning details",
+   "The day reaches this heat level.",
+   "heatplan"
+  ],
+  "Avoid alcohol, tea, coffee and carbonated soft drinks or drinks with large amount of sugar- as these actually, lead to loss of more body fluid or may cause stomach cramps": [
+   "Android → Food label → sugar result",
+   "After a sugar result, when there is a heat warning or a heat zone applies.",
+   "drinks"
+  ]
+ },
+ "not_health_code": [
+  "$name is missing",
+  "$name is not a list",
+  "$name is not a number",
+  "$name is not a time",
+  "$name is not an object",
+  "$name is not text",
+  "$name is not true or false",
+  "$name is too far away",
+  "${LOCATION_ERRORS[error.code] ?? \"Your location is not available.\"} ${OTHER_WAYS}",
+  "${count} official zones",
+  "${subject} could not be read. Check again in a minute.",
+  "% daily value",
+  "%s database problem: %s",
+  "%s database problem: too many requests are waiting",
+  "%s gave no data: %s",
+  "A zone can last {…} days at most.",
+  "A zone from this form was already saved, with other details or ended since. Check the list before you save again.",
+  "A zone needs at least 3 corners, and must end where it starts.",
+  "Add this to EPIHEALTH_OFFICIALS in .env: {…}:{…}",
+  "Advice from",
+  "Ahmedabad Heat Action Plan, 2018 edition",
+  "Air pollution",
+  "Can't reach the server. Check your connection and try again.",
+  "Check the list before you try again.",
+  "Click the map to mark the corners, or type them below.",
+  "Corners, one per line: latitude, longitude",
+  "Data for ${localTime(observed)}, from",
+  "Drink sufficient water",
+  "EPIHEALTH_DATABASE_URL is not set. See .env.example.",
+  "EPIHEALTH_OFFICIALS has the same name or token twice",
+  "EPIHEALTH_OFFICIALS must look like Name:sha256hash,Name:sha256hash",
+  "Each point needs exactly a longitude and a latitude.",
+  "Each point needs two numbers.",
+  "Eat seasonal fruits",
+  "End zone",
+  "End zone ${zone.properties.title}",
+  "Ends after",
+  "EpiHealth prototype",
+  "EpiHealth: health warnings near you",
+  "Expected a version and all four valid preferences.",
+  "Expected all four valid preferences.",
+  "Finding your location took too long.",
+  "Finding you…",
+  "For health officials",
+  "For officials",
+  "Give this token to {…}. It is shown only once: {…}",
+  "Highest today",
+  "If going outdoor",
+  "Invalid location",
+  "Invalid location accuracy",
+  "Invalid zone ring",
+  "Keep it",
+  "Latitude and longitude look swapped. Longitude comes first.",
+  "Latitude goes from -90 to 90, and longitude from -180 to 180.",
+  "Line ${index + 1} should look like 23.02, 72.57",
+  "Location is too far from the zone",
+  "Location is turned off for this page.",
+  "Made a new, empty zones table.",
+  "Map of ${city.name}",
+  "Mark at least 3 corners on the map.",
+  "Ministry of Health and Family Welfare",
+  "Ministry of Health and Family Welfare, India: Heatwave advisory 2026",
+  "Missing or not valid: {…}.",
+  "Mosquito disease",
+  "New danger zone",
+  "No EPIHEALTH_DATABASE_URL: zones are lost on restart, as are sync spaces.",
+  "No answer from the server. ${LOOK_FIRST}",
+  "No body expected.",
+  "No open zone with this id.",
+  "Not a valid token.",
+  "Not deleted",
+  "One official zone",
+  "Open zones",
+  "Open-Meteo air quality (CAMS model)",
+  "Open-Meteo weather forecast",
+  "Public map",
+  "Repeated field",
+  "Run CREATE EXTENSION postgis in this database first.",
+  "Save zone",
+  "Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}. ${earlierText(zone)}",
+  "Sign in",
+  "Sign out",
+  "Signed in as",
+  "Something went wrong.",
+  "Strong sun",
+  "Sync space not found.",
+  "Sync table ready.",
+  "Sync unavailable. Check before retrying.",
+  "Take care",
+  "The database address can't be read. Check it in .env.",
+  "The database can't be used: {…}.",
+  "The hazard must be one of: {…}.",
+  "The list has not loaded yet.",
+  "The list of zones can't be read.",
+  "The request is too large.",
+  "The server had a problem. Try again.",
+  "The server's answer can't be read. ${LOOK_FIRST}",
+  "The server's answer can't be read.${init.method && init.method !== \"GET\" ?",
+  "The severity must be one of: {…}.",
+  "The title has hidden characters. Please type it again.",
+  "The title must have 3 to 80 characters.",
+  "The token is forgotten when you close or reload this page.",
+  "The zone database didn't answer. Check the list before you try again.",
+  "The zone goes outside {…}.",
+  "The zone has no area.",
+  "The zone has no points.",
+  "The zone has too many points. The limit is {…}.",
+  "The zone must be one polygon.",
+  "The zone must end after it starts, and in the future.",
+  "The zone's outline is not valid ({…}). Lines must not cross.",
+  "The zone's shape is not a list of points.",
+  "The zones table is already there.",
+  "There are already {…} open zones. End some first.",
+  "There are no open zones.",
+  "This browser has no location feature. ${OTHER_WAYS}",
+  "This list may be out of date.",
+  "Times need a time zone, for example 2026-12-25T10:00:00Z.",
+  "Too many attempts. Try again later.",
+  "Try again",
+  "Type both numbers, for example 23.0225 and 72.5714.",
+  "UV index",
+  "Undo corner",
+  "Unknown field",
+  "Usage: python -m epihealth.new_token \"Name\" (no commas or colons)",
+  "Use Oral Rehydration Solution",
+  "Use my location",
+  "Very Poor",
+  "Wear thin loose",
+  "Weather and air",
+  "Yes, end it now",
+  "You can click the map or type a place instead.",
+  "Your device can't find its location.",
+  "Your device didn't say how exact its location is. ${OTHER_WAYS}",
+  "Your exact location stays on this device. Only a rough area, about 11 km wide, is sent to get the weather. The map pictures come from OpenStreetMap, which can see the part of the map you open.",
+  "Your location is exact to about",
+  "Your token",
+  "Zone border distance is not finite",
+  "Zone has no rings",
+  "Zone saved, until ${until}. People inside it will see the warning within a minute.",
+  "^(?:nutrition|allergen|containsb|storage|manufactured|best before|directions)",
+  "^(?:totals*)?carbohydrates?(?:,? by difference)?",
+  "^[-* ]*(?:of whichs*:?s*)?",
+  "^saturate(?:s|ds*fat(?:ty acids)?)",
+  "^transs*fat(?:ty acids)?",
+  "a point is not on Earth",
+  "a point needs 2 numbers",
+  "a zone ends before it starts",
+  "added sugar",
+  "added sugars",
+  "amount per",
+  "an outline has no inside",
+  "an outline has too few points",
+  "an outline is open",
+  "approximate values",
+  "b(?:nutrition(?:al)? information|nutrition facts|amount|nutrients?|units?)b|(?approx(?:imate(?:ly)?)?.?)?(?: values)?",
+  "bbox is wrong",
+  "bbox needs 4 numbers",
+  "can't save the reader's data",
+  "concentration must be a number, zero or more",
+  "contains permitted",
+  "d MMMM yyyy",
+  "danger on ${at.atZone(CITY_TIME).toLocalDate().plusDays(1)}",
+  "default-src 'self'; img-src 'self' data: blob: {…}; connect-src 'self' {…}; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "dietary sodium",
+  "energy value",
+  "id, title, hazard, severity, ST_AsBinary(shape), created_by, created_at, starts_at, expires_at",
+  "includes ($DIGITSs*g) added sugars?",
+  "map map-failed",
+  "noopener noreferrer",
+  "not an object",
+  "not made for this kind of phone",
+  "nutrition facts",
+  "per serve",
+  "per serving",
+  "saturated fat",
+  "saturated fatty acids",
+  "the air",
+  "the air data is not as complete as it says",
+  "the air index is not possible",
+  "the answer has too many parts",
+  "the answer is not JSON",
+  "the heat of this hour",
+  "the large words",
+  "the level is not known",
+  "the request",
+  "the severity is not known",
+  "the shape has no outline",
+  "the shape has the same outline twice",
+  "the shape is not a polygon",
+  "the weather is for another area",
+  "the weather is not as complete as it says",
+  "time is not text",
+  "total carbohydrate",
+  "total carbohydrates",
+  "total fat",
+  "total fats",
+  "total sugar",
+  "total sugars",
+  "trans fat",
+  "trans fatty acids",
+  "width=device-width, initial-scale=1",
+  "{…}: page not reachable ({…})"
+ ],
+ "optional": [
+  "A zone from an earlier list is still shown. It may be over.",
+  "Air data is missing.",
+  "Air data is not available right now.",
+  "Air data is not complete or not up to date.",
+  "Air data is old.",
+  "Air: no overall index",
+  "Can't reach the server, so no warnings can be shown.",
+  "Choose a place to check",
+  "Danger here",
+  "Extreme heat alert (red)",
+  "From an earlier list, because this zone could not be read just now.",
+  "From an earlier list. It may be over.",
+  "Heat alert (orange)",
+  "Hot day advisory (yellow)",
+  "Model estimate, not an official CPCB reading.",
+  "Not enough data for an overall index: CPCB needs 3 pollutants, one of them PM2.5 or PM10.",
+  "Not known",
+  "Official zones could not be loaded.",
+  "Old data.",
+  "People see fixed advice from an official source for the hazard you choose.",
+  "Take care here",
+  "The official zones may be out of date.",
+  "The weather answer can't be read.",
+  "The zones can't be read right now.",
+  "This place is outside {…}.",
+  "We don't cover this place yet, only ${city.name}",
+  "Weather and air data could not be loaded.",
+  "Weather and air data could not be updated.",
+  "Weather data is missing.",
+  "Weather data is not complete or not up to date.",
+  "Weather data is old.",
+  "You may be in a danger zone",
+  "You may be in a warning zone",
+  "You may be inside this zone, because your location is not exact. Set by ${zone.properties.created_by}, until ${localTime(zone.properties.expires_at)}. ${earlierText(zone)}",
+  "added_sugar",
+  "advice_checked",
+  "advice_missing",
+  "air_action",
+  "air_care_end",
+  "air_estimate",
+  "air_good",
+  "air_moderate",
+  "air_now",
+  "air_poor",
+  "air_protect",
+  "air_satisfactory",
+  "air_severe",
+  "air_very_poor",
+  "also_air_care",
+  "also_air_danger",
+  "also_bad_air",
+  "also_heat_warning",
+  "and_a_half",
+  "approximate_note",
+  "ask_about",
+  "ask_above_zero",
+  "ask_kind",
+  "ask_larger_than_pack",
+  "ask_lead",
+  "ask_measure",
+  "ask_more_than_fits",
+  "ask_number",
+  "ask_other_measure",
+  "ask_pack",
+  "ask_per",
+  "ask_serving",
+  "ask_sugar",
+  "ask_thousand",
+  "ask_title",
+  "ask_title_end",
+  "ask_too_large",
+  "cant_check",
+  "cant_check_all",
+  "cant_check_heat",
+  "check_label",
+  "checked_with_forecast",
+  "checking",
+  "checking_end",
+  "compare_more_than_fits",
+  "compare_same",
+  "cubes",
+  "cubes_few",
+  "cubes_half",
+  "cubes_one",
+  "danger_no_place",
+  "danger_note",
+  "danger_tomorrow_from",
+  "data_from",
+  "data_source",
+  "degrees",
+  "food_more_than_fits",
+  "for_air",
+  "for_heat",
+  "for_sun",
+  "gap_air_incomplete",
+  "gap_air_missing",
+  "gap_air_old",
+  "gap_city_not_loaded",
+  "gap_conditions_not_loaded",
+  "gap_conditions_old",
+  "gap_location_not_allowed",
+  "gap_location_not_found",
+  "gap_location_off",
+  "gap_location_old",
+  "gap_location_test",
+  "gap_warnings_unreadable",
+  "gap_weather_incomplete",
+  "gap_weather_missing",
+  "gap_weather_old",
+  "gap_zones_not_loaded",
+  "gap_zones_old",
+  "gap_zones_unreadable",
+  "good_time",
+  "grams",
+  "hazard_air",
+  "hazard_and_title",
+  "hazard_heat",
+  "hazard_mosquito",
+  "hazard_uv",
+  "health_ministry",
+  "heat_action",
+  "heat_now",
+  "heat_today",
+  "highest",
+  "kept_warning",
+  "kept_zone",
+  "label_lead",
+  "label_pack",
+  "label_pack_note",
+  "label_per",
+  "label_per_note",
+  "label_serving",
+  "label_serving_note",
+  "label_sugar",
+  "label_sugar_note",
+  "label_title",
+  "later_tomorrow",
+  "later_zones",
+  "line_air_good",
+  "line_air_moderate",
+  "line_air_poor",
+  "line_air_satisfactory",
+  "line_air_severe",
+  "line_air_unknown",
+  "line_air_very_poor",
+  "line_heat_at",
+  "line_heat_now",
+  "line_heat_unknown",
+  "millilitres",
+  "mosquito_action",
+  "no_additive_text",
+  "no_energy_line",
+  "not_checked",
+  "not_known",
+  "of_added_sugar",
+  "of_sugar",
+  "old_data",
+  "one_serving",
+  "only_serving",
+  "open_source",
+  "other_zones",
+  "pack_added",
+  "pack_total",
+  "per_100_g",
+  "per_100_ml",
+  "per_serving",
+  "picture_shows",
+  "read_aloud_note",
+  "right_now",
+  "ring_tomorrow",
+  "serving_added",
+  "serving_total",
+  "severity_caution",
+  "severity_danger",
+  "sugar_note",
+  "sugar_section",
+  "sun_action",
+  "sun_extreme",
+  "sun_high",
+  "sun_low",
+  "sun_moderate",
+  "sun_now",
+  "sun_very_high",
+  "tap_for_words",
+  "this_drink",
+  "tips_no_air_line",
+  "tips_no_heat_line",
+  "tips_note",
+  "today",
+  "tomorrow",
+  "tonight",
+  "total_sugar",
+  "until",
+  "uv_note",
+  "where_numbers_from",
+  "zone_alert",
+  "zone_near",
+  "zone_not_checked",
+  "zone_outside",
+  "zone_set_by_until",
+  "zone_starts",
+  "zone_unknown",
+  "zone_until",
+  "zones_here"
+ ]
+}
