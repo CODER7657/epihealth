@@ -124,6 +124,7 @@ internal class DangerAlerts(
     ): AlertPlace? = session?.let { place.read(it, steady, wall) }
 
     /** False when the phone could not save it. Everything is off then, but may be on after a restart. */
+    @SuppressLint("UseKtx") // Its edit() does not say if the write worked.
     fun stop(): Boolean =
         synchronized(lock) {
             enabled = false
