@@ -159,4 +159,12 @@ class SyncScreenTest {
         assertTrue("the open field is remembered", true in saved)
         assertFalse(saved.toString(), saved.toString().contains(CODE))
     }
+
+    @Test
+    fun `one device alone is not told that two share`() {
+        sync.make()
+        show()
+        tap(R.string.sync_title)
+        compose.onNodeWithText("This device is sharing its choices").assertExists()
+    }
 }
