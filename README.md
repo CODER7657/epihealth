@@ -4,10 +4,26 @@ A small prototype for the EpiHealth idea in GSoC 2027. A health official draws a
 
 It also shows live weather and estimated air quality for Ahmedabad.
 
-There is a web page and a first version of an Android app. Both read the same server.
+It has an Android app for people, a website for officials, and one server for both.
 
 **This is a student prototype. Don't use it for real health decisions.**
 
+[Try the app in two minutes](docs/TRY-THE-APP.md) or read [how it works](docs/ARCHITECTURE.md).
+
+## The Android app
+| Today | Later hours | Danger zone around you |
+|---|---|---|
+| ![A page that says it is dangerously hot, with what to do](docs/images/app-today.png) | ![The dial turned to a hot hour of the afternoon](docs/images/app-dial.png) | ![A warning for a danger zone drawn by an official](docs/images/app-zone.png) |
+| What is dangerous now, and what to do | Turn the dial to see when it gets too hot | The phone checks if you are inside |
+
+| Sugar on a label | Compare two products |
+|---|---|
+| ![A drink label shown as sugar cubes, next to the heat of the day](docs/images/app-label.png) | ![Two drinks side by side with the sugar of each](docs/images/app-compare.png) |
+| Take a photo, check the numbers, see the cubes | Only when both labels can be compared |
+
+The weather, the air and the zone in these pictures are sample data. The sugar of the first drink was read from a photo of a real pack from [Open Food Facts](https://world.openfoodfacts.org) (CC BY-SA). The second drink is made up.
+
+## The website for officials
 ![An official draws a zone on the map](docs/images/official-draws.jpg)
 
 | Inside the zone | Outside | When the database is down |
@@ -62,6 +78,10 @@ The first page says how the heat, the air and the open zones are where you are, 
 **Good time to be outside** shows the hours of today and tomorrow with no known warning. Only the air of now is known, so it never says an hour is safe.
 
 **Danger alerts** (off until you turn them on) let the phone check about every 15 minutes while the app is closed, when Android allows it. The phone keeps the last place the app saw, rounded to about 100 metres, in storage that isn't backed up: 24 hours for zones, 7 days for city-wide heat and air. It isn't sent. Alerts can come late or not at all, and don't replace official warnings.
+
+**Compare two products** puts two labels side by side, for the same amount or for each pack. It says when they can't be compared, and leaves out what neither label has.
+
+**Same choices on two devices** (off until you turn it on) shares only the switches in Settings, with a code. There is no account.
 
 It has no accounts, map, push alerts from a server or background location tracking, and it can't draw zones.
 
@@ -119,7 +139,8 @@ uv run --env-file .env.test pytest
 - No push alerts from a server or background location tracking. The Android app's danger alerts have not been tried on a real phone.
 - The Android app stores only your choices in Settings and, while danger alerts are on, the rounded last place and which alerts it showed. If it is closed and opened again without internet, it can't show the zones you saw before, and says so.
 - In the Android app you can't choose a place by hand, or add a second one.
-- Photos of labels were tested only with made-up English labels, not with real packs. The app doesn't read a very blurred or badly curved one. It asks about each number that it isn't sure of.
+- Photos of labels were tested with made-up labels and with 27 photos of real packs, not with packs in the hand. The app asks about each number that it isn't sure of, and many photos still need typing. A very blurred or badly curved label isn't read.
+- A comparison can say "the same" for 10.0 and 10.4, because the app drops the zero after the point.
 - The Android app draws at most seven sugar cubes. The words give the right number.
 - No health expert has reviewed the advice yet. The Android app says so.
 - The Android app is in English only. Hindi and Gujarati need someone who can check the health wording.
@@ -135,7 +156,7 @@ uv run --env-file .env.test pytest
 My own choices, open to change: a warning starts at air index 101 and becomes "danger" at 301, and the 8-hour average needs 6 hours of data.
 
 ## AI help
-I used AI for this prototype. Claude (Anthropic) wrote the design, code and tests from my instructions. Codex (OpenAI) reviewed the code.
+I used AI for this prototype. Claude (Anthropic) and Codex (OpenAI) wrote the design, code and tests from my instructions, and reviewed each other's code.
 
 ## License
 [MIT](LICENSE), the same as the EpiHealth project.
