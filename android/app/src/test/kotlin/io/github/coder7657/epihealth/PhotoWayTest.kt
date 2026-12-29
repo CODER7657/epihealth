@@ -17,8 +17,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.coder7657.epihealth.core.LabelField
 import io.github.coder7657.epihealth.core.Nutrient
 import io.github.coder7657.epihealth.core.Per
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,9 +40,11 @@ class PhotoWayTest {
     private var text = "Per 100 g\nTotal Sugars 24.6 g\nProtein 7.2 g\nNet quantity: 37.5 g"
     private lateinit var model: TodayModel
 
+    private var reader = TextReader { text }
+
     private fun start(): ActivityController<MainActivity> {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
-        val factory = viewModelFactory { initializer { TodayModel(app, { text }) {} } }
+        val factory = viewModelFactory { initializer { TodayModel(app, reader) {} } }
         model = ViewModelProvider(controller.get().viewModelStore, factory)[TodayModel::class.java]
         return controller.setup()
     }
@@ -86,11 +90,45 @@ class PhotoWayTest {
         assertEquals("the label page has nothing of it", PhotoStep.None, model.tools.drink.photo)
         assertTrue(model.tools.drink.read.values.isEmpty())
         comparing.confirm()
+        assertEquals("one column alone is asked about", DraftProblem.NotChecked, comparing.problem)
+        comparing.agree(Nutrient.TOTAL_SUGAR)
+        comparing.confirm()
         text = "Per 100 g\nTotal Sugars 9.5 g"
         choose(activity)
         wait { comparing.photo is PhotoStep.Done }
         assertEquals("the second product", mapOf(Nutrient.TOTAL_SUGAR to "9.5"), comparing.draft.entries)
         assertEquals("24.6", comparing.products.first.label!!.amounts[Nutrient.TOTAL_SUGAR]!!.value)
+    }
+
+    @Test
+    fun `a late photo is never taken for the next one`() {
+        val first = CompletableDeferred<Unit>()
+        var times = 0
+        reader =
+            TextReader {
+                if (++times == 1) {
+                    // It doesn't stop when it is cancelled.
+                    withContext(NonCancellable) { first.await() }
+                    "Per 100 g\nProtein 3.5 g\nSodium 100.5 mg\nServing size: 30 g"
+                } else {
+                    text
+                }
+            }
+        val activity = start().get()
+        val comparing = model.tools.comparing
+        listOf(Page.DETAILS, Page.COMPARE).forEach(model.tools::open)
+        choose(activity)
+        wait { times == 1 }
+        comparing.change(ProductDraft(entries = mapOf(Nutrient.PROTEIN to "9")))
+        choose(activity)
+        first.complete(Unit)
+        wait { comparing.photo is PhotoStep.Done }
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals("24.6", comparing.draft.entries[Nutrient.TOTAL_SUGAR])
+        assertEquals("7.2", comparing.draft.entries[Nutrient.PROTEIN])
     }
 
     @Test
@@ -104,7 +142,7 @@ class PhotoWayTest {
         assertEquals("37.5", drink.label.pack)
         assertEquals(PhotoStep.None, model.tools.comparing.photo)
         assertTrue(model.tools.comparing.draft.isEmpty)
-        assertFalse(LabelField.SUGAR in drink.unsure)
+        assertTrue("one column alone is asked about", LabelField.SUGAR in drink.unsure)
         model.tools.comparing.start(draftOfLabel(drink))
         assertEquals(
             mapOf(Nutrient.TOTAL_SUGAR to "24.6", Nutrient.PROTEIN to "7.2"),

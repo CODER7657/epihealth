@@ -600,13 +600,15 @@ object LabelReader {
 
         /**
          * A digit that is lost in one column shows in the other one. Which of the two is wrong can't be known, so both
-         * are asked about. False if a size may be the wrong number.
+         * are asked about. Sugar without such a comparison is asked about too: "4.6" can be a 14.6 that lost its first
+         * digit. False if a size may be the wrong number.
          */
         private fun compareColumns(
             serving: LabelSize?,
             pack: LabelSize?,
         ): Pair<List<LabelValue>, Boolean> {
             val unsure = mutableSetOf<Int>()
+            val confirmed = mutableSetOf<Int>()
             var isSizeRight = true
 
             fun sizeOf(basis: Basis) =
@@ -629,6 +631,10 @@ object LabelReader {
                     val from = sizeOf(first.first)
                     val to = sizeOf(second.first)
                     if (from != null && to != null && from.measure == to.measure) {
+                        for ((a, b) in rows) {
+                            if (!meet(longer(a) * to.value, spans[b] * from.value)) confirmed += a
+                            if (!meet(spans[a] * to.value, longer(b) * from.value)) confirmed += b
+                        }
                         val wrong = rows.filterNot { (a, b) -> meet(spans[a] * to.value, spans[b] * from.value) }
                         wrong.forEach { unsure += it.toList() }
                         if (wrong.isNotEmpty()) isSizeRight = false
@@ -636,22 +642,44 @@ object LabelReader {
                         // Every row has to grow by the same factor, whatever the size of a serving is.
                         for (row in rows) {
                             val others = rows.filter { values[it.first].nutrient != values[row.first].nutrient }
-                            if (others.isEmpty() || others.any { !haveOneFactor(row, it) }) unsure += row.toList()
+                            if (others.isEmpty() || others.any { !haveOneFactor(row.spans(), it.spans()) }) unsure += row.toList()
+                            val (a, b) = row.toList().map(spans::get)
+                            if (others.any { !haveOneFactor(longer(row.first) to b, it.spans()) }) confirmed += row.first
+                            if (others.any { !haveOneFactor(a to longer(row.second), it.spans()) }) confirmed += row.second
                         }
                     }
                 }
             }
             return values.mapIndexed { i, value ->
-                if (i in unsure) value.copy(confidence = Confidence.CHECK) else value
+                val isSugar = value.nutrient == Nutrient.TOTAL_SUGAR || value.nutrient == Nutrient.ADDED_SUGAR
+                if (i in unsure || (isSugar && i !in confirmed)) value.copy(confidence = Confidence.CHECK) else value
             } to isSizeRight
         }
 
+        /**
+         * The least that can be printed if one digit before the point was lost. When that fits the other column too,
+         * for example because both are 0 in a small serving, the comparison shows nothing.
+         */
+        private fun longer(index: Int): Span {
+            val value = values[index]
+            var step = if (value.unit == LabelUnit.G) 9_000.0 else 9.0
+            repeat(
+                value.value
+                    .toLong()
+                    .toString()
+                    .length - 1,
+            ) { step *= 10 }
+            return Span(spans[index].low + step, spans[index].high + step)
+        }
+
+        private fun Pair<Int, Int>.spans() = spans[first] to spans[second]
+
         private fun haveOneFactor(
-            row: Pair<Int, Int>,
-            other: Pair<Int, Int>,
+            row: Pair<Span, Span>,
+            other: Pair<Span, Span>,
         ): Boolean {
-            val (a, b) = row.toList().map(spans::get)
-            val (c, d) = other.toList().map(spans::get)
+            val (a, b) = row
+            val (c, d) = other
             // b / a and d / c have to overlap. Written without a division, because a number can be zero.
             return b.low * c.low <= d.high * a.high * ROUNDING && d.low * a.low <= b.high * c.high * ROUNDING
         }

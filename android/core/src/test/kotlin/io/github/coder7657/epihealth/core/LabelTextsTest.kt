@@ -125,15 +125,15 @@ class LabelTextsTest {
             "label-photo-texts.txt",
             """
             blurred: found 0, asked 5, lost 8, wrong 0
-            curved: found 1, asked 7, lost 4, wrong 1
+            curved: found 0, asked 8, lost 4, wrong 1
             dark: found 0, asked 8, lost 5, wrong 0
-            flat: found 3, asked 9, lost 1, wrong 0
-            light-on-dark: found 3, asked 10, lost 0, wrong 0
-            shadow: found 3, asked 9, lost 1, wrong 0
-            sideways: found 3, asked 10, lost 0, wrong 0
-            slanted: found 3, asked 4, lost 6, wrong 0
-            tilted: found 3, asked 10, lost 0, wrong 0
-            total: found 19, asked 72, lost 25, wrong 1
+            flat: found 2, asked 10, lost 1, wrong 0
+            light-on-dark: found 2, asked 11, lost 0, wrong 0
+            shadow: found 2, asked 10, lost 1, wrong 0
+            sideways: found 2, asked 11, lost 0, wrong 0
+            slanted: found 2, asked 5, lost 6, wrong 0
+            tilted: found 2, asked 11, lost 0, wrong 0
+            total: found 12, asked 79, lost 25, wrong 1
             """,
         )
 

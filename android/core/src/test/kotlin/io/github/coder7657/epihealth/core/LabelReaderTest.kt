@@ -18,6 +18,29 @@ class LabelReaderTest {
     }
 
     @Test
+    fun `sugar is sure only when a second column shows that no digit is lost`() {
+        fun sugar(text: String) =
+            LabelReader
+                .read(text)
+                .values
+                .filter { it.nutrient == Nutrient.TOTAL_SUGAR }
+                .map { it.value to it.confidence }
+        // 14.6 is printed.
+        assertEquals(listOf(4.6 to CHECK), sugar("Per 100 ml\nTotal Sugars 4.6 g\nNet quantity 250.0 ml"))
+        val two = "Serving size: 200 ml\nPer 100 ml Per serving\nTotal Sugars"
+        assertEquals(listOf(4.6 to SURE, 9.2 to SURE), sugar("$two 4.6 g 9.2 g"))
+        assertEquals(listOf(4.6 to CHECK, 29.2 to CHECK), sugar("$two 4.6 g 29.2 g"))
+        assertEquals("the other number is gone", listOf(4.6 to CHECK), sugar("$two 4.6 g -"))
+        // In 3 g both 4.6 and 14.6 are printed as 0.
+        val little = "Serving size: 3 g\nPer 100 g Per serving\nTotal Sugars 4.6 g 0 g"
+        assertEquals(4.6 to CHECK, sugar(little).first())
+        // Without the size of a serving another row has to grow by the same factor.
+        val unsized = "Per 100 g Per serving\nTotal Sugars 4.6 g 9.2 g\nProtein"
+        assertEquals(listOf(4.6 to SURE, 9.2 to SURE), sugar("$unsized 3.5 g 7.0 g"))
+        assertEquals(listOf(4.6 to CHECK, 9.2 to CHECK), sugar("$unsized 0 g 0 g"))
+    }
+
+    @Test
     fun `a drink with the units on either side of the amounts`() {
         val drink =
             read(
@@ -53,7 +76,8 @@ class LabelReaderTest {
                     else -> LabelUnit.G
                 }
             assertEquals(unit, entry.unit)
-            assertEquals(if (unit == LabelUnit.G) SURE else CHECK, entry.confidence)
+            val isSugar = entry.nutrient == Nutrient.TOTAL_SUGAR || entry.nutrient == Nutrient.ADDED_SUGAR
+            assertEquals(if (unit == LabelUnit.G && !isSugar) SURE else CHECK, entry.confidence)
         }
     }
 

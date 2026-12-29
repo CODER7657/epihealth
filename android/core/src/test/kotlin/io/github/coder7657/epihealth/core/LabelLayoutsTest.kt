@@ -50,8 +50,8 @@ class LabelLayoutsTest {
             """,
             LabelValue(ENERGY, 44.0, KCAL, HUNDRED_ML, CHECK),
             LabelValue(CARBOHYDRATE, 10.9, G, HUNDRED_ML, SURE),
-            LabelValue(TOTAL_SUGAR, 10.9, G, HUNDRED_ML, SURE),
-            LabelValue(ADDED_SUGAR, 10.6, G, HUNDRED_ML, SURE),
+            LabelValue(TOTAL_SUGAR, 10.9, G, HUNDRED_ML, CHECK),
+            LabelValue(ADDED_SUGAR, 10.6, G, HUNDRED_ML, CHECK),
             LabelValue(PROTEIN, 0.0, G, HUNDRED_ML, SURE),
             LabelValue(TOTAL_FAT, 0.0, G, HUNDRED_ML, SURE),
             LabelValue(SODIUM, 8.5, MG, HUNDRED_ML, SURE),
@@ -122,7 +122,7 @@ class LabelLayoutsTest {
             """,
             LabelValue(ENERGY, 389.5, KCAL, HUNDRED_G, SURE),
             LabelValue(PROTEIN, 9.4, G, HUNDRED_G, SURE),
-            LabelValue(TOTAL_SUGAR, 22.5, G, HUNDRED_G, SURE),
+            LabelValue(TOTAL_SUGAR, 22.5, G, HUNDRED_G, CHECK),
             LabelValue(SODIUM, 301.5, MG, HUNDRED_G, SURE),
         )
     }
@@ -141,7 +141,7 @@ class LabelLayoutsTest {
             LabelValue(ENERGY, 402.5, KCAL, HUNDRED_G, SURE),
             LabelValue(PROTEIN, 8.2, G, HUNDRED_G, SURE),
             LabelValue(SODIUM, 98.5, MG, HUNDRED_G, SURE),
-            LabelValue(TOTAL_SUGAR, 56.4, G, HUNDRED_G, SURE),
+            LabelValue(TOTAL_SUGAR, 56.4, G, HUNDRED_G, CHECK),
         )
     }
 
@@ -176,7 +176,7 @@ class LabelLayoutsTest {
             """,
             LabelValue(ENERGY, 440.1, KCAL, HUNDRED_G, SURE),
             LabelValue(PROTEIN, 7.5, G, HUNDRED_G, SURE),
-            LabelValue(TOTAL_SUGAR, 20.5, G, HUNDRED_G, SURE),
+            LabelValue(TOTAL_SUGAR, 20.5, G, HUNDRED_G, CHECK),
             serving = LabelSize(30.0, Measure.G, CHECK),
         )
     }
@@ -192,7 +192,7 @@ class LabelLayoutsTest {
             Saturated Fat 0 g
             """,
             LabelValue(PROTEIN, 0.5, G, HUNDRED_ML, CHECK, isBelow = true),
-            LabelValue(TOTAL_SUGAR, 11.2, G, HUNDRED_ML, SURE),
+            LabelValue(TOTAL_SUGAR, 11.2, G, HUNDRED_ML, CHECK),
             LabelValue(TRANS_FAT, 0.0, G, HUNDRED_ML, CHECK),
             LabelValue(SATURATED_FAT, 0.0, G, HUNDRED_ML, SURE),
         )
@@ -366,7 +366,7 @@ class LabelLayoutsTest {
             LabelValue(PROTEIN, 3.2, G, HUNDRED_ML, SURE),
             LabelValue(TOTAL_FAT, 3.5, G, HUNDRED_ML, SURE),
             LabelValue(SATURATED_FAT, 2.1, G, HUNDRED_ML, SURE),
-            LabelValue(TOTAL_SUGAR, 4.8, G, HUNDRED_ML, SURE),
+            LabelValue(TOTAL_SUGAR, 4.8, G, HUNDRED_ML, CHECK),
         )
     }
 
@@ -476,8 +476,8 @@ class LabelLayoutsTest {
             Salt 0,9g
             """,
             LabelValue(CARBOHYDRATE, 48.5, G, HUNDRED_G, SURE),
-            LabelValue(TOTAL_SUGAR, 4.2, G, HUNDRED_G, SURE),
-            LabelValue(ADDED_SUGAR, 2.1, G, HUNDRED_G, SURE),
+            LabelValue(TOTAL_SUGAR, 4.2, G, HUNDRED_G, CHECK),
+            LabelValue(ADDED_SUGAR, 2.1, G, HUNDRED_G, CHECK),
             LabelValue(SALT, 0.9, G, HUNDRED_G, SURE),
         )
     }
@@ -651,8 +651,8 @@ class LabelLayoutsTest {
             LabelValue(ENERGY, 104.5, KCAL, SERVING, CHECK),
             LabelValue(TOTAL_FAT, 5.6, G, SERVING, SURE),
             LabelValue(SATURATED_FAT, 2.7, G, SERVING, SURE),
-            LabelValue(TOTAL_SUGAR, 7.4, G, SERVING, SURE),
-            LabelValue(ADDED_SUGAR, 6.9, G, SERVING, SURE),
+            LabelValue(TOTAL_SUGAR, 7.4, G, SERVING, CHECK),
+            LabelValue(ADDED_SUGAR, 6.9, G, SERVING, CHECK),
             serving = LabelSize(20.0, Measure.G, CHECK),
         )
     }
@@ -745,7 +745,7 @@ class LabelLayoutsTest {
             """,
             LabelValue(ENERGY, 402.4, KCAL, HUNDRED_G, SURE),
             LabelValue(PROTEIN, 8.1, G, HUNDRED_G, SURE),
-            LabelValue(TOTAL_SUGAR, 1.6, G, HUNDRED_G, SURE),
+            LabelValue(TOTAL_SUGAR, 1.6, G, HUNDRED_G, CHECK),
             LabelValue(TOTAL_FAT, 2.2, G, HUNDRED_G, SURE),
             LabelValue(SODIUM, 690.5, MG, HUNDRED_G, SURE),
         )
