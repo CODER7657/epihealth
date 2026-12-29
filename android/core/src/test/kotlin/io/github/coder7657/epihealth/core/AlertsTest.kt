@@ -327,7 +327,7 @@ class AlertsTest {
         }
 
         val first = check(conditions = hot)
-        val recovering = check(first.memory, conditions = conditionsAt(Samples.NOW, heat = true))
+        val recovering = check(first.memory, conditions = conditionsAt(Samples.NOW))
         val later = Samples.NOW.plusSeconds(3 * 3600L)
         for (answer in partialAnswers(conditionsAt(later))) {
             for (saved in listOf(first.memory, recovering.memory)) {
@@ -340,7 +340,59 @@ class AlertsTest {
         val full = check(recovering.memory, time = later)
         assertEquals(listOf(AlertKey.Heat, AlertKey.Air), full.remove)
         val returned = conditionsAt(later, heat = true, aqi = 320)
-        assertEquals(listOf(Alert.Air(320)), check(full.memory, time = later, conditions = returned).show)
+        val again = listOf(Alert.Heat(day, true), Alert.Air(320))
+        assertEquals(again, check(full.memory, time = later, conditions = returned).show)
+    }
+
+    @Test
+    fun heatThatComesBackOnTheSameDayAlertsAgainOnlyAfterAConfirmedWithdrawal() {
+        fun hot(time: Instant) = conditionsAt(time, heat = true)
+        val first = check(conditions = hot(Samples.NOW))
+        assertEquals(listOf(Alert.Heat(day, true)), first.show)
+        // Around the limit: calm for a moment is not over, and the same danger is not said again and again.
+        var memory = first.memory
+        for (quarter in 1..8) {
+            val time = Samples.NOW.plusSeconds(quarter * 900L)
+            val answer = if (quarter % 2 == 0) hot(time) else conditionsAt(time)
+            val result = check(memory, time = time, conditions = answer)
+            assertTrue("check $quarter", result.show.isEmpty() && result.remove.isEmpty())
+            memory = AlertMemory.decode(result.memory.encode())
+        }
+        val calmFrom = Samples.NOW.plusSeconds(9 * 900L)
+        memory = check(memory, time = calmFrom, conditions = conditionsAt(calmFrom)).memory
+        val calm = calmFrom.plusSeconds(3 * 3600L)
+        val stale = check(memory, time = calm, conditions = conditionsAt(calmFrom))
+        assertTrue("one measurement twice proves nothing", stale.remove.isEmpty())
+        val withdrawn = check(AlertMemory.decode(stale.memory.encode()), time = calm, conditions = conditionsAt(calm))
+        assertEquals(listOf(AlertKey.Heat), withdrawn.remove)
+        val saved = AlertMemory.decode(withdrawn.memory.encode())
+        val back = check(saved, time = calm.plusSeconds(900), conditions = hot(calm.plusSeconds(900)))
+        assertEquals(listOf(Alert.Heat(day, true)), back.show)
+        val same = check(back.memory, time = calm.plusSeconds(1800), conditions = hot(calm.plusSeconds(1800)))
+        assertTrue(same.show.isEmpty())
+        val yesterday = Samples.NOW.minusSeconds(86_400)
+        assertTrue("never for an earlier date", check(saved, time = yesterday, conditions = hot(yesterday)).show.isEmpty())
+    }
+
+    @Test
+    fun yesterdaysHeatIsTakenBackAtOnce() {
+        val first = check(conditions = conditionsAt(Samples.NOW, heat = true))
+        val tomorrow = Samples.NOW.plusSeconds(86_400)
+        assertEquals(listOf(AlertKey.Heat), check(first.memory, time = tomorrow).remove)
+    }
+
+    @Test
+    fun memorySavedByTheVersionBeforeStillDecodes() {
+        fun signed(body: String) =
+            body + CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value.toString(16)
+        val words = "A".repeat(43)
+        val old = signed("alerts-1\n$day 1 1\n${Samples.NOW} ${Samples.NOW}\nem9uZQ $words DANGER 1\n")
+        val memory = AlertMemory.decode(old)
+        assertTrue(memory.hasCityAlert)
+        val danger = conditionsAt(Samples.NOW, heat = true, aqi = 320)
+        val next = check(memory, conditions = danger)
+        assertTrue(next.show.isEmpty())
+        assertEquals("the zone is remembered", listOf(AlertKey.Zone("zone")), next.remove)
     }
 
     @Test
@@ -415,7 +467,7 @@ class AlertsTest {
     @Test
     fun damagedOversizedAndUnknownStateReadAsEmpty() {
         val saved = check(zones = listOf(zone)).memory.encode()
-        val otherBody = saved.substring(0, saved.lastIndexOf('\n') + 1).replaceFirst("alerts-1", "alerts-2")
+        val otherBody = saved.substring(0, saved.lastIndexOf('\n') + 1).replaceFirst(Regex("alerts-."), "alerts-9")
         val otherChecksum = CRC32().apply { update(otherBody.toByteArray(Charsets.UTF_8)) }.value.toString(16)
         val corrupt =
             listOf(
