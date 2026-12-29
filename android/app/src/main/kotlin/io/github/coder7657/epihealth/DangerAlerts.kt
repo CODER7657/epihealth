@@ -155,7 +155,7 @@ internal class DangerAlerts(
         known: Known,
         now: Long,
         saved: AlertPlace?,
-        wall: Long = System.currentTimeMillis(),
+        wall: Long,
     ): Boolean =
         synchronized(lock) {
             if (session != started || !allowed()) return false

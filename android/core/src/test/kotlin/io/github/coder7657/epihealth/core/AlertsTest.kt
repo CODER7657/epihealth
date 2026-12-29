@@ -374,7 +374,10 @@ class AlertsTest {
         val same = check(back.memory, time = calm.plusSeconds(1800), conditions = hot(calm.plusSeconds(1800)))
         assertTrue(same.show.isEmpty())
         val yesterday = Samples.NOW.minusSeconds(86_400)
-        assertTrue("never for an earlier date", check(saved, time = yesterday, conditions = hot(yesterday)).show.isEmpty())
+        assertTrue(
+            "never for an earlier date",
+            check(saved, time = yesterday, conditions = hot(yesterday)).show.isEmpty(),
+        )
     }
 
     @Test
@@ -386,8 +389,7 @@ class AlertsTest {
 
     @Test
     fun memorySavedByTheVersionBeforeStillDecodes() {
-        fun signed(body: String) =
-            body + CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value.toString(16)
+        fun signed(body: String) = body + CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value.toString(16)
         val words = "A".repeat(43)
         val old = signed("alerts-1\n$day 1 1\n${Samples.NOW} ${Samples.NOW}\nem9uZQ $words DANGER 1\n")
         val memory = AlertMemory.decode(old)
@@ -492,6 +494,14 @@ class AlertsTest {
     }
 
     @Test
+    fun theLargestMemoryStillDecodes() {
+        val zones = List(1024) { Samples.zone("$it-".padEnd(128, 'x')).copy(expiresAt = zone.expiresAt.plusNanos(1)) }
+        val saved = check(zones = zones).memory.encode()
+        assertEquals(saved, AlertMemory.decode(saved).encode())
+        assertTrue(check(AlertMemory.decode(saved), zones = zones).show.isEmpty())
+    }
+
+    @Test
     fun damagedOversizedAndUnknownStateReadAsEmpty() {
         val saved = check(zones = listOf(zone)).memory.encode()
         val otherBody = saved.substring(0, saved.lastIndexOf('\n') + 1).replaceFirst(Regex("alerts-."), "alerts-9")
@@ -503,7 +513,7 @@ class AlertsTest {
                 saved.dropLast(1),
                 otherBody + otherChecksum,
                 saved.replaceFirst("DANGER", "CAUTION"),
-                "x".repeat(250_001),
+                "x".repeat(300_001),
             )
         for (text in corrupt) {
             assertEquals(AlertMemory().encode(), AlertMemory.decode(text).encode())

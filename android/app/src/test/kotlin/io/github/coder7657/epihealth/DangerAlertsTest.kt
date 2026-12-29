@@ -372,12 +372,22 @@ class DangerAlertsTest {
 
         fun endAt(at: java.time.Instant) {
             list = Answers.ZONES.replace(Regex("\"expires_at\":\"[^\"]*\""), "\"expires_at\":\"$at\"")
-            assertEquals(at, AnswerReader.zones(list!!).zones.single().expiresAt)
+            assertEquals(
+                at,
+                AnswerReader
+                    .zones(list!!)
+                    .zones
+                    .single()
+                    .expiresAt,
+            )
         }
         endAt(end.plusSeconds(6 * 3600))
         assertFalse(runCheck())
         assertEquals(before + 6 * HOUR, timeout())
-        val flags = notices.activeNotifications.single().notification.flags
+        val flags =
+            notices.activeNotifications
+                .single()
+                .notification.flags
         assertTrue("no second sound", flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         // Also when the person has moved on, because the notice is still there.
         see(null, Access.NONE)
@@ -404,6 +414,7 @@ class DangerAlertsTest {
         assertFalse(runCheck())
         assertTrue(notices.activeNotifications.isEmpty())
         // The same place seen again changes nothing.
+        pass(1_000)
         see(Fix.of(23.04, 72.56, 5.0, steady)!!)
         meanwhile = {
             pass(1_000)

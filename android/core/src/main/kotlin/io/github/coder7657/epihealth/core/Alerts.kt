@@ -145,7 +145,11 @@ class AlertMemory internal constructor(
             val zones = linkedMapOf<String, ZoneAlertMemory>()
             for (line in lines.drop(3)) {
                 val fields = line.split(' ')
-                if (fields.size != (if (isOld) 4 else 5) || fields[0].length > 172 || fields[1].length != 43) return null
+                if (fields.size != (if (isOld) 4 else 5) || fields[0].length > 172 ||
+                    fields[1].length != 43
+                ) {
+                    return null
+                }
                 val bytes = tokenDecoder.decode(fields[0])
                 val words = tokenDecoder.decode(fields[1])
                 if (bytes.size !in 1..MAX_ID_BYTES || words.size != 32) return null
@@ -297,7 +301,7 @@ fun Known.alertsAt(
             val measured = weather.observedAt
             if (heat != null) {
                 heatRecovery = null
-                // On the same day only after the alert was taken back. One that the person dismissed is still shown here.
+                // On the same day only after the alert was taken back. Dismissed by the person is not taken back.
                 if (heatDay == null || today > heatDay || (today == heatDay && !heatShown)) {
                     heatDay = today
                     heatShown = true

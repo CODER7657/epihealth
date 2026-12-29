@@ -91,8 +91,16 @@ class DangerSettingTest {
             assertTrue(File(folder, "$name/full").mkdirs())
         }
         show()
-        compose.onNodeWithText("Danger alerts").performScrollTo().performClick().assertIsOff()
-        compose.onNodeWithText("Alerts are off now, but this phone couldn’t save that.", substring = true).assertExists()
+        compose
+            .onNodeWithText("Danger alerts")
+            .performScrollTo()
+            .performClick()
+            .assertIsOff()
+        compose
+            .onNodeWithText(
+                "Alerts are off now, but this phone couldn’t save that.",
+                substring = true,
+            ).assertExists()
     }
 
     @Test
