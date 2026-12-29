@@ -264,6 +264,31 @@ class ServerDaysScreenTest {
     }
 
     @Test
+    fun `the words about ORS and salt come with a note about the doctor, and no other words do`() {
+        show()
+        val note = "if a doctor told you to limit salt, sugar or fluids"
+
+        fun notes(count: Int) = compose.onAllNodesWithText(note, substring = true).assertCountEquals(count)
+        said("both")
+        compose.onNodeWithText("What to do").performClick()
+        for (row in listOf("Drink water", "Eat fruit with a lot of water", "For the air", "For the sun")) {
+            compose.onNodeWithText(row).performScrollTo().performClick()
+            notes(0)
+        }
+        compose.onNodeWithText("Drink ORS or home drinks").performScrollTo().performClick()
+        compose.onNodeWithText("fruit juices with some added salt.", substring = true).assertExists()
+        notes(1)
+        compose.onNodeWithText("Drink ORS or home drinks", substring = true).performScrollTo().performClick()
+        notes(0)
+        compose.runOnIdle { tools.home() }
+        said("warm-air-201")
+        compose.onNodeWithText("What to do").performClick()
+        notes(0)
+        compose.onNodeWithText("For the heat").performScrollTo().performClick()
+        notes(1)
+    }
+
+    @Test
     fun `the worse warning has the first row, and an opened row has every official word`() {
         val body = days.getJSONObject("both").getJSONObject("conditions")
         val warnings = body.getJSONArray("warnings")

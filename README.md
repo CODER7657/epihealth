@@ -142,6 +142,8 @@ uv run --env-file .env.test pytest
 - Photos of labels were tested with made-up labels and with 27 photos of real packs, not with packs in the hand. The app asks about each number that it isn't sure of, and many photos still need typing. A very blurred or badly curved label isn't read.
 - A comparison can say "the same" for 10.0 and 10.4, because the app drops the zero after the point.
 - The Android app draws at most seven sugar cubes. The words give the right number.
+- Additives are listed as read from the photo, but not explained.
+- It doesn't show official alerts from NDMA or IMD yet, and it covers only Ahmedabad.
 - No health expert has reviewed the advice yet. The Android app says so.
 - The Android app is in English only. Hindi and Gujarati need someone who can check the health wording.
 - The air estimate has not been compared with CPCB station readings.

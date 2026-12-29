@@ -171,6 +171,8 @@
     <string name="health_ministry">Health Ministry, India</string>
     <string name="do_drink">Drink water</string>
     <string name="do_ors">Drink ORS or home drinks</string>
+    <!-- Under the official words about ORS and drinks with salt -->
+    <string name="doctor_note">Our note: if a doctor told you to limit salt, sugar or fluids, follow your doctor.</string>
     <string name="do_fruit">Eat fruit with a lot of water</string>
     <string name="do_wear">Wear thin, loose cotton</string>
     <string name="do_go_out">Go out when it is cooler</string>

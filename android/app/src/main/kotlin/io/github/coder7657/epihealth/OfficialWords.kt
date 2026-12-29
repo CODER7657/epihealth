@@ -7,6 +7,7 @@ import io.github.coder7657.epihealth.core.Band
 import io.github.coder7657.epihealth.core.Source
 import io.github.coder7657.epihealth.core.SunLevel
 
+private const val ORS = "Use Oral Rehydration Solution"
 private const val MINISTRY = "Ministry of Health and Family Welfare"
 
 /**
@@ -16,11 +17,14 @@ private const val MINISTRY = "Ministry of Health and Family Welfare"
 private val TITLES =
     mapOf(
         "Drink sufficient water" to R.string.do_drink,
-        "Use Oral Rehydration Solution" to R.string.do_ors,
+        ORS to R.string.do_ors,
         "Eat seasonal fruits" to R.string.do_fruit,
         "Wear thin loose" to R.string.do_wear,
         "If going outdoor" to R.string.do_go_out,
     )
+
+/** It is about salt, sugar and drinking more, which a doctor may have limited for some people. */
+fun needsDoctorNote(advice: String) = advice.startsWith(ORS)
 
 @Composable
 fun shortTitle(advice: String): String? =

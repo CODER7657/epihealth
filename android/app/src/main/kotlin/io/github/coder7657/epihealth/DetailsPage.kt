@@ -166,7 +166,10 @@ private fun OtherAdvice(
             }
         }
     }
-    if (isOpen && other.advice != null) AdviceSource(other.advice.source, shown, look)
+    if (isOpen && other.advice != null) {
+        AdviceSource(other.advice.source, shown, look)
+        if (other.advice.items.any(::needsDoctorNote)) DoctorNote(look)
+    }
 }
 
 @Composable
@@ -208,8 +211,16 @@ private fun AdviceRow(
         Text(title ?: words, style = if (title == null) look.row else look.step)
         if (isOpen && title != null) Text(words, Modifier.padding(top = 6.dp), style = look.lead)
     }
-    if (isOpen) AdviceSource(source, shown, look)
+    if (isOpen) {
+        AdviceSource(source, shown, look)
+        if (needsDoctorNote(words)) DoctorNote(look)
+    }
 }
+
+/** Our own words, so it stays apart from what the source wrote. */
+@Composable
+private fun DoctorNote(look: Look) =
+    Text(stringResource(R.string.doctor_note), Modifier.padding(bottom = 12.dp), style = look.lead)
 
 @Composable
 private fun AdviceSource(
