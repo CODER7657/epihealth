@@ -16,6 +16,27 @@ class Choices(
     /** In a store of their own, so that whatever copies the settings never takes them along. */
     val tips: TipChoices = TipChoices(),
 ) {
+    internal var onSyncChange: (Choice, Boolean) -> Unit = { _, _ -> }
+    internal var beforeDelete: () -> Unit = {}
+
+    internal fun forSync() = SyncChoices(readAloud, showPicture, dialClicks)
+
+    /** This phone can't speak, whatever the other device chose. */
+    private var hasNoVoice = false
+
+    internal fun applySync(next: SyncChoices) {
+        val read = next.read && !hasNoVoice
+        store?.edit {
+            putBoolean(READ_ALOUD, read)
+            putBoolean(SHOW_PICTURE, next.picture)
+            putBoolean(DIAL_CLICKS, next.clicks)
+        }
+        readAloud = read
+        showPicture = next.picture
+        dialClicks = next.clicks
+        isSettingSaved = true
+    }
+
     var readAloud by mutableStateOf(store?.getBoolean(READ_ALOUD, false) ?: false)
         private set
     var showPicture by mutableStateOf(store?.getBoolean(SHOW_PICTURE, true) ?: true)
@@ -26,21 +47,32 @@ class Choices(
     val isAnySaved get() = isSettingSaved || tips.chosen.isNotEmpty()
 
     fun chooseReadAloud(isOn: Boolean) {
+        hasNoVoice = false
         readAloud = isOn
         save(READ_ALOUD, isOn)
+        onSyncChange(Choice.READ, isOn)
+    }
+
+    internal fun turnOffUnavailableVoice() {
+        hasNoVoice = true
+        readAloud = false
+        save(READ_ALOUD, false)
     }
 
     fun choosePicture(isOn: Boolean) {
         showPicture = isOn
         save(SHOW_PICTURE, isOn)
+        onSyncChange(Choice.PICTURE, isOn)
     }
 
     fun chooseClicks(isOn: Boolean) {
         dialClicks = isOn
         save(DIAL_CLICKS, isOn)
+        onSyncChange(Choice.CLICKS, isOn)
     }
 
     fun deleteAll() {
+        beforeDelete()
         store?.edit { clear() }
         readAloud = false
         showPicture = true

@@ -29,6 +29,7 @@ class TodayModel(
             context.getSharedPreferences("choices", Context.MODE_PRIVATE),
             TipChoices(context.getSharedPreferences("tips", Context.MODE_PRIVATE)),
         )
+    private val sync = ChoiceSync(choices, SyncStorage(context), SyncApi(BuildConfig.API_URL), viewModelScope, ::synced)
     private val screenReader = context.getSystemService(AccessibilityManager::class.java)
     private val sound = ClickSound(context) { voice.isSpeaking || screenReader.isSpeaking() }
     val tools =
@@ -38,7 +39,17 @@ class TodayModel(
             choices = choices,
             // A screen reader says the same words already.
             reader = ReadAloud(voice::stop) { if (!screenReader.isTouchExplorationEnabled) voice.say(it) },
-        )
+        ).also { it.sync = sync }
+
+    private fun synced() {
+        if (!choices.readAloud) tools.reader.stop()
+        if (choices.showPicture) {
+            pictures.wake()
+        } else {
+            tools.dial.reset()
+            pictures.sleep()
+        }
+    }
 
     private val photos = PhotoReader(Tesseract(context))
     private val files = context.contentResolver
@@ -95,7 +106,7 @@ class TodayModel(
 
     /** A switch that is on but silent would be a false promise. */
     private fun switchOff() {
-        choices.chooseReadAloud(false)
+        choices.turnOffUnavailableVoice()
         onNoVoice()
     }
 
