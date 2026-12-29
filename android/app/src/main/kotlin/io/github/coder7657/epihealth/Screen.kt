@@ -55,7 +55,7 @@ class Actions(
     val choosePhoto: () -> Unit = {},
 )
 
-enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR, COMPARE }
+enum class Page { MAIN, DETAILS, SOURCES, SETTINGS, LABEL, SUGAR, COMPARE, FOOD, TIPS }
 
 /** What the person did on the screen, and the pictures that are ready. It outlives a turn of the phone. */
 class DayTools(
@@ -176,6 +176,14 @@ fun EpiHealthScreen(
 
                 Page.COMPARE -> {
                     InsideBars(look) { ComparePage(tools.comparing, actions, look) }
+                }
+
+                Page.FOOD -> {
+                    InsideBars(look) { FoodPage(shown, look) }
+                }
+
+                Page.TIPS -> {
+                    InsideBars(look) { TipsPage(shown, look) }
                 }
 
                 Page.SUGAR -> {

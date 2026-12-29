@@ -79,6 +79,7 @@ fun DetailsPage(
     Column(Modifier.padding(top = if (main == null) 8.dp else 20.dp)) {
         others.forEach { OtherAdvice(it, shown, look) }
     }
+    TipsForYou(shown, look)
     if (shown.state.access == Access.APPROXIMATE) PreciseLocation(shown, look)
     Numbers(shown, look)
     Column(Modifier.padding(top = 28.dp)) {
@@ -86,6 +87,7 @@ fun DetailsPage(
             listOf(
                 Page.LABEL to R.string.check_label,
                 Page.COMPARE to R.string.compare_title,
+                Page.TIPS to R.string.tips_title,
                 Page.SOURCES to R.string.sources,
                 Page.SETTINGS to R.string.settings,
             )

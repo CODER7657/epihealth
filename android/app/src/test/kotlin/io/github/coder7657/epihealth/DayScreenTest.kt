@@ -73,7 +73,8 @@ class DayScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val tools = DayTools()
+    private val heard = mutableListOf<String>()
+    private val tools = DayTools(reader = ReadAloud { heard += it })
     private var again = 0
     private val calm = AnswerReader.conditions(Answers.CALM, Area(230, 726))
     private val drink: Advice = AnswerReader.conditions(Answers.CONDITIONS, Area(230, 726)).warnings[0].advice!!
@@ -490,6 +491,26 @@ class DayScreenTest {
         compose.waitForIdle()
         compose.onAllNodesWithText("Turn the dial to see later").assertCountEquals(0)
         assertEquals(before, dial().getBoundsInRoot())
+    }
+
+    @Test
+    fun `a danger for tomorrow that is new after a refresh is spoken, once`() {
+        fun calm(hour: Int) = if (hour < 0) HeatLevel.DANGER else HeatLevel.BELOW
+
+        fun fine(now: String) = state(now, warnings = emptyList(), tomorrow = ::calm, level = ::calm)
+
+        fun hot(now: String) = state(now, warnings = emptyList(), tomorrow = ::hotDay, level = ::calm)
+        tools.choices.chooseReadAloud(true)
+        var next by mutableStateOf(fine("08:00"))
+        compose.setContent { EpiHealthTheme { EpiHealthScreen(next, Actions(), tools) } }
+        compose.waitForIdle()
+        assertEquals("$heard", 1, heard.size)
+        for (answer in listOf(hot("08:10"), hot("08:20"), fine("08:30"), hot("08:40"))) {
+            next = answer
+            compose.waitForIdle()
+        }
+        assertEquals("$heard", 2, heard.size)
+        assertTrue(heard[1], heard[1].endsWith(" Heat danger tomorrow from noon."))
     }
 
     @Test

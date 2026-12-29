@@ -34,7 +34,7 @@ enum class PhotoFailure { NOT_OPENED, TOO_SMALL, TOO_DARK, TOO_BRIGHT, BLURRED, 
 sealed interface PhotoResult {
     data class Found(
         val filled: FilledLabel,
-        /** Every number that the photo showed, for the comparison. */
+        /** Everything that was read, also what the drink's page has no field for. */
         val read: ReadLabel = ReadLabel(),
     ) : PhotoResult
 

@@ -47,7 +47,6 @@ import io.github.coder7657.epihealth.core.LabelField
 import io.github.coder7657.epihealth.core.LabelProblem
 import io.github.coder7657.epihealth.core.Measure
 import io.github.coder7657.epihealth.core.Per
-import io.github.coder7657.epihealth.core.ReadLabel
 import io.github.coder7657.epihealth.core.SugarKind
 import io.github.coder7657.epihealth.core.answer
 
@@ -67,6 +66,9 @@ sealed interface PhotoStep {
 
 /** The label that the person is typing or took a photo of. It is gone when the app ends. */
 class DrinkLabel {
+    /** Every number of the label, for the food page. */
+    val food = FoodNumbers()
+
     var label by mutableStateOf(Label())
         private set
 
@@ -82,8 +84,7 @@ class DrinkLabel {
         private set
 
     /** Every number of the last photo that could be read, also the ones without a box on this page. */
-    var read by mutableStateOf(ReadLabel())
-        private set
+    val read get() = food.read
 
     /** Null until the person says that the numbers are right, and again after every change. */
     var answer by mutableStateOf<LabelAnswer?>(null)
@@ -115,7 +116,7 @@ class DrinkLabel {
         if (photo != PhotoStep.Reading) return
         photo = PhotoStep.Done(result)
         if (result !is PhotoResult.Found) return
-        read = result.read
+        food.fill(result.read)
         // Without sugar or size, only an earlier photo's numbers leave the boxes. Typed ones stay.
         label = if (result.filled.found.isEmpty()) label.without(fromPhoto) else result.filled.label
         fromPhoto = result.filled.found
@@ -136,7 +137,7 @@ class DrinkLabel {
 
     fun clear() {
         change(Label())
-        read = ReadLabel()
+        food.clear()
         photo = PhotoStep.None
     }
 }
@@ -216,6 +217,12 @@ fun LabelPage(
         drink.confirm()
         if (drink.answer is LabelAnswer.Sugar) shown.tools.open(Page.SUGAR)
     })
+    Column(Modifier.padding(top = 12.dp)) {
+        BigButton(R.string.food_open, look, paint, {
+            drink.food.take(label, drink.unsure)
+            shown.tools.open(Page.FOOD)
+        }, isSecond = true)
+    }
 }
 
 private val MEASURES = listOf(Measure.ML to R.string.millilitres, Measure.G to R.string.grams)
@@ -253,7 +260,7 @@ private fun Part(
 /** A number that could be read wrongly. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Agree(
+fun Agree(
     name: String,
     paint: Paint,
     look: Look,
@@ -331,7 +338,7 @@ private fun PhotoResult.words() =
 /** Nothing is chosen at the start, because a guess could be wrong. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Pick(
+fun <T> Pick(
     choices: List<Pair<T, Int>>,
     chosen: T?,
     paint: Paint,
@@ -360,7 +367,7 @@ private fun <T> Pick(
 }
 
 @Composable
-private fun NumberField(
+fun NumberField(
     name: Int,
     text: String,
     paint: Paint,

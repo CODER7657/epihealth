@@ -32,6 +32,7 @@ import io.github.coder7657.epihealth.core.LabelProblem
 import io.github.coder7657.epihealth.core.Loaded
 import io.github.coder7657.epihealth.core.Loading
 import io.github.coder7657.epihealth.core.Measure
+import io.github.coder7657.epihealth.core.Nutrient
 import io.github.coder7657.epihealth.core.Per
 import io.github.coder7657.epihealth.core.SugarKind
 import kotlinx.coroutines.CancellationException
@@ -99,6 +100,25 @@ class PhotoTest {
             val found = read { COLA } as PhotoResult.Found
             assertEquals("10.6", found.filled.label.sugar)
             assertEquals("500", found.filled.label.pack)
+        }
+
+    @Test
+    fun `everything the photo read reaches the page of all numbers`() =
+        runBlocking {
+            val found = read { "$COLA\nIngredients: Water, Sugar, INS 330" } as PhotoResult.Found
+            drink.startReading()
+            drink.onRead(found)
+            assertEquals("44", drink.food.entry.amounts[Nutrient.ENERGY])
+            assertTrue(
+                "${drink.food.read}",
+                drink.food.read.ingredients
+                    .isNotEmpty(),
+            )
+            drink.clear()
+            assertTrue(
+                drink.food.entry.amounts
+                    .isEmpty(),
+            )
         }
 
     @Test
