@@ -46,13 +46,18 @@ data class AlertDecision(
     val show: List<Alert>,
     val remove: List<AlertKey>,
     val memory: AlertMemory,
+    /** Zones that now end at another time. Only a notice that is still showing gets the new one, without a sound. */
+    val update: List<Alert.Zone> = emptyList(),
 )
 
-private const val VERSION = "alerts-1"
+private const val VERSION = "alerts-2"
+private const val OLD_VERSION = "alerts-1"
 private const val MAX_ZONES = 1024
 private const val MAX_ID_BYTES = 128
-private const val MAX_TEXT = 250_000
-private val CLEAR_AIR_FOR = Duration.ofHours(3)
+private const val MAX_TEXT = 300_000
+
+/** For heat and for air. A shorter calm is not over yet, so a reading near the limit gives no flood of alerts. */
+private val CLEAR_FOR = Duration.ofHours(3)
 private val tokenEncoder = Base64.getUrlEncoder().withoutPadding()
 private val tokenDecoder = Base64.getUrlDecoder()
 
@@ -60,9 +65,11 @@ internal data class ZoneAlertMemory(
     val words: String,
     val severity: Severity,
     val shown: Boolean,
+    /** When its notice goes away. Null when an older version saved it. */
+    val expiresAt: Instant?,
 )
 
-internal data class AirRecovery(
+internal data class Recovery(
     val first: Instant,
     val latest: Instant,
 )
@@ -73,7 +80,8 @@ class AlertMemory internal constructor(
     internal val heatDay: LocalDate?,
     internal val heatShown: Boolean,
     internal val airShown: Boolean,
-    internal val recovery: AirRecovery?,
+    internal val recovery: Recovery?,
+    internal val heatRecovery: Recovery? = null,
 ) {
     constructor() : this(emptyMap(), null, false, false, null)
 
@@ -83,15 +91,23 @@ class AlertMemory internal constructor(
     /** Nobody knows any more if the person is in the city. Back there, a danger is said again. */
     fun withoutCityAlerts() = AlertMemory(zones, null, false, false, null)
 
-    fun encode(): String {
+    fun encode() = encode(VERSION)
+
+    private fun encode(version: String): String {
         val body =
             buildString {
-                appendLine(VERSION)
+                appendLine(version)
                 appendLine("${heatDay ?: "-"} ${heatShown.flag()} ${airShown.flag()}")
-                appendLine("${recovery?.first ?: "-"} ${recovery?.latest ?: "-"}")
+                append("${recovery?.first ?: "-"} ${recovery?.latest ?: "-"}")
+                if (version != OLD_VERSION) {
+                    append(" ${heatRecovery?.first ?: "-"} ${heatRecovery?.latest ?: "-"}")
+                }
+                appendLine()
                 for ((id, zone) in zones) {
                     val token = tokenEncoder.encodeToString(id.toByteArray(Charsets.UTF_8))
-                    appendLine("$token ${zone.words} ${zone.severity.name} ${zone.shown.flag()}")
+                    append("$token ${zone.words} ${zone.severity.name} ${zone.shown.flag()}")
+                    if (version != OLD_VERSION) append(" ${zone.expiresAt ?: "-"}")
+                    appendLine()
                 }
             }
         return body + checksum(body)
@@ -114,27 +130,26 @@ class AlertMemory internal constructor(
             val body = text.substring(0, end)
             if (text.substring(end) != checksum(body)) return null
             val lines = body.dropLast(1).split('\n')
-            if (lines.size !in 3..(MAX_ZONES + 3) || lines[0] != VERSION) return null
+            val isOld = lines[0] == OLD_VERSION
+            if (lines.size !in 3..(MAX_ZONES + 3) || (!isOld && lines[0] != VERSION)) return null
             val flags = lines[1].split(' ')
             val times = lines[2].split(' ')
-            if (flags.size != 3 || times.size != 2) return null
+            if (flags.size != 3 || times.size != if (isOld) 2 else 4) return null
             val day = flags[0].takeUnless { it == "-" }?.let(LocalDate::parse)
             val heat = flags[1].flagOrNull() ?: return null
             val air = flags[2].flagOrNull() ?: return null
             if (heat && day == null) return null
-            val recovery =
-                if (times == listOf("-", "-")) {
-                    null
-                } else {
-                    val first = Instant.parse(times[0])
-                    val latest = Instant.parse(times[1])
-                    if (!air || latest < first || Duration.between(first, latest) >= CLEAR_AIR_FOR) return null
-                    AirRecovery(first, latest)
-                }
+            val recovery = recovery(times.take(2))
+            val heatRecovery = recovery(times.drop(2))
+            if ((recovery != null && !air) || (heatRecovery != null && !heat)) return null
             val zones = linkedMapOf<String, ZoneAlertMemory>()
             for (line in lines.drop(3)) {
                 val fields = line.split(' ')
-                if (fields.size != 4 || fields[0].length > 172 || fields[1].length != 43) return null
+                if (fields.size != (if (isOld) 4 else 5) || fields[0].length > 172 ||
+                    fields[1].length != 43
+                ) {
+                    return null
+                }
                 val bytes = tokenDecoder.decode(fields[0])
                 val words = tokenDecoder.decode(fields[1])
                 if (bytes.size !in 1..MAX_ID_BYTES || words.size != 32) return null
@@ -142,9 +157,17 @@ class AlertMemory internal constructor(
                 val severity = Severity.valueOf(fields[2])
                 val shown = fields[3].flagOrNull() ?: return null
                 if (shown && severity != Severity.DANGER) return null
-                if (zones.put(id, ZoneAlertMemory(fields[1], severity, shown)) != null) return null
+                val expiresAt = fields.getOrNull(4)?.takeUnless { it == "-" }?.let(Instant::parse)
+                if (zones.put(id, ZoneAlertMemory(fields[1], severity, shown, expiresAt)) != null) return null
             }
-            return AlertMemory(zones, day, heat, air, recovery).takeIf { it.encode() == text }
+            return AlertMemory(zones, day, heat, air, recovery, heatRecovery).takeIf { it.encode(lines[0]) == text }
+        }
+
+        private fun recovery(times: List<String>): Recovery? {
+            if (times.all { it == "-" }) return null
+            val (first, latest) = times.map(Instant::parse)
+            require(latest >= first && Duration.between(first, latest) < CLEAR_FOR)
+            return Recovery(first, latest)
         }
     }
 }
@@ -195,6 +218,7 @@ fun Known.alertsAt(
     val inCity = past != null && !city.failed && past.inside(city.last?.value)
     val show = mutableListOf<Alert>()
     val remove = mutableListOf<AlertKey>()
+    val update = mutableListOf<Alert.Zone>()
     val loadedZones = zones.last
     val report =
         try {
@@ -205,18 +229,26 @@ fun Known.alertsAt(
     val rememberedZones = memory.zones.toMutableMap()
     if (loadedZones != null && zones.isFresh(now, TRUST_ZONES_MS) && loadedZones.at in loadedZones.askedAt..now) {
         val list = loadedZones.value
+        val serverNow = list.serverNow.plusMillis(now - loadedZones.at)
         val byId = list.zones.associateBy { it.id }
         if (list.brokenIds.isEmpty() && byId.size == list.zones.size && list.zones.none { it.isKept }) {
-            val earliest = list.serverNow.plusMillis(now - loadedZones.at)
             for ((id, before) in memory.zones) {
                 val current = byId[id]
                 val shown =
-                    before.shown && current != null && earliest < current.expiresAt &&
+                    before.shown && current != null && serverNow < current.expiresAt &&
                         current.severity == Severity.DANGER
                 if (before.shown && !shown) remove += AlertKey.Zone(id)
                 val severity = if (current?.severity == Severity.CAUTION) Severity.CAUTION else before.severity
                 rememberedZones[id] = before.copy(severity = severity, shown = shown)
             }
+        }
+        for (zone in list.zones) {
+            val before = rememberedZones[zone.id] ?: continue
+            if (!before.shown || before.expiresAt == zone.expiresAt || zone.isKept) continue
+            if (zone.severity != Severity.DANGER || zone.expiresAt <= serverNow) continue
+            if (list.zones.count { it.id == zone.id } > 1) continue
+            rememberedZones[zone.id] = before.copy(expiresAt = zone.expiresAt)
+            update += Alert.Zone(zone.id, zone.hazard, zone.expiresAt)
         }
         val here = (where as? Whereabouts.Found)?.fix
         val live = here != null && !here.isTest && now - here.takenAt in 0..TRUST_FIX_MS
@@ -233,14 +265,16 @@ fun Known.alertsAt(
                 if (!zone.id.canRemember()) continue
                 val before = memory.zones[zone.id]
                 val words = zone.words()
-                if (before != null && before.severity == Severity.DANGER && before.words == words) continue
+                // Its notice is gone when the zone was taken back, or went on after the end that was known then.
+                val isSaid = before != null && before.shown && before.expiresAt?.let { it <= serverNow } != true
+                if (isSaid && before.severity == Severity.DANGER && before.words == words) continue
                 if (zone.id !in rememberedZones && rememberedZones.size >= MAX_ZONES) {
                     val forgotten =
                         rememberedZones.entries.firstOrNull { !it.value.shown && it.key !in byId }
                             ?: continue
                     rememberedZones.remove(forgotten.key)
                 }
-                rememberedZones[zone.id] = ZoneAlertMemory(words, zone.severity, true)
+                rememberedZones[zone.id] = ZoneAlertMemory(words, zone.severity, true, zone.expiresAt)
                 show += Alert.Zone(zone.id, zone.hazard, zone.expiresAt)
             }
         }
@@ -250,6 +284,7 @@ fun Known.alertsAt(
     var heatShown = memory.heatShown
     var airShown = memory.airShown
     var recovery = memory.recovery
+    var heatRecovery = memory.heatRecovery
     val clock = report.serverNow?.takeIf { loadedZones == null || loadedZones.at in loadedZones.askedAt..now }
     val conditions = report.conditions
     val loadedConditions = lastConditions.last
@@ -265,13 +300,23 @@ fun Known.alertsAt(
                 weather.hasWholeDay(today)
         if (weather.available && Gap.WEATHER_OLD !in report.gaps) {
             val heat = report.heatToday(today, clock, conditions)
-            if (heat != null && (heatDay == null || today > heatDay)) {
-                heatDay = today
-                heatShown = true
-                show += heat
-            } else if (complete && heat == null && heatShown && heatDay != null && today >= heatDay) {
-                heatShown = false
-                remove += AlertKey.Heat
+            val measured = weather.observedAt
+            if (heat != null) {
+                heatRecovery = null
+                // On the same day only after the alert was taken back. Dismissed by the person is not taken back.
+                if (heatDay == null || today > heatDay || (today == heatDay && !heatShown)) {
+                    heatDay = today
+                    heatShown = true
+                    show += heat
+                }
+            } else if (complete && heatShown && heatDay != null && today >= heatDay && measured != null) {
+                val calm = heatRecovery?.advance(measured) ?: Recovery(measured, measured)
+                heatRecovery = calm
+                if (today > heatDay || calm.isOver) {
+                    heatShown = false
+                    heatRecovery = null
+                    remove += AlertKey.Heat
+                }
             }
         }
 
@@ -291,9 +336,9 @@ fun Known.alertsAt(
                 recovery = null
             } else if (complete && airShown && index != null && air.overall != null) {
                 if (airLevel(index) <= AirLevel.MODERATE && warnings.all { it.airTrouble == AirTrouble.CARE }) {
-                    val better = recovery?.advance(observed) ?: AirRecovery(observed, observed)
+                    val better = recovery?.advance(observed) ?: Recovery(observed, observed)
                     recovery = better
-                    if (Duration.between(better.first, better.latest) >= CLEAR_AIR_FOR) {
+                    if (better.isOver) {
                         airShown = false
                         recovery = null
                         remove += AlertKey.Air
@@ -304,7 +349,8 @@ fun Known.alertsAt(
             }
         }
     }
-    return AlertDecision(show, remove, AlertMemory(rememberedZones, heatDay, heatShown, airShown, recovery))
+    val next = AlertMemory(rememberedZones, heatDay, heatShown, airShown, recovery, heatRecovery)
+    return AlertDecision(show, remove, next, update.filter { zone -> show.none { it.key == zone.key } })
 }
 
 private fun String.canRemember(): Boolean {
@@ -312,10 +358,12 @@ private fun String.canRemember(): Boolean {
     return bytes.size in 1..MAX_ID_BYTES && bytes.toString(Charsets.UTF_8) == this
 }
 
-private fun AirRecovery.advance(observed: Instant): AirRecovery =
+private val Recovery.isOver get() = Duration.between(first, latest) >= CLEAR_FOR
+
+private fun Recovery.advance(observed: Instant): Recovery =
     when {
         observed <= latest -> this
-        Duration.between(latest, observed) > CLEAR_AIR_FOR -> AirRecovery(observed, observed)
+        Duration.between(latest, observed) > CLEAR_FOR -> Recovery(observed, observed)
         else -> copy(latest = observed)
     }
 

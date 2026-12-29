@@ -1,11 +1,14 @@
 package io.github.coder7657.epihealth
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -42,12 +46,16 @@ class DangerAlertsTest {
     private var weather = 0
     private var cityAnswers = true
     private var asked = 0
+
+    /** What the open app does while the check waits for an answer. */
+    private var meanwhile: () -> Unit = {}
     private val server =
         object : Server {
             override suspend fun city() = if (online && cityAnswers) AnswerReader.city(Answers.CITY) else null
 
             override suspend fun zones(): ZoneList? {
                 asked++
+                meanwhile()
                 return if (online) list?.let(AnswerReader::zones) else null
             }
 
@@ -67,6 +75,9 @@ class DangerAlertsTest {
     private val start = 1_800_000_000_000L
     private var steady = 1_000L
     private var wall = start
+
+    @Before
+    fun allowLocation() = shadowOf(app).grantPermissions(ACCESS_COARSE_LOCATION)
 
     private fun pass(millis: Long) {
         steady += millis
@@ -343,6 +354,142 @@ class DangerAlertsTest {
         enable()
         see()
         assertTrue(file.exists())
+    }
+
+    private fun timeout() =
+        notices.activeNotifications
+            .single()
+            .notification.timeoutAfter
+
+    @Test
+    fun aZoneThatEndsLaterOrEarlierChangesItsNoticeSilentlyAndNeverBringsItBack() {
+        enable()
+        see()
+        assertFalse(runCheck())
+        val zone = sample.zones.single()
+        val end = zone.expiresAt
+        val before = timeout()
+
+        fun endAt(at: java.time.Instant) {
+            list = Answers.ZONES.replace(Regex("\"expires_at\":\"[^\"]*\""), "\"expires_at\":\"$at\"")
+            assertEquals(
+                at,
+                AnswerReader
+                    .zones(list!!)
+                    .zones
+                    .single()
+                    .expiresAt,
+            )
+        }
+        endAt(end.plusSeconds(6 * 3600))
+        assertFalse(runCheck())
+        assertEquals(before + 6 * HOUR, timeout())
+        val flags =
+            notices.activeNotifications
+                .single()
+                .notification.flags
+        assertTrue("no second sound", flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        // Also when the person has moved on, because the notice is still there.
+        see(null, Access.NONE)
+        endAt(end.minusSeconds(60))
+        assertFalse(runCheck())
+        assertEquals(before - 60_000, timeout())
+        notices.cancelAll()
+        see()
+        endAt(end.plusSeconds(3600))
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun aPlaceThatChangesDuringTheCheckGetsNoAlertAndTheNextCheckUsesTheNewOne() {
+        enable()
+        see()
+        index = 350
+        meanwhile = { see(Fix.of(19.07, 72.87, 5.0, steady)!!) }
+        pass(1_000)
+        assertTrue("try again", runCheck())
+        assertTrue(titles().toString(), notices.activeNotifications.isEmpty())
+        meanwhile = {}
+        assertFalse(runCheck())
+        assertTrue(notices.activeNotifications.isEmpty())
+        // The same place seen again changes nothing.
+        pass(1_000)
+        see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        meanwhile = {
+            pass(1_000)
+            see(Fix.of(23.04, 72.56, 5.0, steady)!!)
+        }
+        assertFalse(runCheck())
+        assertEquals(2, notices.activeNotifications.size)
+    }
+
+    @Test
+    fun locationTakenAwayDuringTheCheckDeletesThePlaceAndPostsNothing() {
+        enable()
+        see()
+        meanwhile = { shadowOf(app).denyPermissions(ACCESS_COARSE_LOCATION) }
+        assertTrue("try again", runCheck())
+        assertTrue(titles().toString(), notices.activeNotifications.isEmpty())
+        assertFalse(file.exists())
+    }
+
+    private val prefs = File(app.dataDir, "shared_prefs")
+
+    /** What a new process would find on the phone. */
+    private fun consentOnDisk() =
+        prefs.walk().any { it.isFile && it.name.startsWith("danger.xml") && "name=\"session\"" in it.readText() }
+
+    private fun enableOnDisk() {
+        enable()
+        assertTrue(store.edit().putString("memory", "x").commit())
+        assertTrue(consentOnDisk())
+    }
+
+    /** A phone that stops the process before it writes what was left for later. */
+    private class StoppedEarly(
+        app: Context,
+    ) : ContextWrapper(app) {
+        override fun getSharedPreferences(
+            name: String,
+            mode: Int,
+        ): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor {
+                    val editor = real.edit()
+                    return object : SharedPreferences.Editor by editor {
+                        override fun clear() = apply { editor.clear() }
+
+                        override fun apply() = Unit
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun offIsOnTheDiskBeforeStopReturns() {
+        enableOnDisk()
+        assertTrue(DangerAlerts(StoppedEarly(app)).stop())
+        assertFalse(consentOnDisk())
+        assertFalse(DangerAlerts(app).enabled)
+    }
+
+    @Test
+    fun offStaysOffWhenThePhoneCannotWriteIt() {
+        enableOnDisk()
+        // Android keeps the old file under this name when a write fails, and reads it at the next start.
+        val file = File(prefs, "danger.xml")
+        assertTrue(file.renameTo(File(prefs, "danger.xml.bak")))
+        assertTrue(File(file, "full").mkdirs())
+        alerts.stop()
+        assertFalse(consentOnDisk())
+        assertFalse(alerts.enabled)
+        assertNull(alerts.session)
+        assertTrue(file.deleteRecursively())
+        enable()
+        assertTrue(DangerAlerts(app).enabled)
     }
 
     private fun warnOfAir() {

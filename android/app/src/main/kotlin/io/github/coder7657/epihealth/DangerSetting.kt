@@ -21,23 +21,23 @@ internal fun DangerSetting(
     look: Look,
 ) {
     val context = LocalContext.current
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<Int?>(null) }
     var asking by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(RequestPermission()) { asking = false }
     Switch(R.string.danger_alerts, R.string.danger_note, alerts.enabled, shown, look) { on ->
         if (on) {
-            failed = !alerts.start()
-            if (!failed && Build.VERSION.SDK_INT >= 33 &&
+            failed = if (alerts.start()) null else R.string.danger_failed
+            if (failed == null && Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED
             ) {
                 asking = true
                 permission.launch(POST_NOTIFICATIONS)
             }
         } else {
-            alerts.stop()
+            failed = if (alerts.stop()) null else R.string.danger_not_off
         }
     }
-    if (failed) Text(stringResource(R.string.danger_failed), style = look.lead)
+    failed?.let { Text(stringResource(it), style = look.lead) }
     // Read again with every new state, because the place may have just been saved.
     if (alerts.enabled && shown.state.run { alerts.savedPlace() == null }) {
         Text(stringResource(R.string.danger_no_place), style = look.source)

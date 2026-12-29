@@ -26,6 +26,7 @@ import io.github.coder7657.epihealth.core.CITY_TIME
 import io.github.coder7657.epihealth.core.Fix
 import io.github.coder7657.epihealth.core.Known
 import io.github.coder7657.epihealth.core.alertsAt
+import java.io.File
 import java.time.Duration
 import java.util.UUID
 
@@ -122,26 +123,46 @@ internal class DangerAlerts(
         wall: Long = System.currentTimeMillis(),
     ): AlertPlace? = session?.let { place.read(it, steady, wall) }
 
-    fun stop() =
+    /** False when the phone could not save it. Everything is off then, but may be on after a restart. */
+    @SuppressLint("UseKtx") // Its edit() does not say if the write worked.
+    fun stop(): Boolean =
         synchronized(lock) {
             enabled = false
+            // Written before anything else, so that a stopped process can't bring the alerts back.
+            // The file is empty then, so the main thread waits only a moment.
+            val isSaved = store.edit().clear().commit() || forgetFiles()
             written = null
             place.clear()
-            store.edit { clear() }
             jobs.cancel(JOB)
             notices.cancelAll()
+            isSaved
         }
 
-    /** A check already on its way when switched off cannot put an alert back, even after another opt-in. */
+    /** A full phone can still delete. After a failed write Android would read the old copy at the next start. */
+    private fun forgetFiles(): Boolean {
+        val folder = File(app.dataDir, "shared_prefs")
+        val files = listOf(File(folder, "$CHANNEL.xml.bak"), File(folder, "$CHANNEL.xml"))
+        files.forEach { it.delete() }
+        return files.none { it.exists() }
+    }
+
+    /**
+     * A check already on its way when switched off cannot put an alert back, even after another opt-in.
+     * True when the place changed since [saved] was read. Then nothing is said, and the check must run again.
+     */
     @SuppressLint("MissingPermission") // allowed() checks the permission and the channel before posting.
     fun publish(
         started: String,
         known: Known,
         now: Long,
         saved: AlertPlace?,
-    ): Unit =
+        wall: Long,
+    ): Boolean =
         synchronized(lock) {
-            if (session != started || !allowed()) return
+            if (session != started || !allowed()) return false
+            // The open app may have saved another place while the answers were on their way.
+            saw(null, AndroidLocation(app).access())
+            if (savedPlace(now, wall)?.place != saved?.place) return true
             val city = known.city.last?.value
             if (saved == null || (city != null && !known.city.failed && !saved.inside(city))) {
                 losePlace(started)
@@ -157,11 +178,17 @@ internal class DangerAlerts(
                 for (alert in decision.show) {
                     notices.notify(alert.key.tag, JOB, notification(alert, known, now))
                 }
+                // A notice that the person took away stays away. For the others Android makes no sound again.
+                val showing = notices.activeNotifications.map { it.tag }
+                for (zone in decision.update.filter { it.key.tag in showing }) {
+                    notices.notify(zone.key.tag, JOB, notification(zone, known, now))
+                }
             } catch (_: SecurityException) {
-                return
+                return false
             }
             // A crash here can repeat a post with the same tag. Saving first could silence it forever.
             if (allowed()) store.edit { putString(MEMORY, decision.memory.encode()) }
+            false
         }
 
     /**

@@ -47,7 +47,8 @@ fun GoodTimePage(
         SourceLink(name, Source(name, AIR_SOURCE), shown.actions, look)
     }
     if (hours.windows.isNotEmpty()) {
-        Text(stringResource(R.string.outside_not_safe), style = look.lead)
+        val words = if (hours.airNeedsCare) R.string.outside_only_air else R.string.outside_not_safe
+        Text(stringResource(words), style = look.lead)
     } else {
         for (gap in report.gaps) Text(stringResource(gap.words()), style = look.lead)
     }

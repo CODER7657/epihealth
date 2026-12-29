@@ -117,9 +117,12 @@ class AlertsTest {
         val changedTime = zone.copy(expiresAt = zone.expiresAt.plusSeconds(60), shape = Samples.zone().shape)
         val same = check(danger.memory, zones = listOf(changedTime))
         assertTrue(same.show.isEmpty())
+        assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, changedTime.expiresAt)), same.update)
+        assertTrue(check(AlertMemory.decode(same.memory.encode()), zones = listOf(changedTime)).update.isEmpty())
         val changedWords = changedTime.copy(advice = Advice(null, listOf("Stay indoors."), Samples.SOURCE))
         val update = check(same.memory, zones = listOf(changedWords))
         assertEquals(1, update.show.size)
+        assertTrue("one notice is enough", update.update.isEmpty())
         assertTrue(check(update.memory, zones = listOf(changedWords)).show.isEmpty())
         val eased = check(update.memory, zones = listOf(changedWords.copy(severity = Severity.CAUTION)))
         assertEquals(listOf(AlertKey.Zone(zone.id)), eased.remove)
@@ -327,7 +330,7 @@ class AlertsTest {
         }
 
         val first = check(conditions = hot)
-        val recovering = check(first.memory, conditions = conditionsAt(Samples.NOW, heat = true))
+        val recovering = check(first.memory, conditions = conditionsAt(Samples.NOW))
         val later = Samples.NOW.plusSeconds(3 * 3600L)
         for (answer in partialAnswers(conditionsAt(later))) {
             for (saved in listOf(first.memory, recovering.memory)) {
@@ -340,7 +343,85 @@ class AlertsTest {
         val full = check(recovering.memory, time = later)
         assertEquals(listOf(AlertKey.Heat, AlertKey.Air), full.remove)
         val returned = conditionsAt(later, heat = true, aqi = 320)
-        assertEquals(listOf(Alert.Air(320)), check(full.memory, time = later, conditions = returned).show)
+        val again = listOf(Alert.Heat(day, true), Alert.Air(320))
+        assertEquals(again, check(full.memory, time = later, conditions = returned).show)
+    }
+
+    @Test
+    fun heatThatComesBackOnTheSameDayAlertsAgainOnlyAfterAConfirmedWithdrawal() {
+        fun hot(time: Instant) = conditionsAt(time, heat = true)
+        val first = check(conditions = hot(Samples.NOW))
+        assertEquals(listOf(Alert.Heat(day, true)), first.show)
+        // Around the limit: calm for a moment is not over, and the same danger is not said again and again.
+        var memory = first.memory
+        for (quarter in 1..8) {
+            val time = Samples.NOW.plusSeconds(quarter * 900L)
+            val answer = if (quarter % 2 == 0) hot(time) else conditionsAt(time)
+            val result = check(memory, time = time, conditions = answer)
+            assertTrue("check $quarter", result.show.isEmpty() && result.remove.isEmpty())
+            memory = AlertMemory.decode(result.memory.encode())
+        }
+        val calmFrom = Samples.NOW.plusSeconds(9 * 900L)
+        memory = check(memory, time = calmFrom, conditions = conditionsAt(calmFrom)).memory
+        val calm = calmFrom.plusSeconds(3 * 3600L)
+        val stale = check(memory, time = calm, conditions = conditionsAt(calmFrom))
+        assertTrue("one measurement twice proves nothing", stale.remove.isEmpty())
+        val withdrawn = check(AlertMemory.decode(stale.memory.encode()), time = calm, conditions = conditionsAt(calm))
+        assertEquals(listOf(AlertKey.Heat), withdrawn.remove)
+        val saved = AlertMemory.decode(withdrawn.memory.encode())
+        val back = check(saved, time = calm.plusSeconds(900), conditions = hot(calm.plusSeconds(900)))
+        assertEquals(listOf(Alert.Heat(day, true)), back.show)
+        val same = check(back.memory, time = calm.plusSeconds(1800), conditions = hot(calm.plusSeconds(1800)))
+        assertTrue(same.show.isEmpty())
+        val yesterday = Samples.NOW.minusSeconds(86_400)
+        assertTrue(
+            "never for an earlier date",
+            check(saved, time = yesterday, conditions = hot(yesterday)).show.isEmpty(),
+        )
+    }
+
+    @Test
+    fun yesterdaysHeatIsTakenBackAtOnce() {
+        val first = check(conditions = conditionsAt(Samples.NOW, heat = true))
+        val tomorrow = Samples.NOW.plusSeconds(86_400)
+        assertEquals(listOf(AlertKey.Heat), check(first.memory, time = tomorrow).remove)
+    }
+
+    @Test
+    fun memorySavedByTheVersionBeforeStillDecodes() {
+        fun signed(body: String) = body + CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value.toString(16)
+        val words = "A".repeat(43)
+        val old = signed("alerts-1\n$day 1 1\n${Samples.NOW} ${Samples.NOW}\nem9uZQ $words DANGER 1\n")
+        val memory = AlertMemory.decode(old)
+        assertTrue(memory.hasCityAlert)
+        val danger = conditionsAt(Samples.NOW, heat = true, aqi = 320)
+        val next = check(memory, conditions = danger)
+        assertTrue(next.show.isEmpty())
+        assertEquals("the zone is remembered", listOf(AlertKey.Zone("zone")), next.remove)
+        val still = check(memory, zones = listOf(zone.copy(id = "zone")), place = null)
+        assertEquals("its end was not saved", listOf(zone.expiresAt), still.update.map { it.expiresAt })
+    }
+
+    @Test
+    fun aNewEndOnlyCountsFromAZoneThatCanBeTrusted() {
+        val first = check(zones = listOf(zone))
+        val longer = zone.copy(expiresAt = zone.expiresAt.plusSeconds(3600))
+        val shorter = zone.copy(expiresAt = zone.expiresAt.minusSeconds(60))
+        for (changed in listOf(longer, shorter)) {
+            assertEquals(1, check(first.memory, zones = listOf(changed), brokenIds = listOf(null)).update.size)
+            assertEquals(1, check(first.memory, zones = listOf(changed), place = null).update.size)
+        }
+        val ignored =
+            listOf(
+                check(first.memory, zones = listOf(longer), zonesFailed = true),
+                check(first.memory, zones = listOf(longer), zoneAge = TRUST_ZONES_MS + 1),
+                check(first.memory, zones = listOf(longer, shorter)),
+                check(first.memory, zones = listOf(longer.copy(isKept = true))),
+                check(first.memory, zones = listOf(longer.copy(severity = Severity.CAUTION))),
+                check(first.memory, zones = listOf(zone.copy(expiresAt = Samples.NOW)), brokenIds = listOf(null)),
+                check(zones = listOf(longer), place = null),
+            )
+        for (result in ignored) assertTrue(result.update.isEmpty())
     }
 
     @Test
@@ -413,9 +494,17 @@ class AlertsTest {
     }
 
     @Test
+    fun theLargestMemoryStillDecodes() {
+        val zones = List(1024) { Samples.zone("$it-".padEnd(128, 'x')).copy(expiresAt = zone.expiresAt.plusNanos(1)) }
+        val saved = check(zones = zones).memory.encode()
+        assertEquals(saved, AlertMemory.decode(saved).encode())
+        assertTrue(check(AlertMemory.decode(saved), zones = zones).show.isEmpty())
+    }
+
+    @Test
     fun damagedOversizedAndUnknownStateReadAsEmpty() {
         val saved = check(zones = listOf(zone)).memory.encode()
-        val otherBody = saved.substring(0, saved.lastIndexOf('\n') + 1).replaceFirst("alerts-1", "alerts-2")
+        val otherBody = saved.substring(0, saved.lastIndexOf('\n') + 1).replaceFirst(Regex("alerts-."), "alerts-9")
         val otherChecksum = CRC32().apply { update(otherBody.toByteArray(Charsets.UTF_8)) }.value.toString(16)
         val corrupt =
             listOf(
@@ -424,7 +513,7 @@ class AlertsTest {
                 saved.dropLast(1),
                 otherBody + otherChecksum,
                 saved.replaceFirst("DANGER", "CAUTION"),
-                "x".repeat(250_001),
+                "x".repeat(300_001),
             )
         for (text in corrupt) {
             assertEquals(AlertMemory().encode(), AlertMemory.decode(text).encode())
@@ -470,8 +559,10 @@ class AlertsTest {
                 for (candidate in available) {
                     if (partialZones && candidate.severity == Severity.CAUTION) continue
                     val old = seen[candidate.id]
+                    // Without its notice, a danger that comes back or goes on is a new one for the person.
+                    val isGone = candidate.id !in shown || (old != null && old.expiresAt <= time)
                     if (candidate.severity == Severity.DANGER &&
-                        (old == null || old.severity == Severity.CAUTION || old.title != candidate.title)
+                        (old == null || old.severity == Severity.CAUTION || old.title != candidate.title || isGone)
                     ) {
                         assertTrue(expected.add(AlertKey.Zone(candidate.id)))
                         shown.add(candidate.id)
@@ -515,6 +606,35 @@ class AlertsTest {
         conditionsArea = Area.of(home),
         where = Whereabouts.Found(Fix.of(home.lat, home.lon, 5.0, now)!!),
     )
+
+    /** Its notice went away at the old end, so the danger is on nobody's phone any more. */
+    @Test
+    fun aZoneThatGoesOnAfterItsOldEndIsSaidAgainOnce() {
+        val first = check(zones = listOf(zone))
+        val longer = zone.copy(expiresAt = zone.expiresAt.plusSeconds(6 * 3600))
+        val justBefore = check(first.memory, zone.expiresAt.minusSeconds(1), zones = listOf(longer))
+        assertTrue(justBefore.show.isEmpty())
+        assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, longer.expiresAt)), justBefore.update)
+        for (late in listOf(0L, 600L)) {
+            val time = zone.expiresAt.plusSeconds(late)
+            val again = check(first.memory, time, zones = listOf(longer))
+            assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, longer.expiresAt)), again.show)
+            assertTrue(again.update.isEmpty())
+            assertTrue(again.remove.isEmpty())
+            val saved = checkNotNull(AlertMemory.decode(again.memory.encode()))
+            assertTrue(check(saved, time.plusSeconds(900), zones = listOf(longer)).show.isEmpty())
+        }
+    }
+
+    @Test
+    fun aZoneThatWasTakenBackAndReturnsIsSaidAgain() {
+        val first = check(zones = listOf(zone))
+        val gone = check(first.memory, Samples.NOW.plusSeconds(60))
+        assertEquals(listOf(AlertKey.Zone(zone.id)), gone.remove)
+        val back = check(gone.memory, Samples.NOW.plusSeconds(120), zones = listOf(zone))
+        assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, zone.expiresAt)), back.show)
+        assertTrue(check(back.memory, Samples.NOW.plusSeconds(180), zones = listOf(zone)).show.isEmpty())
+    }
 
     @Test
     fun heatAndAirAreFoundWhenTheZonesFail() {

@@ -99,12 +99,11 @@ private fun SetUpSync(
     look: Look,
 ) {
     var isTyping by rememberSaveable { mutableStateOf(false) }
-    var input by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     if (isTyping) {
         OutlinedTextField(
-            value = input,
-            onValueChange = { input = it.take(129) },
+            value = sync.typed,
+            onValueChange = { sync.typed = it.take(129) },
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.sync_type)) },
             keyboardOptions =
@@ -123,12 +122,13 @@ private fun SetUpSync(
                     cursorColor = paint.text,
                 ),
         )
+        Text(stringResource(R.string.sync_replaces), style = look.row)
         BigButton(R.string.sync_join, look, paint, {
             focus.clearFocus()
-            sync.join(input)
+            sync.join(sync.typed)
         }, isEnabled = !sync.isBusy)
         BigButton(R.string.sync_cancel_code, look, paint, {
-            input = ""
+            sync.typed = ""
             isTyping = false
         }, isEnabled = !sync.isBusy, isSecond = true)
     } else {

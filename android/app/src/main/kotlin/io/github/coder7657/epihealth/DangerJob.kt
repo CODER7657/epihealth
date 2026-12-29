@@ -76,6 +76,6 @@ internal suspend fun DangerAlerts.check(
             }
         }
         known = known.copy(zones = list.await())
-        publish(started, known, clock(), saved)
-        known.zones.failed || known.city.failed || known.lastConditions.failed
+        val isPlaceNew = publish(started, known, clock(), saved, wall())
+        isPlaceNew || known.zones.failed || known.city.failed || known.lastConditions.failed
     }
