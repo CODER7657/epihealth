@@ -7,6 +7,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -419,6 +421,64 @@ class DangerAlertsTest {
         assertTrue("try again", runCheck())
         assertTrue(titles().toString(), notices.activeNotifications.isEmpty())
         assertFalse(file.exists())
+    }
+
+    private val prefs = File(app.dataDir, "shared_prefs")
+
+    /** What a new process would find on the phone. */
+    private fun consentOnDisk() =
+        prefs.walk().any { it.isFile && it.name.startsWith("danger.xml") && "name=\"session\"" in it.readText() }
+
+    private fun enableOnDisk() {
+        enable()
+        assertTrue(store.edit().putString("memory", "x").commit())
+        assertTrue(consentOnDisk())
+    }
+
+    /** A phone that stops the process before it writes what was left for later. */
+    private class StoppedEarly(
+        app: Context,
+    ) : ContextWrapper(app) {
+        override fun getSharedPreferences(
+            name: String,
+            mode: Int,
+        ): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor {
+                    val editor = real.edit()
+                    return object : SharedPreferences.Editor by editor {
+                        override fun clear() = apply { editor.clear() }
+
+                        override fun apply() = Unit
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun offIsOnTheDiskBeforeStopReturns() {
+        enableOnDisk()
+        assertTrue(DangerAlerts(StoppedEarly(app)).stop())
+        assertFalse(consentOnDisk())
+        assertFalse(DangerAlerts(app).enabled)
+    }
+
+    @Test
+    fun offStaysOffWhenThePhoneCannotWriteIt() {
+        enableOnDisk()
+        // Android keeps the old file under this name when a write fails, and reads it at the next start.
+        val file = File(prefs, "danger.xml")
+        assertTrue(file.renameTo(File(prefs, "danger.xml.bak")))
+        assertTrue(File(file, "full").mkdirs())
+        alerts.stop()
+        assertFalse(consentOnDisk())
+        assertFalse(alerts.enabled)
+        assertNull(alerts.session)
+        assertTrue(file.deleteRecursively())
+        enable()
+        assertTrue(DangerAlerts(app).enabled)
     }
 
     private fun warnOfAir() {

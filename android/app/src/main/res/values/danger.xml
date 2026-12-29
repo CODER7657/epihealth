@@ -8,6 +8,7 @@
     <string name="zone_near">Near the place where you last opened EpiHealth. %1$s</string>
     <string name="danger_blocked">This phone won’t show alerts. In app settings, open Notifications and turn on Danger alerts.</string>
     <string name="danger_failed">This phone couldn’t start the checks. Try again.</string>
+    <string name="danger_not_off">Alerts are off now, but this phone couldn’t save that. They may come back. Turn them on and off again.</string>
     <string name="heat_today">Heat danger today</string>
     <string name="zone_alert">%1$s. You may be in a danger zone</string>
     <string name="zone_unknown">Danger</string>

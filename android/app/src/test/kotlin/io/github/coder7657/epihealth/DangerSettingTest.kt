@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp")
@@ -70,6 +71,21 @@ class DangerSettingTest {
         row.assertIsOff().performClick().assertIsOn()
         assertTrue(DangerAlerts(app).enabled)
         row.performClick().assertIsOff()
+    }
+
+    @Test
+    fun aFailedSwitchOffIsSaid() {
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        assertTrue(DangerAlerts(app).start())
+        val folder = File(app.dataDir, "shared_prefs")
+        // Folders with something in them can be neither written nor deleted as a file.
+        for (name in listOf("danger.xml", "danger.xml.bak")) {
+            File(folder, name).delete()
+            assertTrue(File(folder, "$name/full").mkdirs())
+        }
+        show()
+        compose.onNodeWithText("Danger alerts").performScrollTo().performClick().assertIsOff()
+        compose.onNodeWithText("Alerts are off now, but this phone couldn’t save that.", substring = true).assertExists()
     }
 
     @Test
