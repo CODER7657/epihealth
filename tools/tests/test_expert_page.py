@@ -17,6 +17,10 @@ ADVICE = {
         "items": ["Stay in shade today."],
         "source": {"name": "Ministry", "url": "https://example.org/heat", "checked_on": CHECKED_ON},
     },
+    "uv": {
+        "items": ["Seek shade."],
+        "source": {"name": "WHO", "url": "https://example.org/uv", "checked_on": CHECKED_ON},
+    },
 }
 """
 PROJECT = {
@@ -27,9 +31,11 @@ PROJECT = {
     page.OFFICIAL: """const val LINES_CHECKED_ON = "2026-01-02"
 val L01 = OfficialLine("L01", "Eat less " +
     "salt each day.", "ICMR", "https://example.org/salt", "2024")
+val L04 = OfficialLine("L04", "Salt at most 5 g.", "ICMR", "https://example.org/salt", "2024")
+val L05 = OfficialLine("L05", "Sodium under 2000 mg.", "WHO", "https://example.org/sodium", "2024")
 """,
     page.ADVICE: ADVICE,
-    page.BACKEND + "city.py": """City(name="Town", heat_plan="Town plan",
+    page.BACKEND + "city.py": """City(name="Ahmedabad", heat_plan="Town plan",
      heat_levels=(HeatLevel(45.0, "danger", "Red heat alert"),))
 """,
     page.BACKEND + "aqi.py": 'INDEX_BANDS = ((0, 50),)\nCATEGORIES = ("Good",)\n',
@@ -43,13 +49,15 @@ val SunLevel.isStrong get() = this >= SunLevel.HIGH
     page.CORE + "Answers.kt": "val MODERATE_AIR = 101..200\n",
     page.CORE + "Food.kt": 'val SALT_A_DAY_G = BigDecimal("5")\nval SODIUM_A_DAY_MG = BigDecimal("2000")\n',
     page.CORE + "Sugar.kt": "const val GRAMS_IN_CUBE = 4.0\n",
-    "README.md": "[CPCB calculator](https://example.org/aqi)\n",
+    "README.md": "[CPCB calculator](https://example.org/aqi)\n"
+    "[Ahmedabad Heat Action Plan 2018](https://example.org/plan)\n",
 }
 PLACED = {
-    "hazards": {"heat": "A heat warning."},
-    "lines": {"L01": ["Food page", "After a salt number."]},
+    "hazards": {"heat": "A heat warning.", "uv": "A sun warning."},
+    "lines": {key: ["Food page", "After a salt number."] for key in ("L01", "L04", "L05")},
     "android": {"warn": ["Home", "Heat danger."], "water": ["Notification", "Under an alert."]},
-    "not_health_android": ["ok"],
+    "not_health_android": {"ok": "Open settings"},
+    "optional": [],
     "code": {},
     "not_health_code": ["Red heat alert", "Town plan"],
 }
@@ -75,35 +83,70 @@ def run(tmp_path, changes=(), placed=None):
     return code, output.read_text(encoding="utf-8") if output.exists() else ""
 
 
-def test_lines_with_and_without_a_source(tmp_path, capsys):
+def parts(html):
+    """(limits without a source, the rest of Part 1, Part 2, Part 3)"""
+    first, rest = html.split("<h2>Part 2")
+    second, third = rest.split("<h2>Part 3")
+    table, advice = first.split("<h3>Limits taken from a source</h3>")
+    return table, advice, second, third
+
+
+def test_each_text_is_in_its_part(tmp_path, capsys):
     code, html = run(tmp_path)
     assert code == 0
-    assert "4 lines (1 without a source)" in capsys.readouterr().out
-    warning, rest = html.split("lines with a source</h2>")
-    assert "1. Heat danger" in warning and "No source</p>" not in rest
-    assert "Eat less salt each day." in rest and 'href="https://example.org/salt"' in rest
-    assert html.count("needs a change</label>") == 4 + html.split("limits the app uses</h2>")[1].count("<article")
-    assert "No health or nutrition expert has reviewed" in html and "about\n" in html
+    assert "5 limits without a source, 6 limit tables and 6 official lines" in capsys.readouterr().out
+    _, advice, own, plain = parts(html)
+    assert "Eat less salt each day." in advice and "Stay in shade today." in advice
+    assert "Official advice: Heat" in advice and "Official advice: Food label" in advice
+    assert 'href="https://example.org/salt"' in advice
+    assert "Heat danger</h4>" in own and "<b>Rule:</b> Heat danger." in own
+    assert "<li>Open settings</li>" in plain and "checkbox" not in plain
+    assert "<details>" in plain and "<details open" not in plain
+    assert "No health or nutrition expert has reviewed" in html
+
+
+def test_limits_without_a_source_come_first_with_what_they_do(tmp_path):
+    table, advice, _, _ = parts(run(tmp_path)[1])
+    for words in ("from index 101", "from index 301", "101–200", "level “high”", "for 4 g of sugar"):
+        assert words in table
+    assert table.count("needs a change</label>") == table.count("<tr><td>") == 5
+    for words in ("Above 45 °C", "0–50: Good", "3 and above: high", "5 g a day", "2000 mg a day"):
+        assert words in advice
+    assert "https://example.org/aqi" in advice
+
+
+def test_a_table_without_a_link_becomes_a_question(tmp_path):
+    table, advice, _, _ = parts(run(tmp_path, {"README.md": "no links"})[1])
+    assert "Air index bands: 0–50: Good" in table and "Air index bands" not in advice
+
+
+def test_android_air_bands_that_differ_from_the_servers_are_shown(tmp_path):
+    advice = parts(run(tmp_path)[1])[1]
+    assert "In the Android app only: from 51: poor" in advice
+
+
+def test_an_optional_line_goes_to_part_three(tmp_path):
+    _, _, own, plain = parts(run(tmp_path, placed={"optional": ["warn"]})[1])
+    assert "Heat danger" not in own and "<li>Heat danger</li>" in plain
+
+
+def test_rules_show_the_projects_own_numbers(tmp_path):
+    placed = {"android": {**PLACED["android"], "warn": ["Home", "Above {HEAT_DANGER} °C or {AIR_DANGER}."]}}
+    assert "Above 45 °C or 301." in run(tmp_path, placed=placed)[1]
 
 
 def test_same_words_are_reviewed_once_and_keep_both_places(tmp_path):
     html = run(tmp_path)[1]
-    assert html.count(". Drink water often.</h3>") == 1
+    assert html.count(". Drink water often.</h4>") == 1
     assert "Notification" in html and "Website → warning card" in html
 
 
-def test_thresholds_show_their_sources(tmp_path):
-    html = run(tmp_path)[1]
-    for words in (
-        "above 45 °C",
-        "Air index 0–50: Good",
-        "UV index 3 and above: high",
-        "Salt for adults: 5 g",
-        "Sodium for adults: 2000 mg",
-        "101–200",
-    ):
-        assert words in html
-    assert "https://example.org/aqi" in html
+def test_changed_wording_of_a_not_health_string_is_flagged_until_noted(tmp_path, capsys):
+    changes = {page.STRINGS: PROJECT[page.STRINGS].replace("Open settings", "Stay indoors")}
+    assert run(tmp_path, changes)[0] == 1
+    error = capsys.readouterr().err
+    assert "'Open settings'" in error and "now says: Stay indoors" in error
+    assert run(tmp_path, changes, {"not_health_android": {"ok": "Stay indoors"}})[0] == 0
 
 
 @pytest.mark.parametrize(
@@ -151,12 +194,14 @@ def test_edits_that_add_no_text_do_not_stop_the_script(tmp_path):
 def test_hostile_text_is_shown_as_text(tmp_path):
     words = '&lt;script&gt;alert(1)&lt;/script&gt; &amp;amp; \\"quoted\\"'
     xml = PROJECT[page.STRINGS].replace("Heat danger", words)
+    xml = xml.replace("Open settings", "&lt;b&gt;")
     advice = ADVICE.replace("https://example.org/heat", "javascript:alert(1)")
-    code, html = run(tmp_path, {page.STRINGS: xml, page.ADVICE: advice})
+    code, html = run(tmp_path, {page.STRINGS: xml, page.ADVICE: advice}, {"not_health_android": {"ok": "<b>"}})
     assert code == 0
     assert "<script" not in html and "&lt;script&gt;" in html
+    assert "<li>&lt;b&gt;</li>" in html
     assert 'href="javascript' not in html
-    assert "3 lines without a source" in html
+    assert "javascript:alert(1)" not in html
 
 
 @pytest.mark.parametrize("url", ["", "http://a.org", "https://user@a.org", 'https://a.org/"x', "https://[", "data:x"])
@@ -190,5 +235,6 @@ def test_broken_file_gives_a_message_and_no_page(tmp_path, capsys, name, text):
 def test_real_placements_are_well_formed():
     real = json.loads(page.PLACEMENTS.read_text(encoding="utf-8"))
     assert set(real) == set(PLACED)
+    assert set(real["optional"]) <= set(real["android"]) | set(real["code"])
     assert not set(real["android"]) & set(real["not_health_android"])
     assert not set(real["code"]) & set(real["not_health_code"])

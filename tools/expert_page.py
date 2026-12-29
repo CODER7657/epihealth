@@ -3,8 +3,10 @@
     python tools/expert_page.py PROJECT_FOLDER --output expert-review.html
 
 The texts are read from the project's files. Where and when each one is seen is in
-expert_placements.json. A new text that is in neither its health list nor its
-"not health" list stops the script, so that nothing is left out without a decision.
+expert_placements.json. A new text that is in neither its health list nor its "not health"
+list stops the script, and so does a changed wording of a "not health" text, so that
+nothing is left out without a decision. A health text goes into Part 2 (the app's own
+sentences) unless it is official advice (Part 1) or listed as "optional" (Part 3).
 """
 
 import argparse
@@ -48,6 +50,8 @@ WATCHED = (
     "web/src/**/*.tsx",
 )
 SECONDS_PER_LINE = 30
+SECONDS_PER_PLAIN_LINE = 5
+TOPICS = {"heat": "Heat", "air": "Air", "uv": "Sun", "mosquito": "Mosquito"}
 TEMPLATE_NOTE = "Signs such as %1$s or {…} stand for a value the app fills in (a time, a name, a number)."
 
 
@@ -79,6 +83,8 @@ class Row:
     when: str
     location: str
     source: Source | None = None
+    topic: str = ""  # set for official advice only
+    optional: bool = False
 
     @property
     def sourced(self):
@@ -245,6 +251,7 @@ def advice_rows(files, placements, problems):
                     placements["hazards"][hazard],
                     f"{ADVICE}:{item.lineno}",
                     sources.get(hazard),
+                    TOPICS.get(hazard, hazard.title()),
                 )
             )
     starts = [0]
@@ -274,7 +281,8 @@ def official_rows(files, placements, sources, problems):
         where, when = placements["lines"][key]
         checked = f"{date}; checked {day[1]}" if day else date
         sources[key] = Source(name, url, checked)
-        rows.append(Row(words, where, when, line_of(OFFICIAL, text, match.start(2)), sources[key]))
+        topic = "Tips for groups" if "Tips" in where else "Food label"
+        rows.append(Row(words, where, when, line_of(OFFICIAL, text, match.start(2)), sources[key], topic))
     declared = len(re.findall(r"=\s*OfficialLine\(", text))
     if not found or declared != found:
         raise ReviewError(f"Could not read every line in {OFFICIAL} ({found} read, {declared} written)")
@@ -305,8 +313,9 @@ def resource_words(element):
     return unescape(text).replace("%%", "%")
 
 
-def resource_rows(files, placements, sources, problems):
-    rows = []
+def resource_rows(files, placements, sources, official, problems):
+    """(health rows, wording of the other strings)"""
+    rows, others = [], []
     for path, text in files.items():
         if not path.endswith(".xml"):
             continue
@@ -314,43 +323,73 @@ def resource_rows(files, placements, sources, problems):
             if element.tag not in ("string", "plurals", "string-array"):
                 continue
             key = element.get("name", "")
-            if key in placements["not_health_android"]:
-                continue
             at = re.search(rf'name="{re.escape(key)}"', text)
             location = line_of(path, text, at.start()) if at else path
-            parts = [element] if element.tag == "string" else list(element)
-            for part in parts:
+            parts = [resource_words(part) for part in ([element] if element.tag == "string" else list(element))]
+            if key in placements["not_health_android"]:
+                reviewed, now = placements["not_health_android"][key], " / ".join(parts)
+                if now != reviewed:
+                    problems.append(
+                        f"{location}  string {key!r} was marked not about health as {reviewed!r} and now says: {now}"
+                    )
+                others += parts
+                continue
+            for words in parts:
                 if key not in placements["android"]:
-                    problems.append(f"{location}  string {key!r}: {resource_words(part)}")
+                    problems.append(f"{location}  string {key!r}: {words}")
                     continue
                 where, when, *cite = placements["android"][key]
                 if cite and cite[0] not in sources:
                     raise ReviewError(f"String {key!r} names the source {cite[0]!r}, which the project lacks")
-                rows.append(Row(resource_words(part), where, when, location, sources[cite[0]] if cite else None))
-    return rows
+                # A string that repeats official words is official advice too.
+                topic = next((row.topic for row in official if row.words in words), "")
+                rows.append(
+                    Row(
+                        words,
+                        where,
+                        when,
+                        location,
+                        sources[cite[0]] if cite else None,
+                        topic,
+                        key in placements["optional"],
+                    )
+                )
+    return rows, others
 
 
 def code_rows(code, placements, sources, problems):
-    rows = []
+    """(health rows, the website's other words)"""
+    rows, others = [], []
     for path, text in code.items():
         for offset, words in literals(path, text):
-            if not is_prose(words) or words in placements["not_health_code"]:
+            if not is_prose(words):
+                continue
+            if words in placements["not_health_code"]:
+                # Only the website's words are for people; the rest are messages for programmers.
+                if path.startswith("web/") and not re.search(r"\$\{|=|^map |noopener", words):
+                    others.append(words)
                 continue
             location = line_of(path, text, offset)
             if words not in placements["code"]:
                 problems.append(f"{location}  text in code: {words}")
                 continue
             where, when, *cite = placements["code"][words]
-            rows.append(Row(words, where, when, location, sources.get(cite[0]) if cite else None))
-    return rows
+            source = sources.get(cite[0]) if cite else None
+            topic = "Heat" if cite == ["drinks"] else ""
+            rows.append(Row(words, where, when, location, source, topic, words in placements["optional"]))
+    return rows, others
+
+
+@dataclass
+class Table:
+    title: str
+    effect: str
+    values: list
+    source: Source
 
 
 def thresholds(files, sources):
-    rows = []
-
-    def add(words, where, when, location, source=None):
-        rows.append(Row(words, where, when, location, source))
-
+    """(limits without a source, tables of limits with one, numbers that the rules mention)"""
     path = BACKEND + "city.py"
     cities = [
         node
@@ -359,139 +398,158 @@ def thresholds(files, sources):
     ]
     if not cities:
         raise ReviewError(f"Cannot find a city in {path}")
+    tables, open_limits, numbers = [], [], {}
     for city in cities:
         settings = {item.arg: item.value for item in city.keywords}
         region, plan = (ast.literal_eval(settings[key]) for key in ("name", "heat_plan"))
         source = (
             readme_source(files, "Ahmedabad Heat Action Plan 2018", plan) if region == "Ahmedabad" else Source(plan)
         )
-        for level in settings["heat_levels"].elts:
-            cutoff, severity, label = map(ast.literal_eval, level.args)
-            add(
-                f"Heat, {region}: above {cutoff:g} °C is “{label}” ({severity})",
-                "Android and website",
+        levels = [tuple(map(ast.literal_eval, level.args)) for level in settings["heat_levels"].elts]
+        for severity in ("caution", "danger"):
+            cutoffs = [cutoff for cutoff, kind, _ in levels if kind == severity]
+            if cutoffs:
+                numbers.setdefault(f"HEAT_{severity.upper()}", f"{min(cutoffs):g}")
+        tables.append(
+            Table(
+                f"Heat in {region}",
                 "The day’s highest temperature, forecast or measured.",
-                f"{path}:{level.lineno}",
+                [f"Above {cutoff:g} °C: “{label}” ({severity})" for cutoff, severity, label in levels],
                 source,
             )
+        )
 
-    cpcb = sources["aqi"]
     path = BACKEND + "aqi.py"
     tree = ast.parse(files[path])
-    bands = assigned(tree, path, "INDEX_BANDS")
+    bands = ast.literal_eval(assigned(tree, path, "INDEX_BANDS"))
     names = ast.literal_eval(assigned(tree, path, "CATEGORIES"))
-    values = ast.literal_eval(bands)
-    if len(values) != len(names):
+    if len(bands) != len(names):
         raise ReviewError(f"Air bands and names in {path} do not match")
-    for (low, high), name in zip(values, names):
-        add(
-            f"Air index {low}–{high}: {name}",
-            "Android and website",
-            "A pollutant or overall index in this band.",
-            f"{path}:{bands.lineno}",
-            cpcb,
-        )
+    air = [f"{low}–{high}: {name}" for (low, high), name in zip(bands, names)]
+    server = {(low, name.lower()) for (low, _), name in zip(bands, names)}
 
-    for setting, label, source in (
-        ("AIR_CAUTION_FROM", "Air warning “Take care” from index", None),
-        ("AIR_DANGER_FROM", "Air warning “Danger” from index", None),
-        ("UV_ADVICE_FROM", "Sun advice from UV index", sources.get("uv")),
-    ):
-        match, location = number(files, BACKEND + "conditions.py", rf"(?m)^{setting}\s*=\s*(\d+)")
-        add(f"{label} {match[1]}", "Android and website warnings", "With a fresh reading.", location, source)
+    readings = CORE + "Readings.kt"
 
-    path = CORE + "Readings.kt"
-    for function, enum, title, source in (
-        ("sunLevel", "SunLevel", "UV index", sources.get("uv")),
-        ("airLevel", "AirLevel", "Air index", cpcb),
-    ):
-        match, location = number(files, path, rf"fun {function}\(index: Int\)\s*=\s*when\s*\{{([^}}]+)\}}")
-        lower = 0
+    def android_bands(function, enum):
+        match, _ = number(files, readings, rf"fun {function}\(index: Int\)\s*=\s*when\s*\{{([^}}]+)\}}")
         band = rf"(?:index\s*<=\s*(\d+)|else)\s*->\s*{enum}\.(\w+)"
+        lower, found = 0, []
         for upper, name in re.findall(band, match[1]):
-            span = f"{lower}–{upper}" if upper else f"{lower} and above"
-            add(
-                f"{title} {span}: {name.replace('_', ' ').lower()}",
-                "Android → readings",
-                "The word shown beside the reading.",
-                location,
-                source,
-            )
+            found.append((lower, upper, name.replace("_", " ").lower()))
             lower = int(upper or 0) + 1
-        if not lower:
-            raise ReviewError(f"Cannot read the bands of {function} in {path}")
+        if not found:
+            raise ReviewError(f"Cannot read the bands of {function} in {readings}")
+        return found
 
-    match, location = number(files, path, r"SunLevel\.isStrong get\(\)\s*=\s*this >= SunLevel\.(\w+)")
-    add(
-        f"“The sun is very strong now” from the level {match[1].replace('_', ' ').lower()}",
-        "Android → home",
-        "When there is no heat warning.",
-        location,
-    )
-    match, location = number(files, CORE + "Answers.kt", r"val MODERATE_AIR\s*=\s*(\d+\.\.\d+)")
-    add(
-        f"Air index {match[1].replace('..', '–')} is shown as “Take care with the air”",
-        "Android → home",
-        "Unless the air warning is already a danger.",
-        location,
-    )
+    # Where the app's bands differ from the server's, the expert must see both.
+    air += [
+        f"In the Android app only: from {low}: {name}"
+        for low, _, name in android_bands("airLevel", "AirLevel")
+        if (low, name) not in server
+    ]
+    tables.append(Table("Air index bands", "The word shown beside an air number.", air, sources["aqi"]))
 
-    salt, location = number(files, CORE + "Food.kt", r'val SALT_A_DAY_G\s*=\s*BigDecimal\("([\d.]+)"\)')
-    sodium, _ = number(files, CORE + "Food.kt", r'val SODIUM_A_DAY_MG\s*=\s*BigDecimal\("([\d.]+)"\)')
-    for words, source_id in (
-        (f"Salt for adults: {salt[1]} g a day", "L04"),
-        (f"Sodium for adults: {sodium[1]} mg a day", "L05"),
-    ):
-        add(
-            words,
-            "Android → Food label",
-            "Used to work out the part of a day’s limit in a serving or pack.",
-            location,
-            sources.get(source_id),
+    conditions = BACKEND + "conditions.py"
+    caution = number(files, conditions, r"(?m)^AIR_CAUTION_FROM\s*=\s*(\d+)")[0][1]
+    danger = number(files, conditions, r"(?m)^AIR_DANGER_FROM\s*=\s*(\d+)")[0][1]
+    uv = number(files, conditions, r"(?m)^UV_ADVICE_FROM\s*=\s*(\d+)")[0][1]
+    moderate = number(files, CORE + "Answers.kt", r"val MODERATE_AIR\s*=\s*(\d+\.\.\d+)")[0][1]
+    low, high = moderate.split("..")
+    strong = number(files, readings, r"SunLevel\.isStrong get\(\)\s*=\s*this >= SunLevel\.(\w+)")[0][1]
+    strong = strong.replace("_", " ").lower()
+    cube = f"{float(number(files, CORE + 'Sugar.kt', r'const val GRAMS_IN_CUBE\s*=\s*([\d.]+)')[0][1]):g}"
+    sun = android_bands("sunLevel", "SunLevel")
+    tables.append(
+        Table(
+            "Sun (UV index) bands",
+            "The word shown beside the sun number.",
+            [f"{a}–{b}: {name}" if b else f"{a} and above: {name}" for a, b, name in sun],
+            sources.get("uv") or Source(""),
         )
-    for source_id, words in (
-        ("L01", "Sugar for adults: less than 5% of the day’s energy"),
-        ("L03", "Free sugars: less than 10% of the day’s energy"),
-    ):
-        if source_id in sources:
-            add(
-                words,
-                "Android → Food label",
-                "Shown as an official line. The app works out no daily amount from it.",
-                OFFICIAL,
-                sources[source_id],
-            )
-    match, location = number(files, CORE + "Sugar.kt", r"const val GRAMS_IN_CUBE\s*=\s*([\d.]+)")
-    add(
-        f"One sugar cube in the picture stands for {float(match[1]):g} g of sugar",
-        "Android → Food label",
-        "The picture of sugar cubes.",
-        location,
     )
-    return rows
+    tables.append(
+        Table(
+            "Sun advice",
+            "The sun advice is shown, without changing the large words.",
+            [f"From UV index {uv}"],
+            sources.get("uv") or Source(""),
+        )
+    )
+    salt = number(files, CORE + "Food.kt", r'val SALT_A_DAY_G\s*=\s*BigDecimal\("([\d.]+)"\)')[0][1]
+    sodium = number(files, CORE + "Food.kt", r'val SODIUM_A_DAY_MG\s*=\s*BigDecimal\("([\d.]+)"\)')[0][1]
+    for title, value, key in (
+        ("Salt for adults", f"{salt} g a day", "L04"),
+        ("Sodium for adults", f"{sodium} mg a day", "L05"),
+    ):
+        tables.append(
+            Table(
+                title,
+                "A food’s share of the day’s limit is worked out from this.",
+                [value],
+                sources.get(key) or Source(""),
+            )
+        )
+
+    open_limits += [
+        (f"Air warning from index {caution}", "The server starts an air warning at this number."),
+        (f"Air “Danger” from index {danger}", "The warning becomes a danger and the app says “Dangerous air”."),
+        (
+            f"Air index {low}–{high} is only “Take care with the air”",
+            f"Milder words than “Bad air”, which starts at {int(high) + 1}. Good hours outside are still offered.",
+        ),
+        (
+            f"“The sun is very strong now” from the level “{strong}”",
+            "With no heat warning, the home page says this. Below the level it does not.",
+        ),
+        (f"One sugar cube stands for {cube} g of sugar", "The picture of the sugar in a drink counts in these cubes."),
+    ]
+    # A table whose link is missing is also a question for the expert.
+    for table in [table for table in tables if not table.source.link]:
+        tables.remove(table)
+        open_limits.append((f"{table.title}: {'; '.join(table.values)}", table.effect))
+    numbers.update(
+        {"AIR_CARE": f"{low} to {high}", "BAD_AIR": str(int(high) + 1), "AIR_DANGER": danger, "STRONG_SUN": strong}
+    )
+    return open_limits, tables, numbers
 
 
 def collect(root, placements):
     files = read(root)
     problems = []
     rows, sources, advice_left = advice_rows(files, placements, problems)
-    official, official_left = official_rows(files, placements, sources, problems)
-    rows += official
+    lines, official_left = official_rows(files, placements, sources, problems)
+    rows += lines
     sources.update(extra_sources(files))
-    rows += resource_rows(files, placements, sources, problems)
+    found, others = resource_rows(files, placements, sources, list(rows), problems)
+    rows += found
     code = {path: text for path, text in files.items() if not path.endswith((".xml", ".md"))}
     code[ADVICE], code[OFFICIAL] = advice_left, official_left
-    rows += code_rows(code, placements, sources, problems)
+    found, web = code_rows(code, placements, sources, problems)
+    rows += found
     if problems:
         raise ReviewError(
             f"{len(problems)} texts are not placed. For each one, say in {PLACEMENTS.name} where and when it is "
-            "seen, or list it as not about health:\n  " + "\n  ".join(problems)
+            "seen, or list it as not about health with its wording:\n  " + "\n  ".join(problems)
         )
-    return merge(rows), thresholds(files, sources)
+    open_limits, tables, numbers = thresholds(files, sources)
+    rows = merge(rows)
+    for row in rows:
+        for name, value in numbers.items():
+            row.when = row.when.replace("{" + name + "}", value)
+    seen = {row.words for row in rows}
+    plain = [row.words for row in rows if row.optional and not row.topic]
+    plain += [words for words in dict.fromkeys(others + web) if words not in seen]
+    return {
+        "official": [row for row in rows if row.topic],
+        "own": [row for row in rows if not row.topic and not row.optional],
+        "plain": plain,
+        "open_limits": open_limits,
+        "tables": tables,
+    }
 
 
 def merge(rows):
-    """The same words are reviewed once; every place they are seen is kept. A source of one covers all."""
+    """The same words are reviewed once; every place they are seen is kept."""
     merged = {}
     for row in rows:
         kept = merged.setdefault(row.words, row)
@@ -499,6 +557,8 @@ def merge(rows):
             continue
         if not kept.sourced and row.sourced:
             kept.source = row.source
+        kept.topic = kept.topic or row.topic
+        kept.optional = kept.optional and row.optional
         for part in ("where", "when", "location"):
             if getattr(row, part) not in getattr(kept, part):
                 setattr(kept, part, f"{getattr(kept, part)} · {getattr(row, part)}")
@@ -508,80 +568,117 @@ def merge(rows):
 STYLE = """
 body { color: #000; background: #fff; max-width: 46rem; margin: auto; padding: 1rem;
        font: 1rem/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
-a { color: inherit; } p { margin: .35em 0; } h3 { font-size: 1.05em; margin: 0; }
+a { color: inherit; } p { margin: .35em 0; } h2 { margin-top: 1.4em; } h3 { margin: 1em 0 .3em; }
+h4 { font-size: 1.05em; margin: 0; } li { margin: .15em 0; } summary { font-weight: bold; }
 article { border-top: 1px solid; padding: .55em 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid; padding: .4em; text-align: left; vertical-align: top; }
+td:last-child { width: 40%; }
 label { display: inline-block; margin-right: 1em; padding: .2em 0; }
 input[type=checkbox] { appearance: none; width: 1.1em; height: 1.1em; margin: 0 .3em 0 0;
                        vertical-align: -.2em; border: 1px solid; }
 input[type=checkbox]:checked { background: #000; box-shadow: inset 0 0 0 2px #fff; }
 .comment { display: flex; gap: .5em; margin-right: 0; }
-.comment input { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid; font: inherit; }
+td .comment { display: block; }
+.comment input { flex: 1; min-width: 0; width: 100%; border: 0; border-bottom: 1px solid; font: inherit; }
 @page { size: A4; margin: 13mm; }
 @media print {
   body { max-width: none; padding: 0; font-size: 10pt; }
-  article { break-inside: avoid; } h2, h3 { break-after: avoid; }
+  article, tr { break-inside: avoid; } h2, h3, h4 { break-after: avoid; }
   input { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 """
 
 
-def card(row, number):
-    name = escape(row.source.name) if row.source and row.source.name.strip() else "No source"
-    link = f'<a href="{escape(row.source.link)}">{escape(row.source.link)}</a>' if row.sourced else "no link"
-    date = f" · {escape(row.source.date)}" if row.source and row.source.date else ""
+def answer(number):
     boxes = " ".join(f'<label><input type="checkbox"> {word}</label>' for word in ("right", "wrong", "needs a change"))
-    return f"""<article aria-labelledby="line-{number}">
-<h3 id="line-{number}">{number}. {escape(row.words)}</h3>
-<p><b>Where:</b> {escape(row.where)}<br><b>When:</b> {escape(row.when)}</p>
-<p><b>Source:</b> {name} · {link}{date}<br><small>In the project: {escape(row.location)}</small></p>
-<p>{boxes}</p>
-<label class="comment">Comment <input type="text" aria-describedby="line-{number}"></label>
+    return (
+        f'<p>{boxes}</p><label class="comment">Comment '
+        f'<input type="text" aria-label="Comment on number {number}"></label>'
+    )
+
+
+def source_line(source):
+    if not source or not source.name.strip():
+        return "No source"
+    link = f'<a href="{escape(source.link)}">{escape(source.link)}</a>' if source.link else "no link"
+    date = f" · {escape(source.date)}" if source.date else ""
+    return f"{escape(source.name)} · {link}{date}"
+
+
+def card(row, number, is_own):
+    source = f"<p><b>Source:</b> {source_line(row.source)}</p>" if row.source or not is_own else ""
+    return f"""<article>
+<h4>{number}. {escape(row.words)}</h4>
+<p><b>Where:</b> {escape(row.where)}<br><b>{"Rule" if is_own else "When"}:</b> {escape(row.when)}</p>
+{source}<p><small>In the project: {escape(row.location)}</small></p>
+{answer(number)}
 </article>"""
 
 
-def render(rows, limits):
-    missing = [row for row in rows if not row.sourced]
-    total = len(rows) + len(limits)
-    minutes = -(-total * SECONDS_PER_LINE // 60)
+def minutes(lines, seconds=SECONDS_PER_LINE):
+    return -(-lines * seconds // 60)
+
+
+def render(review):
+    official, own, plain = review["official"], review["own"], review["plain"]
+    open_limits, tables = review["open_limits"], review["tables"]
+    first = len(open_limits) + len(tables) + len(official)
     parts = [
         f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EpiHealth: lines for expert review</title><style>{STYLE}</style></head><body><main>
-<h1>EpiHealth: lines for expert review</h1>
+<title>EpiHealth: please check</title><style>{STYLE}</style></head><body><main>
+<h1>EpiHealth: please check</h1>
 <p><b>No health or nutrition expert has reviewed anything here yet.</b></p>
-<p>The app and website show lines from official sources, and their own short words about warnings and missing
-data. They give no medical advice.</p>
-<p>There are {len(rows)} lines and {len(limits)} limits. At about half a minute each, the review takes about
-{minutes} minutes. You can do it in parts.</p>
-<p>For each one tick “right”, “wrong” or “needs a change”, and write a comment if you like. {TEMPLATE_NOTE}</p>
-<p>To send it back: print this page and write on it, or tick and type here and then choose Print, “Save as PDF”
-(the page does not save by itself). Send the PDF, or photos of the paper, to the person who gave you this page.</p>"""
+<p>The app and website repeat official advice and add short sentences of their own about warnings. They give no
+medical advice.</p>
+<ul>
+<li><b>Part 1, please check:</b> limits and official advice, {first} items, about {minutes(first)} minutes.</li>
+<li><b>Part 2:</b> the app’s own sentences about health, {len(own)} lines, about {minutes(len(own))} minutes.</li>
+<li><b>Part 3, optional:</b> all other words, {len(plain)} lines, about
+{minutes(len(plain), SECONDS_PER_PLAIN_LINE)} minutes to read.</li>
+</ul>
+<p>If you have little time, do Part 1 only. Tick “right”, “wrong” or “needs a change” and comment if you like.
+{TEMPLATE_NOTE}</p>
+<p>To send it back: print the page and write on it, or tick and type here and then choose Print, “Save as PDF”
+(the page does not save by itself). Send the PDF, or photos of the paper, to the person who gave you this page.</p>
+<h2>Part 1: please check</h2>
+<h3>Limits we have no source for</h3>
+<p>These are our real questions. Is each limit right?</p>
+<table><tr><th>Limit and what it does</th><th>Your answer</th></tr>"""
     ]
     count = 0
-    for heading, note, group in (
-        (
-            f"Warning: {len(missing)} lines without a source",
-            ("These have no official source and link in the project. Please look at them first."),
-            missing,
-        ),
-        (f"{len(rows) - len(missing)} lines with a source", "", [row for row in rows if row.sourced]),
-        (
-            f"{len(limits)} limits the app uses",
-            (
-                "Heat, air, sun, salt and sugar. Where it says “No source”, the limit is the project’s own choice "
-                "or has no link."
-            ),
-            limits,
-        ),
-    ):
-        parts.append(f"<section><h2>{heading}</h2><p>{note}</p>")
-        if not group:
-            parts.append("<p>None.</p>")
+    for limit, effect in open_limits:
+        count += 1
+        parts.append(f"<tr><td><b>{count}. {escape(limit)}</b><br>{escape(effect)}</td><td>{answer(count)}</td></tr>")
+    parts.append("</table>\n<h3>Limits taken from a source</h3>")
+    for table in tables:
+        count += 1
+        values = "".join(f"<li>{escape(value)}</li>" for value in table.values)
+        parts.append(
+            f"<article><h4>{count}. {escape(table.title)}</h4><p>{escape(table.effect)}</p>"
+            f"<ul>{values}</ul><p><b>Source:</b> {source_line(table.source)}</p>{answer(count)}</article>"
+        )
+    order = [*TOPICS.values(), "Food label", "Tips for groups"]
+    for topic in dict.fromkeys(order + [row.topic for row in official]):
+        group = [row for row in official if row.topic == topic]
+        if group:
+            parts.append(f"<h3>Official advice: {escape(topic)}</h3>")
         for row in group:
             count += 1
-            parts.append(card(row, count))
-        parts.append("</section>")
-    parts.append("</main></body></html>\n")
+            parts.append(card(row, count, False))
+    parts.append(
+        "<h2>Part 2: the app’s own sentences about health</h2>\n<p>These words are ours. "
+        "Could any of them mislead, given the rule under it?</p>"
+    )
+    for row in own:
+        count += 1
+        parts.append(card(row, count, True))
+    items = "".join(f"<li>{escape(words)}</li>" for words in plain)
+    parts.append(
+        f"<h2>Part 3: all other words (optional)</h2>\n<details><summary>Show {len(plain)} lines"
+        f"</summary><ul>{items}</ul></details>\n</main></body></html>\n"
+    )
     return "\n".join(parts)
 
 
@@ -593,13 +690,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         placements = json.loads(args.placements.read_text(encoding="utf-8"))
-        rows, limits = collect(args.project, placements)
-        args.output.write_text(render(rows, limits), encoding="utf-8", newline="\n")
+        review = collect(args.project, placements)
+        args.output.write_text(render(review), encoding="utf-8", newline="\n")
     except (OSError, ValueError, SyntaxError, KeyError, TypeError, AttributeError, ET.ParseError) as error:
         print(f"Could not make the expert page.\n{error}", file=sys.stderr)
         return 1
-    missing = sum(not row.sourced for row in rows)
-    print(f"Wrote {args.output}: {len(rows)} lines ({missing} without a source), {len(limits)} limits.")
+    print(
+        f"Wrote {args.output}: Part 1 has {len(review['open_limits'])} limits without a source, "
+        f"{len(review['tables'])} limit tables and {len(review['official'])} official lines; "
+        f"Part 2 has {len(review['own'])} lines; Part 3 has {len(review['plain'])}."
+    )
     return 0
 
 
