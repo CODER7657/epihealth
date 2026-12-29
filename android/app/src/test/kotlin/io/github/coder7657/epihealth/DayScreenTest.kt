@@ -174,6 +174,27 @@ class DayScreenTest {
     }
 
     @Test
+    fun `just after midnight a danger still says what to do`() {
+        val late =
+            state(
+                "23:58",
+                warnings = emptyList(),
+                at = 180_000,
+                tomorrow = { if (it == 0) HeatLevel.DANGER else HeatLevel.BELOW },
+            )
+        assertEquals("00:01", late.report.serverNow, moment("23:58").plusSeconds(180))
+        show(late)
+        assertSaid("Now. Heat danger today. Drink sufficient water whenever possible, even if you are not thirsty. Health Ministry")
+        tools.open(Page.DETAILS)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("No advice is shown", substring = true).assertCountEquals(0)
+        compose
+            .onAllNodesWithText("Health Ministry", substring = true, useUnmergedTree = true)
+            .onFirst()
+            .assertExists()
+    }
+
+    @Test
     fun `the point under the finger stays under it, and the words follow in every step`() {
         show(state("14:00"))
         dial().performTouchInput {

@@ -72,7 +72,7 @@ fun DetailsPage(
         look,
         Modifier.semantics { heading() },
     )
-    val main = shown.day.advice
+    val main = shown.day.officialAdvice()
     val others = shown.state.report.otherAdvice(shown.day)
     main?.let { AdviceRows(it, shown, look) }
     if (isWarning && main == null) Text(stringResource(R.string.advice_missing), style = look.lead)

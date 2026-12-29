@@ -12,6 +12,7 @@ import io.github.coder7657.epihealth.core.Gap
 import io.github.coder7657.epihealth.core.Headline
 import io.github.coder7657.epihealth.core.Position
 import io.github.coder7657.epihealth.core.Severity
+import io.github.coder7657.epihealth.core.Source
 import io.github.coder7657.epihealth.core.Warning
 import io.github.coder7657.epihealth.core.isStrong
 import io.github.coder7657.epihealth.core.readings
@@ -58,7 +59,7 @@ fun ScreenState.words(
 ): DayWords {
     val (title, end) = day.title(cityName.orEmpty(), report.gaps)
     val lead = lead(day, hasPicture)
-    val source = day.advice?.takeIf { day.severity != null && !day.isLater }?.let { shortName(it.source) }
+    val source = day.officialAdvice()?.takeIf { day.severity != null && !day.isLater }?.let { shortName(it.source) }
     val at = day.at
     val time =
         when {
@@ -272,9 +273,28 @@ private fun ScreenState.warningLead(day: DayView): String {
             if (day.severity != Severity.DANGER && report.gaps.isNotEmpty()) {
                 add(stringResource(R.string.cant_check_everything))
             }
-            if (!day.isLater) add(day.advice?.first() ?: stringResource(R.string.advice_missing))
+            if (!day.isLater) add(day.officialAdvice()?.first() ?: stringResource(R.string.advice_missing))
         }
     return parts.joinToString(" ")
+}
+
+/** The heat advice from the Health Ministry's page that the server also uses. */
+private val HEAT_SOURCE =
+    Source(
+        "Ministry of Health and Family Welfare, India: Heatwave advisory 2026",
+        "https://ncdc.mohfw.gov.in/uploads/pdf/5.%20Public%20Health%20Advisory_Extreme%20HeatHeatwave.pdf",
+        "2026-12-27",
+    )
+
+/**
+ * Just after midnight the hour is known to be dangerous, but the warning with its advice was yesterday's. Until the new
+ * one comes, the advice that the app holds itself stands there.
+ */
+@Composable
+internal fun DayView.officialAdvice(): Advice? {
+    val isWithoutWarning = headline is Headline.Heat && severity == Severity.DANGER && heatWarning == null
+    if (advice != null || !isWithoutWarning) return advice
+    return Advice(null, listOf(stringResource(R.string.heat_action)), HEAT_SOURCE)
 }
 
 private fun Advice.first() = listOfNotNull(intro, items.firstOrNull()).joinToString(" ")
