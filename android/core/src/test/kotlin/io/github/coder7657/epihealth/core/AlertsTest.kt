@@ -559,8 +559,10 @@ class AlertsTest {
                 for (candidate in available) {
                     if (partialZones && candidate.severity == Severity.CAUTION) continue
                     val old = seen[candidate.id]
+                    // Without its notice, a danger that comes back or goes on is a new one for the person.
+                    val isGone = candidate.id !in shown || (old != null && old.expiresAt <= time)
                     if (candidate.severity == Severity.DANGER &&
-                        (old == null || old.severity == Severity.CAUTION || old.title != candidate.title)
+                        (old == null || old.severity == Severity.CAUTION || old.title != candidate.title || isGone)
                     ) {
                         assertTrue(expected.add(AlertKey.Zone(candidate.id)))
                         shown.add(candidate.id)
@@ -604,6 +606,35 @@ class AlertsTest {
         conditionsArea = Area.of(home),
         where = Whereabouts.Found(Fix.of(home.lat, home.lon, 5.0, now)!!),
     )
+
+    /** Its notice went away at the old end, so the danger is on nobody's phone any more. */
+    @Test
+    fun aZoneThatGoesOnAfterItsOldEndIsSaidAgainOnce() {
+        val first = check(zones = listOf(zone))
+        val longer = zone.copy(expiresAt = zone.expiresAt.plusSeconds(6 * 3600))
+        val justBefore = check(first.memory, zone.expiresAt.minusSeconds(1), zones = listOf(longer))
+        assertTrue(justBefore.show.isEmpty())
+        assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, longer.expiresAt)), justBefore.update)
+        for (late in listOf(0L, 600L)) {
+            val time = zone.expiresAt.plusSeconds(late)
+            val again = check(first.memory, time, zones = listOf(longer))
+            assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, longer.expiresAt)), again.show)
+            assertTrue(again.update.isEmpty())
+            assertTrue(again.remove.isEmpty())
+            val saved = checkNotNull(AlertMemory.decode(again.memory.encode()))
+            assertTrue(check(saved, time.plusSeconds(900), zones = listOf(longer)).show.isEmpty())
+        }
+    }
+
+    @Test
+    fun aZoneThatWasTakenBackAndReturnsIsSaidAgain() {
+        val first = check(zones = listOf(zone))
+        val gone = check(first.memory, Samples.NOW.plusSeconds(60))
+        assertEquals(listOf(AlertKey.Zone(zone.id)), gone.remove)
+        val back = check(gone.memory, Samples.NOW.plusSeconds(120), zones = listOf(zone))
+        assertEquals(listOf(Alert.Zone(zone.id, zone.hazard, zone.expiresAt)), back.show)
+        assertTrue(check(back.memory, Samples.NOW.plusSeconds(180), zones = listOf(zone)).show.isEmpty())
+    }
 
     @Test
     fun heatAndAirAreFoundWhenTheZonesFail() {

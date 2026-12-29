@@ -265,7 +265,9 @@ fun Known.alertsAt(
                 if (!zone.id.canRemember()) continue
                 val before = memory.zones[zone.id]
                 val words = zone.words()
-                if (before != null && before.severity == Severity.DANGER && before.words == words) continue
+                // Its notice is gone when the zone was taken back, or went on after the end that was known then.
+                val isSaid = before != null && before.shown && before.expiresAt?.let { it <= serverNow } != true
+                if (isSaid && before.severity == Severity.DANGER && before.words == words) continue
                 if (zone.id !in rememberedZones && rememberedZones.size >= MAX_ZONES) {
                     val forgotten =
                         rememberedZones.entries.firstOrNull { !it.value.shown && it.key !in byId }
