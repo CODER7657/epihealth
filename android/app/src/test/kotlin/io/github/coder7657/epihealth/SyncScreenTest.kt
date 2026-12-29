@@ -155,7 +155,12 @@ class SyncScreenTest {
         tap(R.string.sync_type)
         compose.onNodeWithText(app.getString(R.string.sync_type)).performTextInput(CODE)
         compose.waitForIdle()
-        val saved = registry.performSave().values.flatten().map { (it as? State<*>)?.value ?: it }
+        val saved =
+            registry
+                .performSave()
+                .values
+                .flatten()
+                .map { (it as? State<*>)?.value ?: it }
         assertTrue("the open field is remembered", true in saved)
         assertFalse(saved.toString(), saved.toString().contains(CODE))
     }
