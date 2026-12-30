@@ -147,11 +147,11 @@ uv run --env-file .env.test pytest
 - No health expert has reviewed the advice yet. The Android app says so.
 - The Android app is in English only. Hindi and Gujarati need someone who can check the health wording.
 - The air estimate has not been compared with CPCB station readings.
-- Heat levels come from the 2018 Ahmedabad Heat Action Plan. I found no newer edition.
+- Heat levels come from the 2019 update of the Ahmedabad Heat Action Plan. I found no newer edition.
 
 ## Sources
 - Air index: [CPCB method](https://app.cpcbccr.com/ccr_docs/How_AQI_Calculated.pdf) and [CPCB calculator](https://app.cpcbccr.com/ccr_docs/AQI-Calculator.xls)
-- Heat levels: [Ahmedabad Heat Action Plan 2018](https://heathealth.info/wp-content/uploads/ahmedabad-heat-action-plan-2018.pdf)
+- Heat levels: [Ahmedabad Heat Action Plan, 2019 update](https://heathealth.info/wp-content/uploads/ahmedabad-heat-action-plan-2018.pdf)
 - Weather and air: [Open-Meteo](https://open-meteo.com/) (free for non-commercial use), air from the CAMS model
 - Map: [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
 

@@ -34,12 +34,12 @@ AHMEDABAD = City(
     lat=23.0225,
     lon=72.5714,
     bbox=(72.35, 22.85, 72.85, 23.25),
-    # Ahmedabad Heat Action Plan, 2018 edition (the newest we found), daily maximum:
+    # Ahmedabad Heat Action Plan, 2019 update (the newest we found), daily maximum:
     # yellow 41.1-43, orange 43.1-44.9, red 45 and above.
     heat_levels=(
         HeatLevel(44.9, "danger", "Extreme heat alert (red)"),
         HeatLevel(43.0, "danger", "Heat alert (orange)"),
         HeatLevel(41.0, "caution", "Hot day advisory (yellow)"),
     ),
-    heat_plan="Ahmedabad Heat Action Plan, 2018 edition",
+    heat_plan="Ahmedabad Heat Action Plan, 2019 update",
 )

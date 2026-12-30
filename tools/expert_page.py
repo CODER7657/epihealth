@@ -298,7 +298,7 @@ def extra_sources(files):
     """Sources that are not beside the words they belong to."""
     found = {
         "aqi": readme_source(files, "CPCB calculator"),
-        "heatplan": readme_source(files, "Ahmedabad Heat Action Plan 2018"),
+        "heatplan": readme_source(files, "Ahmedabad Heat Action Plan, 2019 update"),
     }
     # A long address is written as "..." + "..." over two lines.
     words = r'("[^"]*"(?:\s*\+\s*"[^"]*")*)'
@@ -408,7 +408,7 @@ def thresholds(files, sources):
         settings = {item.arg: item.value for item in city.keywords}
         region, plan = (ast.literal_eval(settings[key]) for key in ("name", "heat_plan"))
         source = (
-            readme_source(files, "Ahmedabad Heat Action Plan 2018", plan) if region == "Ahmedabad" else Source(plan)
+            readme_source(files, "Ahmedabad Heat Action Plan, 2019 update", plan) if region == "Ahmedabad" else Source(plan)
         )
         levels = [tuple(map(ast.literal_eval, level.args)) for level in settings["heat_levels"].elts]
         for severity in ("caution", "danger"):

@@ -50,7 +50,7 @@ val SunLevel.isStrong get() = this >= SunLevel.HIGH
     page.CORE + "Food.kt": 'val SALT_A_DAY_G = BigDecimal("5")\nval SODIUM_A_DAY_MG = BigDecimal("2000")\n',
     page.CORE + "Sugar.kt": "const val GRAMS_IN_CUBE = 4.0\n",
     "README.md": "[CPCB calculator](https://example.org/aqi)\n"
-    "[Ahmedabad Heat Action Plan 2018](https://example.org/plan)\n",
+    "[Ahmedabad Heat Action Plan, 2019 update](https://example.org/plan)\n",
 }
 PLACED = {
     "hazards": {"heat": "A heat warning.", "uv": "A sun warning."},
